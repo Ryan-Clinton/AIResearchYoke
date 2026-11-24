@@ -42,11 +42,17 @@ def main():
             return 0
         sid = payload.get("session_id") or None
         now = time.time()
-        events = jobs.open_events(jobs.look_all(now), now, sid=sid, strict=True)
+        listing = jobs.look_all(now)
+        events = jobs.open_events(listing, now, sid=sid, strict=True)
         said = []
+        going = jobs.active_own(listing, sid) if sid else []
+        if going and not jobs.armed(sid, now):
+            said.append(f"{len(going)} job(s) of this session's are going ({', '.join(j['name'] for j in going[:4])}) "
+                        "and nothing is armed to wake you when they need you: run `cj wait-event` in the background "
+                        "(or a Monitor on `cj watch`) before ending the turn.")
         if any(e["kind"] == "idle" for e in events):
             b = jobs.busy(sid) or {}
-            said.append(f"The person asked for work until {jobs._clock(b.get('until'))} ({b.get('why')}), and none "
+            said.append(f"The person asked for work {jobs.until_words(b)} ({b.get('why')}), and none "
                         "of this session's work is getting done. Start or queue the next piece (cj run NAME [--after "
                         "JOB] -- COMMAND). A question for the person is asked now, in one line, while the work that "
                         "does not need the answer goes on: never saved for the end.")

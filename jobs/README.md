@@ -13,8 +13,12 @@ cj run NEXT --after NAME -- COMMAND ...       # queued: starts by itself when NA
 cj status                                     # the progress report: this session's jobs, the computer
 cj status --all                               # every session's
 cj watch                                      # one line per event that needs the agent: run it as a Monitor
+cj wait NAME                                  # blocks until the job ends (exit 0 only for done)
+cj wait-event                                 # blocks until an event needs this session: run it in the
+                                              # background, its exit wakes the session
 cj ack EVENT "what was done"                  # each event, once acted on
 cj busy-until 08:00 "the person's words"      # asked to keep going: the Stop hook holds the agent to it
+cj busy-until done "the person's words"       # until it is all done; ended by cj busy-until off WORDS
 cj tail NAME 20 | cj stop NAME | cj requeue NAME | cj state NAME   # another session's: --force
 cj host                                       # every project's jobs on this computer, and what is reserved
 cj --version

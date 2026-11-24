@@ -50,6 +50,7 @@ its own decisions about what to run, and its own safety checks.
 | `cj status --host`: every project's jobs on this computer, and what is reserved | Built |
 | Records carry schema, core revision, project and host; readers accept older records | Built |
 | Restart: `cj requeue`, replacements followed in a chain | Built |
+| Waiters: `cj wait JOB`, `cj wait-event` (its exit wakes a session); the Stop hook sends a session back when it has jobs going and no waiter of its own beating; `busy-until done` | Built 24 Nov after telescopeyoke's incident (a session idle three hours after its job ended); tried |
 | Git: any jobs folder inside a checkout (a worktree too) added to its exclude; a failure said | Built |
 | Hooks: report with each message, Stop hook (at most three sends in 15 min), guard (opt-in: `"enforce": true`) | Built; the guard is off unless a project asks. Registered so its refusal (exit 2) and reason reach Claude Code; an older registration that swallowed them is replaced |
 | Installer: hooks and `cj` on Linux and WSL; `cj.cmd`, the hooks and the user PATH in native Windows' Claude Code, with `--check` running cj from Windows (Python found, the WSL checkout readable) | Built; Windows not yet run |
