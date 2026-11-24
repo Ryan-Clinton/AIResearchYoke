@@ -154,7 +154,7 @@ EXCLUSIVE_BUILT_IN = ("gpu",)          # the adapter's own resources are exclusi
 KINDS = ("finite", "service", "routine", "remote")
 CURRENT = None              # this process's job, once it has one
 SCHEMA = 1                  # the shape of the records; readers accept older ones
-CORE = "2026-11-24.2"       # this core's revision; telescopeyoke's copy names the one it carries
+CORE = "2026-11-24.3"       # this core's revision; telescopeyoke's copy names the one it carries
 
 
 def project():
@@ -236,9 +236,14 @@ def adapter():
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             _ADAPTER = module
+            ADAPTER_STATE.update(state="loaded", why=None)
         except Exception as problem:
+            ADAPTER_STATE.update(state="failed to load", why=f"{type(problem).__name__}: {problem}")
             print(f"jobs: the adapter {named} would not load ({problem})", file=sys.stderr)
     return _ADAPTER
+
+
+ADAPTER_STATE = {"state": "not configured", "why": None}   # loaded, failed to load, unknown
 
 
 def resources():
@@ -312,16 +317,175 @@ def running(pid, start=None, boot=None):
     return start is None or started_at(pid) in (None, start)
 
 
+# ---------------------------------------------------------------- this computer's reservations
+# The reservation protocol (version 1), the same in common's jobs.py and
+# telescopeyoke's, so every project on a computer, in WSL or native Windows,
+# sees what the others hold. The register is a folder: held/JOB.json, one a
+# job, written under one lock (a folder made with mkdir, which is atomic on
+# Linux, WSL's view of C: and Windows alike, broken when older than
+# LOCK_STALE_S). A reservation is alive while its launcher's process is,
+# judged by its number, start time and boot on the same system, and by its
+# heartbeat (`beat`, every RESERVE_BEAT_S) from the other one: neither system
+# can see the other's processes.
+REGISTER = 1
+RESERVE_BEAT_S = 30
+RESERVE_DEAD_S = 120         # a reservation not beaten for this long, from the other system: gone
+LOCK_STALE_S = 120
+
+
+def _system():
+    return "windows" if host.WINDOWS else "linux"
+
+
 def machine():
-    """This computer's own folder, shared by every project on it: the
-    resources reserved, the projects whose jobs it has seen, and which
-    session each Claude Code process is. JOBS_MACHINE, else
-    $XDG_STATE_HOME/common-jobs (~/.local/state/common-jobs)."""
+    """This computer's register, shared by every project on it and, on the
+    PC, by WSL and native Windows: JOBS_MACHINE; else, in WSL, the Windows
+    user's .local/state/common-jobs (through /mnt/c), so both systems use
+    the one; else ~/.local/state/common-jobs."""
     given = os.environ.get("JOBS_MACHINE")
     if given:
         return Path(given)
+    if os.environ.get("WSL_DISTRO_NAME"):
+        windows = _windows_home()
+        if windows:
+            return windows / ".local" / "state" / "common-jobs"
     state = os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local" / "state")
     return Path(state) / "common-jobs"
+
+
+def _windows_home():
+    """The Windows user's folder as WSL sees it (/mnt/c/Users/NAME), asked
+    of Windows once and kept."""
+    kept = Path.home() / ".local" / "state" / "common-jobs-windows-home"
+    try:
+        found = Path(kept.read_text().strip())
+        if found.is_dir():
+            return found
+    except OSError:
+        pass
+    try:
+        win = subprocess.run(["cmd.exe", "/c", "echo %USERPROFILE%"], capture_output=True, text=True,
+                             timeout=10, cwd="/mnt/c").stdout.strip()
+        unix = subprocess.run(["wslpath", "-u", win], capture_output=True, text=True, timeout=5).stdout.strip()
+        if unix and Path(unix).is_dir():
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            kept.write_text(unix)
+            return Path(unix)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+@contextlib.contextmanager
+def machine_lock(wait_s=60):
+    """The register's lock, the same for WSL and Windows: a folder made with
+    mkdir. One left by a process that died is broken after LOCK_STALE_S."""
+    lock = machine() / "lock.d"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    until = time.time() + wait_s
+    while True:
+        try:
+            os.mkdir(lock)
+            break
+        except FileExistsError:
+            try:
+                if time.time() - lock.stat().st_mtime > LOCK_STALE_S:
+                    os.rmdir(lock)
+                    continue
+            except OSError:
+                pass
+            if time.time() > until:
+                raise TimeoutError(f"this computer's job register is locked ({lock})") from None
+            time.sleep(0.2)
+    try:
+        yield
+    finally:
+        try:
+            os.rmdir(lock)
+        except OSError:
+            pass
+
+
+def _held_file(job_id):
+    return machine() / "held" / f"{job_id}.json"
+
+
+def reserve(job_id, name, held, pid):
+    """This job's exclusive needs in the register, before it starts. Raises
+    OSError when it cannot be kept: the job must not start then."""
+    if not held:
+        return
+    records.write(_held_file(job_id),
+                  {"register": REGISTER, "job": job_id, "name": name, "project": project_name(),
+                   "resources": list(held), "system": _system(), "host": _hostname(), "pid": pid,
+                   "pid_start": started_at(pid), "boot": boot_id(), "session": session(),
+                   "at": time.time(), "beat": time.time()}, indent=None)
+
+
+def _held_change(job_id, how):
+    """Change a job's reservation under the register's lock (its launcher
+    beats it, the job itself may release part of it)."""
+    try:
+        with machine_lock():
+            f = _held_file(job_id)
+            r = _read(f)
+            if not r:
+                return
+            how(r)
+            if r.get("resources"):
+                records.write(f, r, indent=None)
+            else:
+                f.unlink()
+    except (OSError, TimeoutError):
+        pass
+
+
+def beat_reservation(job_id):
+    _held_change(job_id, lambda r: r.update(beat=time.time()))
+
+
+def release_reservation(job_id, what):
+    _held_change(job_id, lambda r: r.update(resources=[x for x in r.get("resources", []) if x not in what]))
+
+
+def unreserve(job_id):
+    try:
+        with machine_lock():
+            _held_file(job_id).unlink()
+    except (OSError, TimeoutError):
+        pass
+
+
+def _reservation_alive(r, now):
+    if r.get("system") == _system() and r.get("host") == _hostname():
+        return running(r.get("pid"), r.get("pid_start"), r.get("boot"))
+    return now - (r.get("beat") or 0) < RESERVE_DEAD_S
+
+
+def machine_holds(now=None):
+    """{resource: who} from the register, every project's on this computer
+    (WSL's and Windows' alike); a reservation found dead is cleared."""
+    now = now or time.time()
+    held = {}
+    try:
+        entries = list((machine() / "held").glob("*.json"))
+    except OSError:
+        return held
+    for f in entries:
+        r = _read(f, {}) or {}
+        if not _reservation_alive(r, now):
+            try:
+                f.unlink()
+            except OSError:
+                pass
+            continue
+        for resource in r.get("resources") or []:
+            held.setdefault(resource, f"{r.get('project')}'s job {r.get('name')} ({r.get('system')})")
+    return held
+
+
+def project_name():
+    return project().name
 
 
 def stamp():
@@ -341,24 +505,66 @@ def session():
         return given
     pid = os.environ.get("CLAUDE_PID")
     if pid:
-        try:
-            return (machine() / "sessions" / pid).read_text().strip() or None
-        except OSError:
-            pass
+        kept = _read(machine() / "sessions" / f"{pid}.json", {}) or {}
+        # The same process (its start time and the boot), not one given its number since.
+        if kept.get("session") and running(pid, kept.get("start"), kept.get("boot")):
+            return kept["session"]
     return None
 
 
 def remember_session(sid, pids):
-    """Called by the hooks: which session these Claude Code processes are."""
+    """Called by the hooks: which session these Claude Code processes are,
+    each kept with its start time and the boot."""
     if not sid:
         return
-    folder = machine() / "sessions"
-    folder.mkdir(parents=True, exist_ok=True)
     for pid in pids:
         try:
-            (folder / str(pid)).write_text(sid)
+            records.write(machine() / "sessions" / f"{pid}.json",
+                          {"session": sid, "start": started_at(pid), "boot": boot_id(), "at": time.time()},
+                          indent=None)
         except OSError:
             pass
+
+
+def ancestors(most=5):
+    """This process's parents, nearest first (Linux's /proc; Windows' process
+    snapshot): the hooks find Claude Code's process among them."""
+    pids, pid = [], os.getppid()
+    parents = {}
+    if host.WINDOWS:
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class Entry(ctypes.Structure):
+                _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD),
+                            ("th32ProcessID", wintypes.DWORD), ("th32DefaultHeapID", ctypes.c_void_p),
+                            ("th32ModuleID", wintypes.DWORD), ("cntThreads", wintypes.DWORD),
+                            ("th32ParentProcessID", wintypes.DWORD), ("pcPriClassBase", ctypes.c_long),
+                            ("dwFlags", wintypes.DWORD), ("szExeFile", ctypes.c_char * 260)]
+            kernel = ctypes.windll.kernel32
+            snap = kernel.CreateToolhelp32Snapshot(0x2, 0)
+            entry = Entry()
+            entry.dwSize = ctypes.sizeof(Entry)
+            ok = kernel.Process32First(snap, ctypes.byref(entry))
+            while ok:
+                parents[entry.th32ProcessID] = entry.th32ParentProcessID
+                ok = kernel.Process32Next(snap, ctypes.byref(entry))
+            kernel.CloseHandle(snap)
+        except Exception:
+            parents = {}
+    for _ in range(most):
+        if pid <= 1:
+            break
+        pids.append(pid)
+        if host.WINDOWS:
+            pid = parents.get(pid, 0)
+        else:
+            try:
+                pid = int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+            except (OSError, ValueError, IndexError):
+                break
+    return pids
 
 
 def exclusive():
@@ -627,7 +833,9 @@ class Job:
     def release(self, *what):
         """Lets go of what a queued job may need (camera, mount)."""
         self.progress["holds"] = [h for h in self.progress.get("holds", []) if h not in what]
+        self.progress["released"] = sorted(set(self.progress.get("released") or []) | set(what))
         self._save()
+        release_reservation(self.id, what)      # the computer's register too
         self._event("released", ", ".join(what), released=list(what))
 
     def result(self, words):
@@ -820,29 +1028,47 @@ def supervise(job_id, name, kind, after, needs, why, wait, command, log_path=Non
         # lock is let go: two queued jobs never take one camera at once.
         # This computer's lock, not the project's: two projects never take
         # the one GPU at once.
-        with records.locked(machine() / "resources"):
+        with machine_lock(wait_s=300):
             verdict = ready(job_id, after, needs, record["queued"])
             if isinstance(verdict, str):
                 put(phase="blocked", blocked=verdict, ended=time.time())
                 return 1
             if verdict is True:
+                exclusive_needs = [n for n in needs if n in exclusive()]
+                try:
+                    # Reserved before it starts, under the lock, in the name of
+                    # this launcher (alive as long as the workload): if the
+                    # reservation cannot be kept, the job does not start.
+                    reserve(job_id, name, exclusive_needs, os.getpid())
+                except OSError as problem:
+                    put(phase="blocked", blocked=f"could not reserve {', '.join(exclusive_needs)}: {problem}",
+                        ended=time.time())
+                    return 1
                 try:
                     # The output always comes through here: this process is
-                    # the log's one writer, so it can cap it safely.
+                    # the log's one writer, so it can cap it safely. Its own
+                    # process group (POSIX), so its workers are seen to the end.
                     child = subprocess.Popen(command, stdin=subprocess.DEVNULL, env=env,
-                                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                             start_new_session=not host.WINDOWS)
                 except OSError as problem:
                     log.write(f"could not start: {problem}\n".encode())
                     put(phase="exited", exit_code=127, started=time.time(), ended=time.time())
+                    unreserve(job_id)
                     return 127
                 put(phase="running", pid=child.pid, pid_start=started_at(child.pid), started=time.time())
-                reserve(job_id, name, [n for n in needs if n in exclusive()], child.pid)
                 try:
                     signal.signal(signal.SIGTERM, signal.SIG_DFL)
                 except (OSError, ValueError):
                     pass
         if child is None:
             time.sleep(QUEUE_EVERY_S)
+    beating = threading.Event()
+
+    def beat():
+        while not beating.wait(RESERVE_BEAT_S):
+            beat_reservation(job_id)
+    threading.Thread(target=beat, daemon=True).start()
     if wait:
         # Run in the foreground (a timer, the console, a parent job): the
         # output goes to the log and on to whoever started it, and a stop
@@ -853,7 +1079,7 @@ def supervise(job_id, name, kind, after, needs, why, wait, command, log_path=Non
             # outlive its SSH connection) stays ignored.
             if sig is not None and signal.getsignal(sig) is not signal.SIG_IGN:
                 try:
-                    signal.signal(sig, lambda number, _frame: child.send_signal(number))
+                    signal.signal(sig, lambda number, _frame: _signal_group(child, number))
                 except (OSError, ValueError):
                     pass
     written = 0
@@ -873,52 +1099,36 @@ def supervise(job_id, name, kind, after, needs, why, wait, command, log_path=Non
     cap(log_path)
     log.close()
     put(phase="exited", exit_code=child.returncode, ended=time.time())
+    # A workload's workers may outlive the command that started them: its
+    # reservation stands until the last of its process group has gone.
+    if exclusive_needs and not host.WINDOWS:
+        until = time.time() + 12 * 3600
+        while _group_alive(child.pid) and time.time() < until:
+            time.sleep(QUEUE_EVERY_S)
+    beating.set()
     unreserve(job_id)
     return child.returncode
 
 
-def reserve(job_id, name, held, pid):
-    """This job's exclusive needs, in this computer's register, for every
-    project to see, until it ends (or its process is gone)."""
-    remember_home()
-    if not held:
-        return
+def _signal_group(child, number):
+    """A stop sent to the launcher, on to the command and its workers."""
     try:
-        records.write(machine() / "held" / f"{job_id}.json",
-                      {"job": job_id, "name": name, "project": project().name, "home": str(home()),
-                       "resources": held, "pid": pid, "pid_start": started_at(pid), "boot": boot_id(),
-                       "session": session(), "at": time.time()}, indent=None)
-    except OSError as problem:
-        print(f"jobs: could not reserve {', '.join(held)} on this computer ({problem})", file=sys.stderr)
-
-
-def unreserve(job_id):
-    try:
-        (machine() / "held" / f"{job_id}.json").unlink()
+        if host.WINDOWS:
+            child.send_signal(number)
+        else:
+            os.killpg(child.pid, number)
     except OSError:
         pass
 
 
-def machine_holds():
-    """{resource: who} from this computer's register, every project's; a
-    reservation whose process has gone is cleared."""
-    held = {}
-    folder = machine() / "held"
+def _group_alive(pgid):
     try:
-        entries = list(folder.glob("*.json"))
+        os.killpg(pgid, 0)
+        return True
+    except PermissionError:
+        return True
     except OSError:
-        return held
-    for f in entries:
-        r = _read(f, {}) or {}
-        if not running(r.get("pid"), r.get("pid_start"), r.get("boot")):
-            try:
-                f.unlink()
-            except OSError:
-                pass
-            continue
-        for resource in r.get("resources") or []:
-            held.setdefault(resource, f"{r.get('project')}'s job {r.get('name')}")
-    return held
+        return False
 
 
 def remember_home():
@@ -996,9 +1206,14 @@ def holds_now(listing=None):
     """{need: who holds it}: the project's own (its adapter's holders()) and
     the jobs that say they hold something or were started needing it."""
     held = dict(machine_holds())
+    if settings().get("adapter") and adapter() is None:
+        # Configured but not loaded: its resources are not known, so none is free.
+        for resource in settings().get("resources", []):
+            held.setdefault(resource, "unknown (the adapter would not load)")
     try:
         held.update(getattr(adapter(), "holders", dict)() or {})
     except Exception as problem:
+        ADAPTER_STATE.update(state="unknown", why=f"holders() failed: {type(problem).__name__}: {problem}")
         # Not known is not free: each of the project's resources counts as held.
         for resource in getattr(adapter(), "RESOURCES", []):
             held.setdefault(resource, f"unknown (the adapter failed: {type(problem).__name__})")
@@ -1006,7 +1221,9 @@ def holds_now(listing=None):
         if j["phase"] in ("running", "waiting", "stalled"):
             # What it said it holds, and what it was started needing: a job
             # just started holds its resource before it takes it itself.
-            for h in (j.get("holds") or []) + [n for n in (j.get("needs") or []) if n in exclusive()]:
+            released = set(j["progress"].get("released") or [])
+            for h in (j.get("holds") or []) + [n for n in (j.get("needs") or []) if n in exclusive()
+                                               and n not in released]:
                 held.setdefault(h, f"job {j['name']}")
     return held
 
@@ -1081,8 +1298,11 @@ def owned(j, force=False):
     """A job this session may stop or queue again: its own or the house's;
     another session's only with --force (the person's say)."""
     sid = session()
-    if force or sid is None or j.get("session") in (None, sid):
+    if force or j.get("session") in (None, sid):
         return
+    if sid is None and not os.environ.get("CLAUDECODE"):
+        return                  # the person at a terminal
+    # An agent whose session is not known gets no more than any other session.
     raise SystemExit(f"{j['name']} is another session's job ({str(j.get('session'))[:8]}): "
                      "leave it to that session, or --force if the person says so")
 
@@ -1469,7 +1689,7 @@ def report(now=None, sid=None):
                                   "acked": e["acked"]} for e in events if "acked" in e],
             "other_sessions": len(others),
             "jobs": active, "recent": recent, "computer": computer(),
-            "held": held, "project_lines": project_lines(held),
+            "held": held, "project_lines": project_lines(held), "adapter": dict(ADAPTER_STATE),
             "busy_until": busy(sid), "underused": underused(computer(), busy(sid), now)}
 
 
@@ -1532,6 +1752,9 @@ def text(r, now=None):
         if "gpu_pct" in c:
             parts.append(f"GPU {c['gpu_pct']:.0f}%")
         lines.append("Computer: " + ", ".join(parts))
+    a = r.get("adapter") or {}
+    if a.get("state") in ("failed to load", "unknown"):
+        lines.append(f"ADAPTER {a['state'].upper()}: {a.get('why')}; its resources count as held")
     lines.extend(r.get("project_lines") or [])
     if r.get("held") and not r.get("project_lines"):
         lines.append("Held: " + "; ".join(f"{k} by {v}" for k, v in r["held"].items()))
@@ -1735,7 +1958,7 @@ def main():
         print(f"queued again as {requeue(args.requeue, args.force)}")
         return
     if args.ack:
-        n = ack(*args.ack, sid=sid)
+        n = ack(*args.ack, sid=session())       # an ack is always this session's, --all or not
         print(f"{n} event{'s' if n != 1 else ''} marked dealt with")
         return
     if args.busy_until:

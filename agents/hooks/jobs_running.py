@@ -26,20 +26,6 @@ KEEP_GOING = re.compile(r"keep (going|busy|yoursel)|until (they are|it'?s|its|al
                         r"shedule|schedule (them|it|up)", re.I)
 
 
-def ancestors(most=4):
-    """This hook's parent processes, Claude Code's among them."""
-    pids, pid = [], os.getppid()
-    for _ in range(most):
-        if pid <= 1:
-            break
-        pids.append(pid)
-        try:
-            pid = int(open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[1])
-        except (OSError, ValueError, IndexError):
-            break
-    return pids
-
-
 def main():
     try:
         payload = json.loads(sys.stdin.read() or "{}")
@@ -51,7 +37,7 @@ def main():
         # that does not carry CLAUDE_CODE_SESSION_ID (it carries CLAUDE_PID).
         sys.path.insert(0, str(JOBS))
         import jobs
-        jobs.remember_session(payload.get("session_id"), ancestors())
+        jobs.remember_session(payload.get("session_id"), jobs.ancestors())
     except Exception:
         pass
     if (project / ".claude" / "hooks" / "running.py").exists():
