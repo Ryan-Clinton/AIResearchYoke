@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# cj: Common Jobs, the job launcher, queue and progress report for any project (jobs/jobs.py).
+exec python3 "$(dirname "$(readlink -f "$0")")/jobs.py" "$@"
