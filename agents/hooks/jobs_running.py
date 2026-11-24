@@ -26,12 +26,34 @@ KEEP_GOING = re.compile(r"keep (going|busy|yoursel)|until (they are|it'?s|its|al
                         r"shedule|schedule (them|it|up)", re.I)
 
 
+def ancestors(most=4):
+    """This hook's parent processes, Claude Code's among them."""
+    pids, pid = [], os.getppid()
+    for _ in range(most):
+        if pid <= 1:
+            break
+        pids.append(pid)
+        try:
+            pid = int(open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            break
+    return pids
+
+
 def main():
     try:
         payload = json.loads(sys.stdin.read() or "{}")
     except ValueError:
         payload = {}
     project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or os.getcwd())
+    try:
+        # Which session this Claude Code process is, for a command of its
+        # that does not carry CLAUDE_CODE_SESSION_ID (it carries CLAUDE_PID).
+        sys.path.insert(0, str(JOBS))
+        import jobs
+        jobs.remember_session(payload.get("session_id"), ancestors())
+    except Exception:
+        pass
     if (project / ".claude" / "hooks" / "running.py").exists():
         return 0                       # the project keeps its own
     try:
@@ -41,8 +63,6 @@ def main():
                   "piece with cj run NAME [--after JOB] -- COMMAND, and ask any question the moment it arises while "
                   "the rest goes on.")
         os.environ["JOBS_PROJECT"] = str(project)
-        sys.path.insert(0, str(JOBS))
-        import jobs
         if not jobs.home().exists():
             return 0
         r = jobs.report(sid=payload.get("session_id") or None)

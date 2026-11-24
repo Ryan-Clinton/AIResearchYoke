@@ -15,8 +15,17 @@ cj status --all                               # every session's
 cj watch                                      # one line per event that needs the agent: run it as a Monitor
 cj ack EVENT "what was done"                  # each event, once acted on
 cj busy-until 08:00 "the person's words"      # asked to keep going: the Stop hook holds the agent to it
-cj tail NAME 20 | cj stop NAME | cj requeue NAME | cj state NAME
+cj tail NAME 20 | cj stop NAME | cj requeue NAME | cj state NAME   # another session's: --force
+cj host                                       # every project's jobs on this computer, and what is reserved
+cj --version
+
+# inside a job started by cj run, from any language:
+cj step 2 "registering" --of 4 ; cj expect 600 "registering 200 frames" ; cj reading "frame 50 of 200"
+cj milestone "registered" --name registered ; cj waiting "needs the person's OK" --ask "reply in chat"
+cj resumed ; cj release gpu ; cj result "200 frames stacked" ; cj heartbeat
 ```
+
+`SPEC.md` is the authoritative description, with the state of each part.
 
 In Python, with `~/common/jobs` on `sys.path`:
 
@@ -48,6 +57,13 @@ A project's own resources (a camera, a mount) come from an adapter named in
 job can `--need`, each one exclusive), `holders()` returning `{resource: who holds it}`, and
 `report_lines(held)` returning lines for the report.
 
+## This computer
+
+Exclusive resources (the GPU, and a project's own from its adapter) are reserved on the
+computer, not the project: a register in `~/.local/state/common-jobs` (`JOBS_MACHINE`), under
+one lock, so two projects never take the one GPU at once. It also lists every project's jobs
+folder (`cj host`) and which session each Claude Code process is.
+
 ## Sessions
 
 Every job records the Claude Code session that started it (`CLAUDE_CODE_SESSION_ID`,
@@ -57,11 +73,14 @@ started). The computer and the project's resources are shown to every session.
 
 ## The hooks
 
-`claude/install.sh` adds two to `~/.claude/settings.json`: `jobs_running.py` (the session's
-jobs and open events with each message, and a reminder to set `busy-until` when the person
-asks for work to go on) and `jobs_keepgoing.py` (a Stop hook that sends the agent back, at
-most three times in fifteen minutes, while its work is undone). Both are quiet in a project
-with no jobs yet, and in one that keeps its own copy.
+`claude/install.sh` adds three to `~/.claude/settings.json` (and to native Windows' Claude
+Code, with `cj.cmd`): `jobs_running.py` (the session's jobs and open events with each message,
+and a reminder to set `busy-until` when the person asks for work to go on), `jobs_keepgoing.py`
+(a Stop hook that sends the agent back, at most three times in fifteen minutes, while its work
+is undone) and `jobs_guard.py` (refuses a command left in the background outside `cj run`, only
+in a project whose `.claude/jobs.json` says `"enforce": true`, with any `"allow_background"`
+commands it names). All are quiet in a project with no jobs yet, and in one that keeps its own
+copy.
 
 ## Where it came from
 

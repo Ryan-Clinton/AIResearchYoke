@@ -153,6 +153,8 @@ REOPEN_S = 1800             # an acked waiting, stall or idle still there this l
 EXCLUSIVE_BUILT_IN = ("gpu",)          # the adapter's own resources are exclusive too
 KINDS = ("finite", "service", "routine", "remote")
 CURRENT = None              # this process's job, once it has one
+SCHEMA = 1                  # the shape of the records; readers accept older ones
+CORE = "2026-11-24.2"       # this core's revision; telescopeyoke's copy names the one it carries
 
 
 def project():
@@ -190,15 +192,32 @@ def home():
         return _HOME
     given = os.environ.get("JOBS_HOME") or settings().get("home")
     _HOME = Path(given) if given and Path(given).is_absolute() else project() / (given or ".jobs")
-    if not given:
-        exclude = project() / ".git" / "info" / "exclude"
-        try:
-            if exclude.exists() and ".jobs/" not in exclude.read_text():
-                with open(exclude, "a") as f:
-                    f.write("\n.jobs/\n")
-        except OSError:
-            pass
+    keep_out_of_git(_HOME)
     return _HOME
+
+
+def keep_out_of_git(folder):
+    """A jobs folder inside a git checkout is added to its exclude file (a
+    worktree's too), so its logs and commands are never committed; a
+    failure is said, not passed over."""
+    try:
+        top = subprocess.run(["git", "-C", str(folder.parent if not folder.exists() else folder), "rev-parse",
+                              "--show-toplevel", "--git-path", "info/exclude"],
+                             capture_output=True, text=True, timeout=5)
+        if top.returncode != 0:
+            return                      # not in a checkout
+        root, exclude = top.stdout.splitlines()[:2]
+        exclude = Path(exclude) if Path(exclude).is_absolute() else Path(root) / exclude
+        rel = os.path.relpath(folder, root)
+        if rel.startswith(".."):
+            return                      # outside the checkout
+        line = rel.replace(os.sep, "/").rstrip("/") + "/"
+        if not exclude.exists() or line not in exclude.read_text().splitlines():
+            exclude.parent.mkdir(parents=True, exist_ok=True)
+            with open(exclude, "a") as f:
+                f.write(f"\n{line}\n")
+    except (OSError, subprocess.SubprocessError, ValueError) as problem:
+        print(f"jobs: could not keep {folder} out of git ({problem}): add it to .gitignore", file=sys.stderr)
 
 
 _ADAPTER = False
@@ -293,11 +312,53 @@ def running(pid, start=None, boot=None):
     return start is None or started_at(pid) in (None, start)
 
 
+def machine():
+    """This computer's own folder, shared by every project on it: the
+    resources reserved, the projects whose jobs it has seen, and which
+    session each Claude Code process is. JOBS_MACHINE, else
+    $XDG_STATE_HOME/common-jobs (~/.local/state/common-jobs)."""
+    given = os.environ.get("JOBS_MACHINE")
+    if given:
+        return Path(given)
+    state = os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local" / "state")
+    return Path(state) / "common-jobs"
+
+
+def stamp():
+    """What every record carries: the record's shape, this core's revision,
+    the project and the computer."""
+    return {"schema": SCHEMA, "core": CORE, "project": project().name, "host": _hostname()}
+
+
 def session():
-    """The Claude Code session this process works for (the agent's own
-    commands carry it, and their children inherit it), or None: a person at
-    a terminal, a timer, the console."""
-    return os.environ.get("CLAUDE_CODE_SESSION_ID") or None
+    """The Claude Code session this process works for, or None (a person at
+    a terminal, a timer, anything no session started). The agent's commands
+    carry it (CLAUDE_CODE_SESSION_ID); where they do not, the hook that runs
+    with each message has recorded which session its Claude Code process is
+    (machine()/sessions/PID), and CLAUDE_PID names that process."""
+    given = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if given:
+        return given
+    pid = os.environ.get("CLAUDE_PID")
+    if pid:
+        try:
+            return (machine() / "sessions" / pid).read_text().strip() or None
+        except OSError:
+            pass
+    return None
+
+
+def remember_session(sid, pids):
+    """Called by the hooks: which session these Claude Code processes are."""
+    if not sid:
+        return
+    folder = machine() / "sessions"
+    folder.mkdir(parents=True, exist_ok=True)
+    for pid in pids:
+        try:
+            (folder / str(pid)).write_text(sid)
+        except OSError:
+            pass
 
 
 def exclusive():
@@ -456,7 +517,7 @@ class Job:
                       "command": redact(" ".join(sys.argv)), "host": _hostname(), "pid": os.getpid(),
                       "pid_start": started_at(os.getpid()), "boot": boot_id(), "parent": self.parent,
                       "after": [], "needs": [], "why": None, "queued": None, "started": time.time(),
-                      "session": session()}
+                      "session": session(), **stamp()}
         record.update(fields)
         try:
             records.write(self.dir / "process.json", record, indent=None)
@@ -623,6 +684,7 @@ def launch(name, command, after=(), needs=(), kind="finite", why=None, wait=Fals
         print("ty bg: this agent's session is not known (no CLAUDE_CODE_SESSION_ID): the job is kept "
               "as the house's, shown to every session", file=sys.stderr)
     prune()
+    remember_home()
     job_id = new_id(name)
     folder(job_id).mkdir(parents=True, exist_ok=True)
     argv = [sys.executable, str(Path(__file__).resolve()), "_supervise", job_id, name, kind,
@@ -661,7 +723,7 @@ class Recorded:
                        "parent": os.environ.get("JOBS_JOB"), "after": [], "needs": [], "why": why,
                        "pid": None, "pid_start": None, "queued": time.time(), "started": None,
                        "phase": "running", "exit_code": None, "ended": None, "blocked": None,
-                       "log": str(self.dir / "log.txt"), "session": session()}
+                       "log": str(self.dir / "log.txt"), "session": session(), **stamp()}
         self.lines = 0
         try:
             self.dir.mkdir(parents=True, exist_ok=True)
@@ -713,7 +775,7 @@ def supervise(job_id, name, kind, after, needs, why, wait, command, log_path=Non
               "parent": os.environ.get("JOBS_JOB"), "after": after, "needs": needs, "why": why or None,
               "pid": None, "pid_start": None, "queued": time.time(), "started": None,
               "phase": "queued", "exit_code": None, "ended": None, "blocked": None,
-              "log": str(log_path or d / "log.txt"), "session": session(), "cwd": os.getcwd(),
+              "log": str(log_path or d / "log.txt"), "session": session(), "cwd": os.getcwd(), **stamp(),
               "replaces": os.environ.pop("JOBS_REPLACES", "") or None}
     log_path = Path(record["log"])
 
@@ -756,7 +818,9 @@ def supervise(job_id, name, kind, after, needs, why, wait, command, log_path=Non
     while child is None:
         # Deciding and starting under one lock, the job running before the
         # lock is let go: two queued jobs never take one camera at once.
-        with records.locked(home() / "queue"):
+        # This computer's lock, not the project's: two projects never take
+        # the one GPU at once.
+        with records.locked(machine() / "resources"):
             verdict = ready(job_id, after, needs, record["queued"])
             if isinstance(verdict, str):
                 put(phase="blocked", blocked=verdict, ended=time.time())
@@ -772,6 +836,7 @@ def supervise(job_id, name, kind, after, needs, why, wait, command, log_path=Non
                     put(phase="exited", exit_code=127, started=time.time(), ended=time.time())
                     return 127
                 put(phase="running", pid=child.pid, pid_start=started_at(child.pid), started=time.time())
+                reserve(job_id, name, [n for n in needs if n in exclusive()], child.pid)
                 try:
                     signal.signal(signal.SIGTERM, signal.SIG_DFL)
                 except (OSError, ValueError):
@@ -808,7 +873,91 @@ def supervise(job_id, name, kind, after, needs, why, wait, command, log_path=Non
     cap(log_path)
     log.close()
     put(phase="exited", exit_code=child.returncode, ended=time.time())
+    unreserve(job_id)
     return child.returncode
+
+
+def reserve(job_id, name, held, pid):
+    """This job's exclusive needs, in this computer's register, for every
+    project to see, until it ends (or its process is gone)."""
+    remember_home()
+    if not held:
+        return
+    try:
+        records.write(machine() / "held" / f"{job_id}.json",
+                      {"job": job_id, "name": name, "project": project().name, "home": str(home()),
+                       "resources": held, "pid": pid, "pid_start": started_at(pid), "boot": boot_id(),
+                       "session": session(), "at": time.time()}, indent=None)
+    except OSError as problem:
+        print(f"jobs: could not reserve {', '.join(held)} on this computer ({problem})", file=sys.stderr)
+
+
+def unreserve(job_id):
+    try:
+        (machine() / "held" / f"{job_id}.json").unlink()
+    except OSError:
+        pass
+
+
+def machine_holds():
+    """{resource: who} from this computer's register, every project's; a
+    reservation whose process has gone is cleared."""
+    held = {}
+    folder = machine() / "held"
+    try:
+        entries = list(folder.glob("*.json"))
+    except OSError:
+        return held
+    for f in entries:
+        r = _read(f, {}) or {}
+        if not running(r.get("pid"), r.get("pid_start"), r.get("boot")):
+            try:
+                f.unlink()
+            except OSError:
+                pass
+            continue
+        for resource in r.get("resources") or []:
+            held.setdefault(resource, f"{r.get('project')}'s job {r.get('name')}")
+    return held
+
+
+def remember_home():
+    """This project's jobs folder, in the computer's list, for cj status --host."""
+    try:
+        homes = machine() / "homes"
+        homes.mkdir(parents=True, exist_ok=True)
+        import hashlib
+        key = hashlib.sha1(str(home()).encode()).hexdigest()[:8]
+        (homes / f"{project().name}-{key}").write_text(str(home()))
+    except OSError:
+        pass
+
+
+def host_report(now=None):
+    """Every project's jobs on this computer, counted: what runs, waits and
+    is queued in each, and the resources reserved."""
+    global _HOME
+    now = now or time.time()
+    saved, rows = _HOME, []
+    try:
+        for f in sorted((machine() / "homes").glob("*")):
+            path = Path(f.read_text().strip())
+            if not path.exists():
+                continue
+            _HOME = path
+            listing = look_all(now)
+            counts = {}
+            for j in listing:
+                if j["phase"] in ("running", "waiting", "stalled", "queued", "blocked"):
+                    counts[j["phase"]] = counts.get(j["phase"], 0) + 1
+            if counts:
+                rows.append({"project": f.name.rsplit("-", 1)[0], "home": str(path), "jobs": counts,
+                             "names": [j["name"] for j in listing if j["phase"] in ("running", "waiting", "stalled")]})
+    except OSError:
+        pass
+    finally:
+        _HOME = saved
+    return {"projects": rows, "held": machine_holds(), "computer": computer()}
 
 
 def cap(path):
@@ -846,11 +995,13 @@ def find(word):
 def holds_now(listing=None):
     """{need: who holds it}: the project's own (its adapter's holders()) and
     the jobs that say they hold something or were started needing it."""
-    held = {}
+    held = dict(machine_holds())
     try:
         held.update(getattr(adapter(), "holders", dict)() or {})
-    except Exception:
-        pass
+    except Exception as problem:
+        # Not known is not free: each of the project's resources counts as held.
+        for resource in getattr(adapter(), "RESOURCES", []):
+            held.setdefault(resource, f"unknown (the adapter failed: {type(problem).__name__})")
     for j in listing if listing is not None else look_all():
         if j["phase"] in ("running", "waiting", "stalled"):
             # What it said it holds, and what it was started needing: a job
@@ -876,7 +1027,7 @@ def after_ok(after):
             if stand_in != other:
                 o = look(stand_in)
         if what == "ended":
-            if o["phase"] in ("done", "failed", "vanished", "blocked"):
+            if o["phase"] in ("done", "failed", "vanished", "blocked", "cancelled"):
                 continue
             return None
         if what == "released":
@@ -887,7 +1038,7 @@ def after_ok(after):
                 continue
         elif o["phase"] == "done":
             continue
-        if o["phase"] in ("failed", "vanished", "blocked") or (o["phase"] == "done" and what):
+        if o["phase"] in ("failed", "vanished", "blocked", "cancelled") or (o["phase"] == "done" and what):
             return f"{o['name']} {o['phase']} before {condition}"
         return None
     return True
@@ -926,11 +1077,22 @@ def wanted(need):
     return any(j["phase"] == "queued" and need in (j.get("needs") or []) for j in look_all())
 
 
-def stop(word):
+def owned(j, force=False):
+    """A job this session may stop or queue again: its own or the house's;
+    another session's only with --force (the person's say)."""
+    sid = session()
+    if force or sid is None or j.get("session") in (None, sid):
+        return
+    raise SystemExit(f"{j['name']} is another session's job ({str(j.get('session'))[:8]}): "
+                     "leave it to that session, or --force if the person says so")
+
+
+def stop(word, force=False):
     job_id = find(word)
     if not job_id:
         raise SystemExit(f"no job {word}")
     j = look(job_id)
+    owned(j, force)
     if j["phase"] == "queued" and j.get("supervisor"):
         os.kill(int(j["supervisor"]), signal.SIGTERM)
         return f"{j['name']} taken off the queue"
@@ -1166,7 +1328,7 @@ def ack(event, words, sid=None):
     return len(targets)
 
 
-def requeue(word):
+def requeue(word, force=False):
     """A job lost with a restart (or ended), queued again as it was asked:
     the same command, conditions and needs. A person's or the agent's
     choice, never done by itself: a command for the camera or the mount
@@ -1174,6 +1336,7 @@ def requeue(word):
     job_id = find(word)
     if not job_id:
         raise SystemExit(f"no job {word}")
+    owned(look(job_id), force)
     p = _read(folder(job_id) / "process.json", {}) or {}
     argv = (_read(folder(job_id) / "argv.json", {}) or {}).get("argv")
     if not argv:
@@ -1427,12 +1590,86 @@ def tail(word, count):
         print(f"(no log yet: {path})")
 
 
+def attach():
+    """The job this process runs inside (JOBS_JOB), for cj's progress words
+    from a script in any language. Its records written as the job's own."""
+    job_id = os.environ.get("JOBS_JOB")
+    if not job_id or not (folder(job_id) / "process.json").exists():
+        raise SystemExit("not inside a job: run the script with cj run NAME -- COMMAND")
+    j = Job.__new__(Job)
+    j.id, j.dir, j.launched, j.parent = job_id, folder(job_id), True, None
+    p = _read(j.dir / "process.json", {}) or {}
+    j.name, j.kind = p.get("name", job_id), p.get("kind", "finite")
+    j.count = len(_lines(j.dir / "events.jsonl"))
+    j._lock = threading.Lock()
+    now = time.time()
+    j.progress = _read(j.dir / "progress.json", {}) or {"name": j.name, "kind": None, "steps": None, "step": None,
+                                                         "of": None, "text": "", "operation": None,
+                                                         "deadline_s": None, "operation_since": None,
+                                                         "waiting": None, "holds": [], "reading": None,
+                                                         "result": None, "last_progress": now,
+                                                         "last_output": now, "started": now, "expect_end": None}
+    j._shown, j._lazy_s, j._buffered, j._ended, j._beating = True, 0, [], False, None
+    j._beat()
+    return j
+
+
+PROGRESS_WORDS = ("step", "expect", "reading", "milestone", "waiting", "resumed", "release", "result", "heartbeat")
+
+
+def progress_word(argv):
+    """cj step K [TEXT] [--of N] | expect SECONDS TEXT | reading TEXT |
+    milestone TEXT [--name NAME] | waiting WHY [--ask WHAT] [--holds R,..] |
+    resumed [TEXT] | release R.. | result TEXT | heartbeat"""
+    word, rest = argv[0], argv[1:]
+    ap = argparse.ArgumentParser(prog=f"cj {word}")
+    j = attach()
+    if word == "step":
+        ap.add_argument("k", type=int)
+        ap.add_argument("text", nargs="*")
+        ap.add_argument("--of", type=int)
+        a = ap.parse_args(rest)
+        if a.of:
+            j.progress["of"] = a.of
+        j.step(a.k, " ".join(a.text))
+    elif word == "expect":
+        ap.add_argument("seconds", type=float)
+        ap.add_argument("text", nargs="+")
+        a = ap.parse_args(rest)
+        j.expect(a.seconds, " ".join(a.text))
+    elif word in ("reading", "result"):
+        ap.add_argument("text", nargs="+")
+        a = ap.parse_args(rest)
+        getattr(j, word)(" ".join(a.text))
+    elif word == "milestone":
+        ap.add_argument("text", nargs="+")
+        ap.add_argument("--name")
+        a = ap.parse_args(rest)
+        j.milestone(" ".join(a.text), name=a.name)
+    elif word == "waiting":
+        ap.add_argument("why", nargs="+")
+        ap.add_argument("--ask")
+        ap.add_argument("--holds", default="")
+        a = ap.parse_args(rest)
+        j.waiting(" ".join(a.why), ask=a.ask, holds=[h for h in a.holds.split(",") if h])
+    elif word == "resumed":
+        j.resumed(" ".join(rest))
+    elif word == "release":
+        j.release(*rest)
+    # heartbeat: attach() has touched it
+
+
 WORDS = {"status": [], "watch": ["--watch"], "ack": ["--ack"], "busy-until": ["--busy-until"],
-         "stop": ["--stop"], "requeue": ["--requeue"], "state": ["--state"]}
+         "stop": ["--stop"], "requeue": ["--requeue"], "state": ["--state"], "host": ["--host"]}
 
 
 def main():
     argv = sys.argv[1:]
+    if argv[:1] and argv[0] in PROGRESS_WORDS:
+        return progress_word(argv)
+    if argv[:1] == ["--version"]:
+        print(f"common jobs core {CORE}, records schema {SCHEMA}")
+        return
     if argv[:1] == ["run"]:
         argv = ["bg"] + argv[1:]
     elif argv[:1] == ["tail"]:
@@ -1476,14 +1713,26 @@ def main():
     ap.add_argument("--stop", metavar="JOB")
     ap.add_argument("--state", metavar="JOB", help="one job's phase and last line, as JSON")
     ap.add_argument("--requeue", metavar="JOB", help="queue a job lost with a restart again, as it was asked")
-    ap.add_argument("--all", action="store_true", help="every session's jobs and events, not only this one's")
+    ap.add_argument("--all", action="store_true", help="every session's jobs and events in this project")
+    ap.add_argument("--host", action="store_true", help="every project's jobs on this computer, counted, and what is reserved")
+    ap.add_argument("--force", action="store_true", help="with --stop or --requeue: another session's job, on the person's say")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
     sid = None if args.all else session()
+    if args.host:
+        r = host_report()
+        if args.json:
+            print(json.dumps({"ok": True, "command": "jobs.host", "data": r}, indent=1, default=str))
+            return
+        for row in r["projects"]:
+            counts = ", ".join(f"{v} {k}" for k, v in row["jobs"].items())
+            print(f"{row['project']}: {counts}" + (f" ({', '.join(row['names'])})" if row["names"] else ""))
+        print("Reserved: " + ("; ".join(f"{k} by {v}" for k, v in r["held"].items()) or "nothing"))
+        return
     if args.watch:
         return watch(sid=sid)
     if args.requeue:
-        print(f"queued again as {requeue(args.requeue)}")
+        print(f"queued again as {requeue(args.requeue, args.force)}")
         return
     if args.ack:
         n = ack(*args.ack, sid=sid)
@@ -1496,7 +1745,7 @@ def main():
         print(f"busy until {_clock(until)}: an idle event whenever no work is getting done before then")
         return
     if args.stop:
-        print(stop(args.stop))
+        print(stop(args.stop, args.force))
         return
     if args.state:
         found = find(args.state)
