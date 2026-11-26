@@ -9,7 +9,8 @@ someone, and starts what follows without being asked again. `cj` is its command
 cj run NAME -- COMMAND ...                    # start a job; its output written as it comes
 cj run NEXT --after NAME -- COMMAND ...       # queued: starts by itself when NAME is done
 #   --after NAME:ended (however it ended), NAME:released, NAME:MILESTONE
-#   --needs cpu,gpu (and a project's own, from its adapter)   --kind finite|service|routine|remote
+#   --needs cpu:N,gpu (and a project's own, from its adapter)   --kind finite|service|routine|remote
+#   --quiet MINUTES (how long it may go without a line before it counts as stalled)
 cj status                                     # the progress report: this session's jobs, the computer
 cj status --all                               # every session's
 cj watch                                      # one line per event that needs the agent: run it as a Monitor
@@ -67,6 +68,27 @@ Exclusive resources (the GPU, and a project's own from its adapter) are reserved
 computer, not the project: a register in `~/.local/state/common-jobs` (`JOBS_MACHINE`), under
 one lock, so two projects never take the one GPU at once. It also lists every project's jobs
 folder (`cj host`) and which session each Claude Code process is.
+
+## Sharing the CPU
+
+Every project on the computer, in WSL and native Windows alike, shares its cores through
+the register. A job that works the CPU says how many threads it runs: `--needs cpu:N`
+(`cpu` alone is 2). It starts only when:
+
+- what every project has reserved, with N, fits in the computer's cores less 2 (32 less 2 on
+  the desktop);
+- on its own system there are N cores free, counting busy CPU that nothing reserved (work
+  started outside `cj`); and
+- no other cpu job has started on the computer in the last 45 s, so the measure catches up.
+
+Busy CPU is measured from `/proc/stat` (Linux) and `GetSystemTimes` (Windows), not the load
+average: processes stuck in D state count in the load and use no CPU, which held a laptop
+job for 80 minutes. The job's own threads are capped to N (`OMP_NUM_THREADS`,
+`OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS` and the like, and `JOBS_CPUS`), unless whoever started
+it set them. Without the cap, six numpy jobs each took every core and ran a third as fast.
+`cj host` and `cj status` show the threads reserved and by whom. Work already running outside
+`cj` is put on the books by a job that waits on it (`cj run NAME --needs cpu:N -- ...` with a
+command that waits for its process).
 
 ## Sessions
 
