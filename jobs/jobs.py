@@ -170,7 +170,7 @@ EXCLUSIVE_BUILT_IN = ("gpu",)          # the adapter's own resources are exclusi
 KINDS = ("finite", "service", "routine", "remote")
 CURRENT = None              # this process's job, once it has one
 SCHEMA = 1                  # the shape of the records; readers accept older ones
-CORE = "2026-11-26.5"       # this core's revision; telescopeyoke's copy names the one it carries
+CORE = "2026-11-26.6"       # this core's revision; telescopeyoke's copy names the one it carries
 
 
 def project():
@@ -1255,9 +1255,13 @@ def supervise(job_id, name, kind, after, needs, why, wait, command, log_path=Non
                         for var in THREAD_VARS:
                             if var not in os.environ:
                                 env[var] = str(cpus)
+                    # No window of its own on Windows: the launcher has no console,
+                    # so a console command (powershell, cmd, python) would open one
+                    # on the desktop for as long as it ran (26 November 2026).
                     child = subprocess.Popen(command, stdin=subprocess.DEVNULL, env=env,
                                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                             start_new_session=not host.WINDOWS)
+                                             start_new_session=not host.WINDOWS,
+                                             creationflags=0x08000000 if host.WINDOWS else 0)   # CREATE_NO_WINDOW
                 except OSError as problem:
                     log.write(f"could not start: {problem}\n".encode())
                     put(phase="exited", exit_code=127, started=time.time(), ended=time.time())
