@@ -94,7 +94,16 @@ class records:
             f.write(json.dumps(record, indent=indent))
             f.flush()
             os.fsync(f.fileno())
-        partial.replace(path)
+        # On Windows a file another process has open cannot be replaced: a
+        # reader (cj status) holds it for a moment, so try again for up to 5 s.
+        for attempt in range(50):
+            try:
+                partial.replace(path)
+                break
+            except PermissionError:
+                if not host.WINDOWS or attempt == 49:
+                    raise
+                time.sleep(0.1)
         return record
 
     @staticmethod
@@ -155,7 +164,7 @@ EXCLUSIVE_BUILT_IN = ("gpu",)          # the adapter's own resources are exclusi
 KINDS = ("finite", "service", "routine", "remote")
 CURRENT = None              # this process's job, once it has one
 SCHEMA = 1                  # the shape of the records; readers accept older ones
-CORE = "2026-11-25.2"       # this core's revision; telescopeyoke's copy names the one it carries
+CORE = "2026-11-26.3"       # this core's revision; telescopeyoke's copy names the one it carries
 
 
 def project():
@@ -457,6 +466,25 @@ def unreserve(job_id):
         pass
 
 
+def _touch(path):
+    try:
+        path.touch()
+    except OSError:
+        pass
+
+
+def _launcher_alive(p, d, now):
+    """Whether a job's launcher lives: by its process on the system that
+    started it, and from the other system (WSL or native Windows, which
+    cannot see each other's processes) by the beat it writes every
+    RESERVE_BEAT_S. A record from before records named their system is
+    judged by its process, as before."""
+    if p.get("system") and p["system"] != _system():
+        beat = _mtime(d / "launcher_beat")
+        return bool(beat) and now - beat < RESERVE_DEAD_S, True
+    return None, False
+
+
 def _reservation_alive(r, now):
     if r.get("system") == _system() and r.get("host") == _hostname():
         return running(r.get("pid"), r.get("pid_start"), r.get("boot"))
@@ -721,7 +749,7 @@ class Job:
         record = _read(self.dir / "process.json", {}) or {}
         if not record:
             record = {"id": self.id, "name": self.name, "kind": self.kind, "own": True,
-                      "command": redact(" ".join(sys.argv)), "host": _hostname(), "pid": os.getpid(),
+                      "command": redact(" ".join(sys.argv)), "host": _hostname(), "system": _system(), "pid": os.getpid(),
                       "pid_start": started_at(os.getpid()), "boot": boot_id(), "parent": self.parent,
                       "after": [], "needs": [], "why": None, "queued": None, "started": time.time(),
                       "session": session(), **stamp()}
@@ -932,7 +960,8 @@ class Recorded:
         self.dir = folder(self.id)
         self.log = None
         self.record = {"id": self.id, "name": name, "kind": kind, "own": False,
-                       "command": redact(" ".join(map(str, command))), "host": _hostname(), "boot": boot_id(),
+                       "command": redact(" ".join(map(str, command))), "host": _hostname(), "system": _system(),
+                       "boot": boot_id(),
                        "supervisor": os.getpid(), "supervisor_start": started_at(os.getpid()),
                        "parent": os.environ.get("JOBS_JOB"), "after": [], "needs": [], "why": why,
                        "pid": None, "pid_start": None, "queued": time.time(), "started": None,
@@ -984,7 +1013,7 @@ def supervise(job_id, name, kind, after, needs, why, wait, command, log_path=Non
     d = folder(job_id)
     d.mkdir(parents=True, exist_ok=True)
     record = {"id": job_id, "name": name, "kind": kind if kind in KINDS else "finite", "own": False,
-              "command": redact(" ".join(command)), "host": _hostname(), "boot": boot_id(),
+              "command": redact(" ".join(command)), "host": _hostname(), "system": _system(), "boot": boot_id(),
               "supervisor": os.getpid(), "supervisor_start": started_at(os.getpid()),
               "parent": os.environ.get("JOBS_JOB"), "after": after, "needs": needs, "why": why or None,
               "pid": None, "pid_start": None, "queued": time.time(), "started": None,
@@ -1081,6 +1110,8 @@ def supervise(job_id, name, kind, after, needs, why, wait, command, log_path=Non
     def beat():
         while not beating.wait(RESERVE_BEAT_S):
             beat_reservation(job_id)
+            _touch(folder(job_id) / "launcher_beat")
+    _touch(folder(job_id) / "launcher_beat")
     threading.Thread(target=beat, daemon=True).start()
     if wait:
         # Run in the foreground (a timer, the console, a parent job): the
@@ -1156,6 +1187,49 @@ def remember_home():
         pass
 
 
+def _wsl_distros():
+    """The WSL distributions' names, from the registry (the //wsl.localhost
+    share itself cannot be listed)."""
+    import winreg
+    names = []
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Lxss") as key:
+            i = 0
+            while True:
+                try:
+                    sub = winreg.EnumKey(key, i)
+                except OSError:
+                    break
+                with winreg.OpenKey(key, sub) as one:
+                    names.append(winreg.QueryValueEx(one, "DistributionName")[0])
+                i += 1
+    except OSError:
+        pass
+    return names
+
+
+def _reachable_home(text):
+    """A jobs folder as the other system recorded it (native Windows or WSL),
+    as this one reaches it: a drive path (C:...) is /mnt/c/... in WSL, and a
+    /home/... path is reached through //wsl.localhost/DISTRO on Windows. One
+    register serves both, so each sees the other's projects."""
+    text = text.strip()
+    back = chr(92)
+    drive = re.match(r"^([A-Za-z]):(.*)$", text)
+    if drive and not host.WINDOWS:
+        rest = drive.group(2).replace(back, "/").lstrip("/")
+        return Path(f"/mnt/{drive.group(1).lower()}") / rest
+    if host.WINDOWS and text.startswith("/"):
+        for distro in _wsl_distros():
+            there = Path(f"//wsl.localhost/{distro}{text}")
+            try:
+                if there.exists():
+                    return there
+            except OSError:
+                pass
+    return Path(text)
+
+
 def host_report(now=None):
     """Every project's jobs on this computer, counted: what runs, waits and
     is queued in each, and the resources reserved."""
@@ -1164,7 +1238,7 @@ def host_report(now=None):
     saved, rows = _HOME, []
     try:
         for f in sorted((machine() / "homes").glob("*")):
-            path = Path(f.read_text().strip())
+            path = _reachable_home(f.read_text())
             if not path.exists():
                 continue
             _HOME = path
@@ -1376,9 +1450,12 @@ def look(job_id, now=None):
          "last_progress": max(filter(None, (g.get("last_progress"), g.get("operation_since"))), default=None),
          "stall": None, "log": str(log_path), "quiet_s": (_read(d / "quiet.json", {}) or {}).get("seconds")}
     phase = p.get("phase")
-    alive = running(p.get("pid"), p.get("pid_start"), p.get("boot"))
+    other_alive, other = _launcher_alive(p, d, now)
+    alive = other_alive if other else running(p.get("pid"), p.get("pid_start"), p.get("boot"))
+    supervised = other_alive if other else running(p.get("supervisor"), p.get("supervisor_start"), p.get("boot"))
+    j["system"] = p.get("system")
     if phase == "queued":
-        phase = "queued" if running(p.get("supervisor"), p.get("supervisor_start"), p.get("boot")) else "vanished"
+        phase = "queued" if supervised else "vanished"
     elif phase in ("blocked", "cancelled"):
         pass
     elif p.get("exit_code") is not None:
@@ -1388,8 +1465,7 @@ def look(job_id, now=None):
         phase = "waiting" if g.get("waiting") else "running"
     elif phase == "running" and p.get("own") and g.get("result") and not alive:
         phase = "failed" if str(g["result"]).startswith("failed") else "done"
-    elif phase == "running" and not p.get("pid") and running(p.get("supervisor"), p.get("supervisor_start"),
-                                                             p.get("boot")):
+    elif phase == "running" and not p.get("pid") and supervised:
         phase = "running"     # the launcher is starting it this moment
     else:
         phase = "vanished" if p or g else "unknown"

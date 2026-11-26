@@ -27,7 +27,7 @@ them, are in telescopeyoke's `docs/job-reporting-spec.md`, where it began.
 Common owns the lifecycle, the reporting and the reservation of resources. Each project keeps
 its own decisions about what to run, and its own safety checks.
 
-## State of each part (24 November 2026)
+## State of each part (26 November 2026)
 
 | Part | State |
 |---|---|
@@ -47,13 +47,13 @@ its own decisions about what to run, and its own safety checks.
 | Session when a command lacks `CLAUDE_CODE_SESSION_ID`: the hook records each Claude Code process's session with its start time and boot (Linux and Windows ancestors), found again by `CLAUDE_PID` | Built; Windows not yet run |
 | An agent whose session is not known gets no more than any other session (stop and requeue need `--force`); an ack is always the session's own, `--all` or not | Built; tried |
 | Adapter health in the report: not configured, loaded, failed to load, unknown (its resources count as held) | Built |
-| `cj status --host`: every project's jobs on this computer, and what is reserved | Built |
+| `cj status --host`: every project's jobs on this computer, and what is reserved | Built. WSL's and native Windows' projects are seen from both since 26 Nov: a jobs folder recorded by the other system is reached through /mnt/c or //wsl.localhost/DISTRO, and its jobs are judged alive by their launcher's beat (`launcher_beat`, every 30 s), since neither system sees the other's processes; records name their `system`. Run on the PC 26 Nov (SignalSearchYoke's Windows jobs in WSL's report, a WSL job in Windows') |
 | Records carry schema, core revision, project and host; readers accept older records | Built |
 | Restart: `cj requeue`, replacements followed in a chain | Built |
 | Waiters: `cj wait JOB`, `cj wait-event` (its exit wakes a session); the Stop hook sends a session back when it has jobs going and no waiter of its own beating; `busy-until done` | Built 24 Nov after telescopeyoke's incident (a session idle three hours after its job ended); tried |
 | Git: any jobs folder inside a checkout (a worktree too) added to its exclude; a failure said | Built |
 | Hooks: report with each message, Stop hook (at most three sends in 15 min), guard (opt-in: `"enforce": true`) | Built; the guard is off unless a project asks. Registered so its refusal (exit 2) and reason reach Claude Code; an older registration that swallowed them is replaced |
-| Installer: hooks and `cj` on Linux and WSL; `cj.cmd`, the hooks and the user PATH in native Windows' Claude Code, with `--check` running cj from Windows (Python found, the WSL checkout readable) | Built; Windows not yet run |
+| Installer: hooks and `cj` on Linux and WSL; `cj.cmd`, the hooks and the user PATH in native Windows' Claude Code, with `--check` running cj from Windows (Python found, the WSL checkout readable) | Built; `cj run` and `cj status` run from Windows 26 Nov (SignalSearchYoke). A record replaced while a reader had it open failed on Windows and left a job shown queued; the write now tries again for up to 5 s |
 | `argv.json` private on Linux (0600) | Built; on Windows it has the user folder's own permissions, no tighter ACL |
 | WSL and native Windows sharing one GPU | Built (above), not yet run: one register on C:, each system judging its own processes and the other's by heartbeat |
 | Across computers (`--all-hosts`) | Not built: each computer reports its own; SSH jobs report back through `cj state` |
