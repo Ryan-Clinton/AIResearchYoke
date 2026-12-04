@@ -917,3 +917,25 @@ def test_the_baseline_is_kept_for_every_hypothesis(tmp_path):
     adapter.write_text((EXAMPLE.parent / "adapter.py").read_text(encoding="utf-8") + "\n# changed\n", encoding="utf-8")
     e2 = _engine(tmp_path, f"ADAPTER = Path({str(adapter)!r})", TEST_BLOCKS=2)
     assert e2.stored_baseline(block) is None                                    # the project's code changed
+
+
+def test_a_project_kind_can_ask_a_stream_in_order(tmp_path):
+    """call_blocks with `at`: the role asked once a place, in order, in one worker, on the adapter's view of that
+    place (here, the readings up to it and nothing later); controls=False asks none; each answer's cost kept."""
+    ad = tmp_path / "adapter.py"
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    text = (EXAMPLE.parent / "adapter.py").read_text(encoding="utf-8")
+    old = 'def view(state, arrays_, key):\n    r = arrays_[0]\n    return {"readings": r if key is None else r[list(key)]}'
+    assert old in text
+    ad.write_text(text.replace(old, 'def view(state, arrays_, key, at=None):\n    r = arrays_[0]\n'
+                               '    r = r if key is None else r[list(key)]\n'
+                               '    return {"readings": r if at is None else r[:, :int(at) + 1]}'), encoding="utf-8")
+    e = _engine(tmp_path, SPREAD + f"\nADAPTER = Path({str(ad)!r})\n", TEST_BLOCKS=2)
+    src = {"stat": "def stat(view):\n    return {'value': int(view['readings'].shape[1])}\n"}
+    blocks = e.d.blocks_of("quiet")[:2]
+    got = e.call_blocks("spread", src, blocks, "stat", at=lambda b: [4, 0, 9], controls=False)
+    assert [g["block"] for g in got] == blocks
+    assert all([v["value"] for v in g["true"]] == [5, 1, 10] and g["controls"] == [] for g in got)
+    assert all(len(g["true_costs"]) == 3 and all("wall_s" in c for c in g["true_costs"]) for g in got)
+    plain = e.call_blocks("spread", src, blocks[:1], "stat")                   # without `at`, as before
+    assert isinstance(plain[0]["true"], dict) and len(plain[0]["controls"]) == 4    # the example's four orders

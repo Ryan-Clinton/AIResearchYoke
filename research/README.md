@@ -52,7 +52,7 @@ the `VIEWPOINTS` and `ASSUMPTIONS` requests rotate through. Optional, with the e
 | `DEPENDS` | none | the project's files its adapter's method uses: a change to one reruns stored results |
 | `fingerprint(block)` | names and SHA-256 of the block's files | what says a block's data changed |
 | `measures(stage, done)` | none | the project's own measures of a stage (alerts a day, say), recorded beside the engine's |
-| `EXPERIMENTS` | none | kinds of record of the project's own: `{kind: {"roles": {role: function}, "evaluate": f, "describe": words}}`; its roles may not be named `signal`, `detector` or `measure`, which the worker treats its own way |
+| `EXPERIMENTS` | none | kinds of record of the project's own: `{kind: {"roles": {role: function}, "evaluate": f, "describe": words}}`; `evaluate` asks its roles through `engine.call_blocks` (with `at`, once a place in order, on the adapter's `view(state, plain, key, at)`); its roles may not be named `signal`, `detector` or `measure`, which the worker treats its own way |
 | `PUBLISH`, `RECEIVE` | False, True | whether its findings go to other projects; whether it is shown theirs |
 | `STRENGTHS`, `RATE`, `GAP_DETECTOR`, `GAP_BASELINE`, `TEST_BLOCKS` | (0.3 ... 300), 0.1, 0.5, 0.2, 10 | the test itself |
 | `SANDBOX` | `"unshare"` | `"unshare"` (Linux; a Windows project runs the engine inside WSL); `"none"` only with `RESEARCH_UNSANDBOXED=1`, never live |
@@ -161,7 +161,7 @@ How the three projects it was designed against would fit it (none uses it yet):
 
 ## What has been checked, and what has not
 
-Checked (4 Dec 2026) by the tests, 53 of them, about 2 minutes:
+Checked (4 Dec 2026) by the tests, 54 of them, about 2 minutes:
 - the statistics, the three verdicts and the false-candidate count; the guard on every path;
 - held-out blocks refused, by the domain's list and by the worker itself (a project's own kind passing its own
   blocks cannot reach one); the gates (`must_show` stops a gap whose false rate is not shown; the noisy class
@@ -183,7 +183,8 @@ Checked (4 Dec 2026) by the tests, 53 of them, about 2 minutes:
 - the project's acceptance stopping a gap; the false rate measured on separate blocks; replication settings
   checked, and "unreplicated" said in the outcome and on every lead;
 - data contents changed with their times kept are seen, and a touch alone reruns nothing;
-- a project's own kind of record, end to end; data with no-data values (NaN) planted in, a planting refused if
+- a project's own kind of record, end to end, and asking a stream in order (one worker a block, the role once a
+  place on the adapter's view of that place and nothing later, no controls when not wanted, each answer's cost); data with no-data values (NaN) planted in, a planting refused if
   it makes a value no-data or fills one; the worker's HOME its own;
 - the sandbox against code written to get out, the guard bypassed: it sees no home folders or drives; cannot
   unmount the hiding, write to `/var/tmp`, `/dev/shm`, `/tmp`, `/`, `/etc` or `/usr`, fork, or reach the

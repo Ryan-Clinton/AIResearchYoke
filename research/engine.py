@@ -434,15 +434,28 @@ class Engine:
         self.say(f"  {block}: measured", flush=True)
         return {"block": block, "real": real, "controls": controls}
 
-    def call_blocks(self, record, sources, blocks, role, workers=2):
+    def call_blocks(self, record, sources, blocks, role, workers=2, at=None, controls=True):
         """For a project's own kind: `role` on each block, in the true arrangement and every control:
-        [{"block", "true", "controls": [...]}], each value as the role returned it (numbers, lists, dicts)."""
+        [{"block", "true", "controls": [...], "true_costs": [...]}], each value as the role returned it (numbers,
+        lists, dicts), in block order. With `at`, a function block -> [JSON value, ...], the role is asked once a
+        place, in order, in one worker, on the adapter's view(state, plain, key, at) (a stream's moments, each view
+        holding nothing later than it): "true" is then the list of its answers. controls=False asks none. Each
+        answer's cost (the judged child's wall and CPU seconds) is kept beside it."""
+        def ask(w, req):
+            got = w.ask(req)
+            return got["value"], got.get("cost", {}).get(role)
+
+        def series(w, b, key):
+            base = {"op": "call", "role": role, **({} if key is None else {"control": key})}
+            got = [ask(w, dict(base, at=x)) for x in at(b)] if at else [ask(w, base)]
+            return ([v for v, _ in got] if at else got[0][0]), [c for _, c in got]
+
         def one(b):
             w = self.worker(sources, b, record)
             try:
-                return {"block": b, "true": w.ask({"op": "call", "role": role})["value"],
-                        "controls": [w.ask({"op": "call", "role": role, "control": i})["value"]
-                                     for i in range(w.controls)]}
+                true, costs = series(w, b, None)
+                return {"block": b, "true": true, "true_costs": costs,
+                        "controls": [series(w, b, i)[0] for i in range(w.controls)] if controls else []}
             finally:
                 w.close()
         with ThreadPoolExecutor(max_workers=workers) as pool:

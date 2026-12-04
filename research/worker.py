@@ -23,6 +23,9 @@ and answers a line out. It
    process (0: it cannot fork) limit, and killed past its time:
 
    - "detect": the detector on the plain data, in the true arrangement or one of the adapter's controls;
+   - "call" with "at" (any JSON value): the view is ad.view(state, plain, key, at), the adapter's view of one
+     place in the block (a moment of a stream, say: the adapter, trusted, decides what it holds, and nothing later
+     than it); adapters that take no "at" are never given one;
    - "baseline": the project's own search (the adapter's, trusted, run here) the same way: its candidates' scores
      (and with "full", on the true arrangement, its detections, which the engine keeps for every hypothesis);
    - "base_plain": that kept copy given back, so a trial does not run the plain baseline again;
@@ -529,7 +532,9 @@ def main():
                                       "wall_s": round(time.monotonic() - t0, 2)}})
             elif op in ("measure", "call"):
                 role = "measure" if op == "measure" else str(req.get("role"))
-                head = judged(role, ad.view(state, plain, key_of(req)))
+                v = ad.view(state, plain, key_of(req)) if "at" not in req else ad.view(state, plain, key_of(req),
+                                                                                       req["at"])
+                head = judged(role, v)
                 err = head.get("error")
                 _reply(out, {"error": f"{role}: {err}", "cost": {role: head.get("cost")}} if err else
                        {"value": head["value"], "cost": {role: head.get("cost")}})
