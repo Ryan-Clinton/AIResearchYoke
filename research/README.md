@@ -21,7 +21,7 @@ detection lie on what was planted". A project says what those mean in two files 
 python ~/common/research/engine.py --domain DOMAIN.py seed      # the project's hand-made hypotheses, tested
 python ~/common/research/engine.py --domain DOMAIN.py test DIR  # one hypothesis folder
 python ~/common/research/engine.py --domain DOMAIN.py run       # dry: writes the next request to the inbox
-python ~/common/research/engine.py --domain DOMAIN.py run --live --hypotheses 4   # asks models (costs usage)
+python ~/common/research/engine.py --domain DOMAIN.py run --live --hypotheses 4   # asks models (costs usage); one cell is 2 x PROPOSERS
 python ~/common/research/engine.py --domain DOMAIN.py collect   # answers saved by hand in the inbox, taken in
 python ~/common/research/engine.py --domain DOMAIN.py register  # the register, one line a hypothesis
 
@@ -138,13 +138,16 @@ How the three projects it was designed against would fit it (none uses it yet):
   cost is reserved under the lock before it is sent and settled with its real cost after; a reservation never
   settled stays counted. `claude -p` calls go one at a time on the computer, every project's (a queue), each
   checked against the weekly stop inside it, after the call before brought its reading of the account's usage.
-- **Experimental code reaches nothing.** In the sandbox it has no network, no home folders, drives, `/tmp`,
+- **Experimental code reaches nothing.** The worker is started in `/` with only `worker_env()`'s variables (the
+  path, the locale and what WSL needs to start), so no key or token of the launching process ever enters its
+  memory; a directory kept open would reach under the hiding, and deleting variables inside would not take them
+  out of memory. In the sandbox it has no network, no home folders, drives, `/tmp`,
   `/var/tmp` or `/dev/shm`, no environment, and cannot import a module not loaded before the files were hidden.
   The hiding is locked (a nested user and mount namespace, an unprivileged id, no capabilities, no new
   privileges), so code reaching libc past the guard cannot undo it. Each call runs in its own child that cannot
   write a file, fork, or reach stdout (so it cannot forge an answer), and has no descriptor but its own pipes.
   Code whose answer is scored (detector, measure, a project's roles) runs in children of a judge, a process
-  forked before the block was loaded and hidden the same way: each child is given its source and one view and
+  forked before the block was named to the worker (it never holds even its name) and hidden the same way: each child is given its source and one view and
   nothing else, not the plain data (which would show it where a planting changed them), not the request (which
   would say whether it is a control), no seed, no truth. No process of the worker can be read through `/proc`
   (its memory, or its starting environment, where a key could be). numpy runs single-threaded in the worker, since the kernel
@@ -152,7 +155,7 @@ How the three projects it was designed against would fit it (none uses it yet):
 
 ## What has been checked, and what has not
 
-Checked (4 Dec 2026) by the tests, 46 of them, about 2 minutes:
+Checked (4 Dec 2026) by the tests, 48 of them, about 2 minutes:
 - the statistics, the three verdicts and the false-candidate count; the guard on every path;
 - held-out blocks refused; the gates (`must_show` stops a gap whose false rate is not shown; the noisy class
   required); replication in both classes; a planting that lies refused by the adapter's `verify`;
@@ -165,6 +168,7 @@ Checked (4 Dec 2026) by the tests, 46 of them, about 2 minutes:
 - a lock held for five leases is never broken, an abandoned one is; while one engine works on a project another
   cannot test, seed, collect or run it;
 - a cell's task and memory unchanged by results arriving during it, its order shuffled, each request's text kept;
+  requests numbered from 1, and the first 2 x PROPOSERS a run writes are exactly the first cell;
 - the project's acceptance stopping a gap; the false rate measured on separate blocks; replication settings
   checked, and "unreplicated" said in the outcome and on every lead;
 - data contents changed with their times kept are seen, and a touch alone reruns nothing;
@@ -172,8 +176,10 @@ Checked (4 Dec 2026) by the tests, 46 of them, about 2 minutes:
 - the sandbox against code written to get out, the guard bypassed: it sees no home folders or drives; cannot
   unmount the hiding, write to `/var/tmp`, `/dev/shm`, `/tmp`, `/`, `/etc` or `/usr`, fork, or reach the
   network; a detector searching its memory finds no planted truth, no other copy of the data and nothing saying
-  whether it runs on a control; no other process's memory or environment can be read; a print cannot forge an
-  answer. Before this work the truth, the plain data, the request, other processes' environments, the forking
+  whether it runs on a control; no other process's memory or environment can be read; a secret in the launching
+  environment is in neither its environment nor its memory, its working directory is `/`, and the judge's
+  memory holds no block name; a print cannot forge an answer. Before this work the launching environment, the
+  project folder (through the inherited working directory), the truth, the plain data, the request, other processes' environments, the forking
   and the writes to `/var/tmp` and `/dev/shm` were all reachable;
 - the example end to end, unsandboxed and sandboxed: its mover shows a gap confirmed by its independent version,
   its two controls show none; the manual workflow (a request written, an answer collected and tested); the live

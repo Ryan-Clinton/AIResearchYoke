@@ -2,7 +2,10 @@
 namespaces of its own when sandboxed (`unshare`: user, mount, network, process), JSON requests a line on stdin
 and answers a line out. It
 
-1. reads its first orders: the project's adapter (a file), the block, and the detector's source if there is one;
+1. starts in / with only the environment engine.worker_env() gives it (no key or token of the launching process
+   ever enters its memory), and reads its first orders: the project's adapter (a file) and the detector's source
+   if there is one; it is told the block only after its judge is forked (below), so the judge never holds even
+   the block's name;
 2. loads the adapter and the block's plain arrays, then, when sandboxed, hides every other file (empty file
    systems over /mnt, /home, /root, /run, /tmp, /srv, /opt, /var/tmp, /dev/shm; no network), clears the
    environment and locks that in: a nested user and mount namespace (where those mounts cannot be undone), an
@@ -322,6 +325,7 @@ def main():
     for k in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
         os.environ[k] = "1"     # numpy's thread pool would make the nested namespace impossible (one thread only)
     out = sys.stdout
+    os.chdir("/")                               # a directory kept open would reach under the hiding mounts
     orders = json.loads(sys.stdin.readline())
     if orders.get("project"):
         sys.path.insert(0, orders["project"])
@@ -350,7 +354,9 @@ def main():
         _judge(np, theirs, ad, hide, timeout_s, mem)
         os._exit(0)
     theirs.close()
-    state = ad.load(orders["block"])
+    _reply(out, {"judge": True})                # the block is named only now, so the judge never holds it
+    block = json.loads(sys.stdin.readline())["block"]
+    state = ad.load(block)
     plain = [np.asarray(a) for a in ad.arrays(state)]
     for a in plain:
         a.setflags(write=False)

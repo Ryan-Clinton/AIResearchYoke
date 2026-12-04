@@ -4,6 +4,7 @@ worker, the sandbox against code that tries to get out, and the manual and live 
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -170,7 +171,7 @@ def test_requests_are_balanced(tmp_path):
     """R03: in each cell every proposer is asked with and without the register, for the same kind, viewpoint and
     assumption; neither the model nor the kind goes with the memory."""
     e = _engine(tmp_path)
-    plans = [e.plan_request(n, rows=[]) for n in range(16)]
+    plans = [e.plan_request(n, rows=[]) for n in range(1, 17)]
     for cell in range(4):
         group = [p for p in plans if p["cell"] == cell]
         assert len(group) == 4
@@ -185,7 +186,7 @@ def test_parents_are_not_counted_as_no_memory(tmp_path):
     folder = _hyp(tmp_path, "drift", "h1")
     rows = [{"id": "h1", "folder": str(folder), "record": "recovery", "outcome": "gap", "measures": {"gap": [5.0]},
              "idea": {"name": "n"}}]
-    mutate = [e.plan_request(n, rows) for n in range(4, 8)]        # cell 1: the "mutate" kind
+    mutate = [e.plan_request(n, rows) for n in range(5, 9)]        # cell 1: the "mutate" kind
     assert {p["kind"] for p in mutate} == {"mutate"}
     assert {p["memory"] for p in mutate} == {"full", "parents"}
 
@@ -675,15 +676,15 @@ def test_a_cell_is_fixed_when_it_starts(tmp_path):
     they were at its first request; the order of its conditions is shuffled by cell and recorded."""
     e = _engine(tmp_path)
     folder = _hyp(tmp_path, "drift", "h1")
-    first = e.plan_request(4, rows=[])                               # cell 1 starts with nothing to mutate
+    first = e.plan_request(5, rows=[])                               # cell 1 starts with nothing to mutate
     later = [{"id": "h1", "folder": str(folder), "record": "recovery", "outcome": "gap", "measures": {"gap": [5.0]},
               "idea": {"name": "n"}}]
-    rest = [e.plan_request(n, rows=later) for n in range(5, 8)]
+    rest = [e.plan_request(n, rows=later) for n in range(6, 9)]
     assert {p["kind"] for p in [first, *rest]} == {"new"} and all(p["parents"] == [] for p in rest)
     assert len({p["memory_text"] for p in [first, *rest]}) == 1 and "h1" not in first["memory_text"]
-    starts = {e.plan_request(4 * c, rows=[])["sees"] for c in range(8)}
+    starts = {e.plan_request(4 * c + 1, rows=[])["sees"] for c in range(8)}
     assert starts == {True, False}                                  # not always the memory first
-    text, meta = e.request(5, rows=later)
+    text, meta = e.request(6, rows=later)
     assert meta["position"] == 1 and meta["request_sha"] and (e.d.out / "cells" / "00001.json").exists()
 
 
@@ -722,3 +723,63 @@ def test_replication_settings_are_checked_and_unreplicated_is_said(tmp_path):
     assert r["stages"]["independent"]["status"].startswith("not asked")
     s = r["stages"]["search"]
     assert s["replicated_in"] == [] and all(not x["replicated"] and x["class"] for x in s["leads"])
+
+
+@SANDBOXED
+def test_sandbox_starts_clean(tmp_path, monkeypatch):
+    """R18: a secret in the launching environment never enters the worker (not in its environment, not in its
+    memory), its working directory does not reach under the hiding, and the judge never holds the block's name."""
+    monkeypatch.setenv("RESEARCH_FAKE_SECRET", "sk-fake-r18-0123456789")
+    code = """import os, re
+
+def detect(view):
+    found = 0
+    secret, name = re.compile(rb'sk-fake-r1[8]-0123'), re.compile(BLOCKNAME)   # their text cannot match itself
+    if secret.search(open('/proc/self/environ', 'rb').read()):
+        found += 1
+    if os.getcwd() != '/' or 'engine.py' in os.listdir('.'):
+        found += 10
+    with open('/proc/self/maps') as maps, open('/proc/self/mem', 'rb') as mem:
+        for line in maps:
+            m = re.match(r'([0-9a-f]+)-([0-9a-f]+) r', line)
+            if not m or '[vvar' in line or '[vsyscall' in line:
+                continue
+            lo, hi = int(m[1], 16), int(m[2], 16)
+            try:
+                mem.seek(lo)
+                chunk = mem.read(hi - lo)
+            except (OSError, ValueError, OverflowError):
+                continue
+            if secret.search(chunk):
+                found += 100
+            if name.search(chunk):
+                found += 1000
+    return [{'score': float(found)}]
+"""
+    e = _engine(tmp_path, SANDBOX="unshare")
+    block = e.d.blocks_of("quiet")[0]
+    stem = str(block)                                                # what the worker is told
+    pattern = re.escape(stem[:3]) + "[" + re.escape(stem[3]) + "]" + re.escape(stem[4:])
+    w = e.worker({"detector": code.replace("BLOCKNAME", repr(pattern.encode()))}, block)
+    try:
+        assert w.ask({"op": "detect"})["detections"][0]["score"] == 0.0
+    finally:
+        w.close()
+
+
+def test_the_first_batch_is_one_whole_cell(tmp_path):
+    """R19: requests are numbered from 1, and the first 2 x len(PROPOSERS) of them, as a run writes them, are
+    exactly cell 0: every proposer with and without the memory, in its recorded order."""
+    e = _engine(tmp_path, SANDBOX="unshare")
+    k = 2 * len(e.d.PROPOSERS)
+    e.run(k, live=True, generator="manual")
+    metas = [json.loads((e.INBOX / f).read_text(encoding="utf-8"))
+             for f in sorted(os.listdir(e.INBOX)) if f.endswith(".meta.json")]
+    assert len(metas) == k
+    assert {m["cell"] for m in metas} == {0} and [m["position"] for m in metas] == list(range(k))
+    assert {(m["proposer"], m["saw_register"]) for m in metas} == {("by hand", True), ("by hand", False)}
+    plans = [e.plan_request(n, rows=[]) for n in range(1, k + 1)]
+    assert {(p["proposer"], p["sees"]) for p in plans} == {(m, s) for m in e.d.PROPOSERS for s in (True, False)}
+    assert e.plan_request(k + 1, rows=[])["cell"] == 1
+    with pytest.raises(ValueError):
+        e.plan_request(0, rows=[])

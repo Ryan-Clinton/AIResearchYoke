@@ -857,7 +857,8 @@ then, each whole: {code}; for reasoning, the argument in plain text.
 """
 
     def plan_request(self, n, rows=None):
-        """The n-th request, from a balanced design: within each cell of 2 x len(PROPOSERS) requests, every proposer is
+        """The n-th request (numbered from 1, as x0001 is), from a balanced design: within each cell of
+        2 x len(PROPOSERS) requests, every proposer is
         asked once with the register and once without, all for the same task, so neither the model nor the task is
         tied to the memory. The cell is fixed at its first request and kept (OUT/cells): its kind, viewpoint,
         assumption, parents, question, the memory shown and the parents' text, as they were then, so results that
@@ -865,7 +866,9 @@ then, each whole: {code}; for reasoning, the argument in plain text.
         recorded. A strategy that learns would replace this function and nothing else: the tests, thresholds and
         gates are never the models'."""
         p = len(self.d.PROPOSERS)
-        cell = n // (2 * p)
+        if n < 1:
+            raise ValueError(f"requests are numbered from 1, not {n}")
+        cell, position = divmod(n - 1, 2 * p)          # requests 1 to 2p are cell 0, in its order
         path = self.d.out / "cells" / f"{cell:05d}.json"
         if path.exists():
             frozen = json.loads(path.read_text(encoding="utf-8"))
@@ -875,9 +878,9 @@ then, each whole: {code}; for reasoning, the argument in plain text.
             tmp = path.with_suffix(".part")
             tmp.write_text(json.dumps(frozen), encoding="utf-8")
             os.replace(tmp, path)
-        who, sees = frozen["order"][n % (2 * p)]
+        who, sees = frozen["order"][position]
         return dict(frozen, sees=sees, memory="full" if sees else ("parents" if frozen["parents"] else "none"),
-                    proposer=self.d.PROPOSERS[who], position=n % (2 * p), cell=cell)
+                    proposer=self.d.PROPOSERS[who], position=position, cell=cell)
 
     def _freeze_cell(self, cell, rows):
         p = len(self.d.PROPOSERS)
@@ -1143,6 +1146,15 @@ TRIAL_CODE = _sha(inspect.getsource(Engine._seed_of) + inspect.getsource(Engine.
                   + inspect.getsource(Engine.block_measures))
 
 
+WORKER_ENV = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "WSL_INTEROP", "WSL_DISTRO_NAME")
+
+
+def worker_env():
+    """The worker's whole environment: what starting it needs, never a key or token of the launching process
+    (deleting them inside would not take them out of its memory)."""
+    return {k: os.environ[k] for k in WORKER_ENV if k in os.environ}
+
+
 class Worker:
     """worker.py on one block, sandboxed as the domain says. The detector's source goes in the first orders; the
     other roles only once the worker says it is loaded, after its detector server has been forked without them."""
@@ -1155,11 +1167,15 @@ class Worker:
         self.errpath = d.out / "worker.err"
         self.err = open(self.errpath, "a", encoding="utf-8")
         self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.err, text=True,
-                                  encoding="utf-8")
+                                  encoding="utf-8", env=worker_env(), cwd="/", close_fds=True)
         try:
             self._send({"adapter": path(d.ADAPTER), "project": path(d.PROJECT) if d.PROJECT else None,
-                        "block": path(block), "imports": sorted(d.IMPORTS), "hide": hide, "timeout_s": d.CALL_S,
+                        "imports": sorted(d.IMPORTS), "hide": hide, "timeout_s": d.CALL_S,
                         "mem_gb": d.MEM_GB, "detector": sources.get("detector")})
+            got = self._read(STARTUP_S)
+            if not got.get("judge"):
+                raise Failed(got.get("error") or "the worker did not start")
+            self._send({"block": path(block)})      # only once the judge is apart: it never holds the block's name
             got = self._read(STARTUP_S)
             if not got.get("loaded"):
                 raise Failed(got.get("error") or "the worker did not start")
