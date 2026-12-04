@@ -51,7 +51,7 @@ the `VIEWPOINTS` and `ASSUMPTIONS` requests rotate through. Optional, with the e
 | `DEPENDS` | none | the project's files its adapter's method uses: a change to one reruns stored results |
 | `fingerprint(block)` | names and SHA-256 of the block's files | what says a block's data changed |
 | `measures(stage, done)` | none | the project's own measures of a stage (alerts a day, say), recorded beside the engine's |
-| `EXPERIMENTS` | none | kinds of record of the project's own: `{kind: {"roles": {role: function}, "evaluate": f, "describe": words}}` |
+| `EXPERIMENTS` | none | kinds of record of the project's own: `{kind: {"roles": {role: function}, "evaluate": f, "describe": words}}`; its roles may not be named `signal`, `detector` or `measure`, which the worker treats its own way |
 | `PUBLISH`, `RECEIVE` | False, True | whether its findings go to other projects; whether it is shown theirs |
 | `STRENGTHS`, `RATE`, `GAP_DETECTOR`, `GAP_BASELINE`, `TEST_BLOCKS` | (0.3 ... 300), 0.1, 0.5, 0.2, 10 | the test itself |
 | `SANDBOX` | `"unshare"` | `"unshare"` (Linux), `"wsl:DISTRO"` (the host is Windows); `"none"` only with `RESEARCH_UNSANDBOXED=1`, never live |

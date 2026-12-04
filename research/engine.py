@@ -87,6 +87,7 @@ import stats  # noqa: E402
 FORMAT = 2              # what a stored block holds, and how seeds are made; another format is run again
 RECORDS = {"recovery": {"signal": "plant", "detector": "detect"}, "observation": {"measure": "measure"},
            "reasoning": {}}
+ENGINE_ROLES = ("signal", "detector", "measure")     # roles the worker treats its own way, never a project's
 KINDS = ("new", "mutate", "explain-observation", "new", "combine", "explain", "new", "revisit")
 SURPRISE_DETECTOR, SURPRISE_BASELINE = 0.5, 0.2
 CROSS_BLOCKS, CROSS_MAX = 3, 3
@@ -201,6 +202,10 @@ class Domain:
         clash = [k for k in self.EXPERIMENTS if k in RECORDS]
         if clash:
             raise Failed(f"EXPERIMENTS names the engine's own kinds: {clash}")
+        taken = sorted({r for v in self.EXPERIMENTS.values() for r in v.get("roles", {}) if r in ENGINE_ROLES})
+        if taken:
+            raise Failed(f"EXPERIMENTS uses the engine's own role names {taken}: the worker plants a 'signal', and "
+                         "answers a 'detector' or 'measure' its own way; give the role another name")
         if self.SANDBOX == "none" and os.environ.get("RESEARCH_UNSANDBOXED") != "1":
             raise Failed("SANDBOX 'none' runs model code unsandboxed: only for trusted code in tests, with "
                          "RESEARCH_UNSANDBOXED=1")

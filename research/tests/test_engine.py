@@ -411,6 +411,9 @@ def test_a_project_can_add_its_own_kind(tmp_path):
     idea, files = engine.extract('```json\n{"record": "spread"}\n```\n```python stat\ndef stat(v): return 1\n```\n',
                                  e.d.records())
     assert set(files) == {"stat"}
+    for name in engine.ENGINE_ROLES:         # the worker would plant a 'signal', or answer the others its own way
+        with pytest.raises(engine.Failed, match="role names"):
+            _engine(tmp_path / name, SPREAD.replace('{"stat": "stat"}', f'{{"{name}": "stat"}}'))
 
 
 # --- the sandbox, against code that tries to get out (the guard bypassed: the sandbox must hold alone) ----------
