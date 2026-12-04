@@ -57,6 +57,7 @@ def test_guard():
     assert any("reaches" in p for p in guard.guard("def detect(v): return v.__class__", "detect"))
     assert any("file access" in p for p in guard.guard("import numpy as np\ndef detect(v): np.load('x')", "detect"))
     assert guard.guard("import mymod\ndef detect(v): pass", "detect", {"mymod"}) == []
+    assert "reaches ctypes" in guard.guard("import numpy as np\ndef detect(v): np.ctypeslib.ctypes", "detect")
 
 
 # --- bookkeeping ----------------------------------------------------------------------
@@ -220,3 +221,19 @@ def test_sandbox_hides_files(tmp_path):
     finally:
         w.close()
     assert got["score"] == 0.0 and got["env"] <= 2
+
+
+def test_sandbox_mounts_cannot_be_undone(tmp_path):
+    """Code that reaches libc (the guard bypassed: the sandbox must hold alone) cannot unmount what hides the files."""
+    if not _unshare_ok():
+        pytest.skip("user namespaces are not allowed here")
+    e = engine.Engine(_domain(tmp_path, SANDBOX="unshare"), say=lambda *a, **k: None)
+    escape = ("import os\nimport ctypes\n\ndef detect(view):\n    libc = ctypes.CDLL(None)\n"
+              "    rc = libc.umount2(b'/home', 2)\n"
+              "    return [{'score': float(len(os.listdir('/home'))), 'rc': float(rc)}]\n")
+    w = e.worker({"detector": escape}, e.d.blocks_of("quiet")[0])
+    try:
+        got = w.ask({"op": "detect"})["detections"][0]
+    finally:
+        w.close()
+    assert got["rc"] != 0 and got["score"] == 0.0

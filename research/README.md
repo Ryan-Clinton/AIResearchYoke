@@ -98,7 +98,10 @@ How the three projects it was designed against would fit it (none uses it yet):
   planting seeds come from the hypothesis, block and strength, so a stage reruns the same. A stage whose code,
   blocks and settings have not changed is reused, not rerun.
 - **Experimental code reaches nothing.** Inside the sandbox it has no network, no home folders, no drives and no
-  environment, and cannot import a module that wasn't loaded before the files were hidden. The engine never
+  environment, and cannot import a module that wasn't loaded before the files were hidden. The hiding is then
+  locked: the worker moves into a nested user and mount namespace (where the hiding mounts cannot be undone),
+  with an unprivileged id and no capabilities, so code that reaches libc past the guard still cannot unmount
+  them. numpy runs single-threaded in the worker, since the kernel gives a threaded process no new namespace. The engine never
   touches production systems or hardware; a project's adapter must not either.
 
 ## What has been checked, and what has not
@@ -107,7 +110,8 @@ Checked (4 Dec 2026), by the tests: the statistics; the guard; held-out blocks r
 of requests with and without memory; that shared findings hold no data; and the example project end to end, both
 unsandboxed and in the `unshare` sandbox: its mover hypothesis shows a gap that its independent version confirms,
 then searches every block but the held-out one; its two controls (nothing planted, and what the method already
-finds) show no gap; hypothesis code in the sandbox sees no home folders or drives.
+finds) show no gap; hypothesis code in the sandbox sees no home folders or drives, and code calling libc's `umount2` directly cannot
+undo the hiding (it could before the lock was added).
 
 Not yet:
 - **No real project runs on it.** SignalSearchYoke still runs its own copy, which differs in the split controls

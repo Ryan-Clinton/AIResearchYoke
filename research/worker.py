@@ -4,8 +4,9 @@ stdin and one answer a line out. It
 
 1. reads its orders: the project's adapter (a file), the block, the hypothesis's sources;
 2. loads the adapter and the block's plain arrays, then, when sandboxed, hides every other file (empty file
-   systems over /mnt, /home, /root, /run, /tmp, /srv, /opt; no network) and clears the environment; compiles
-   the sources, running none of them;
+   systems over /mnt, /home, /root, /run, /tmp, /srv, /opt; no network) and clears the environment, then locks
+   that in: a nested user and mount namespace (where those mounts cannot be undone), an unprivileged id, no
+   capabilities, no way to gain any; compiles the sources, running none of them;
 3. answers each request, running the hypothesis's code only in children forked for it alone, each under a
    memory and CPU limit and killed past its time:
 
@@ -63,6 +64,36 @@ def _hide():
     for k in list(os.environ):
         if k not in ("PATH", "LANG"):
             del os.environ[k]
+
+
+CLONE_NEWNS, CLONE_NEWUSER = 0x00020000, 0x10000000
+PR_SET_NO_NEW_PRIVS = 38
+INNER_UID = 1000
+
+
+def _lock():
+    """After _hide: a nested user and mount namespace, which locks every mount made so far (one made in a more
+    privileged namespace cannot be unmounted from a less privileged one, so the hiding stays), then an
+    unprivileged id there, no capabilities and no way to gain any. Code run after this cannot undo the hiding
+    even if it reaches libc."""
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    uid, gid = os.getuid(), os.getgid()
+    if libc.unshare(CLONE_NEWUSER | CLONE_NEWNS) != 0:
+        raise OSError(ctypes.get_errno(), "unshare of the nested namespace failed")
+    for name, text in (("setgroups", "deny"), ("uid_map", f"{INNER_UID} {uid} 1"), ("gid_map", f"{INNER_UID} {gid} 1")):
+        with open(f"/proc/self/{name}", "w") as f:
+            f.write(text)
+
+    class Header(ctypes.Structure):
+        _fields_ = [("version", ctypes.c_uint32), ("pid", ctypes.c_int)]
+
+    class Data(ctypes.Structure):
+        _fields_ = [("effective", ctypes.c_uint32), ("permitted", ctypes.c_uint32), ("inheritable", ctypes.c_uint32)]
+    if libc.capset(ctypes.byref(Header(0x20080522, 0)), (Data * 2)()) != 0:       # every capability set empty
+        raise OSError(ctypes.get_errno(), "capset failed")
+    if libc.prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0:
+        raise OSError(ctypes.get_errno(), "PR_SET_NO_NEW_PRIVS failed")
 
 
 def number(x):
@@ -151,6 +182,8 @@ def _best(dets, item, hit):
 
 
 def main():
+    for k in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ[k] = "1"     # numpy's thread pool would make the nested namespace impossible (one thread only)
     out = sys.stdout
     orders = json.loads(sys.stdin.readline())
     if orders.get("project"):
@@ -172,6 +205,7 @@ def main():
     keys = list(ad.controls(state))
     if orders.get("hide"):
         _hide()
+        _lock()
     codes = {}
     for role, fn in ROLES:
         if orders.get(role):

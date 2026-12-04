@@ -6,7 +6,7 @@ import ast
 FORBIDDEN_NAMES = {"open", "exec", "eval", "compile", "__import__", "globals", "locals", "vars", "input",
                    "breakpoint", "memoryview", "setattr", "delattr", "getattr"}
 FORBIDDEN_ATTRS = {"f_back", "f_locals", "f_globals", "f_builtins", "f_code", "gi_frame", "cr_frame", "ag_frame",
-                   "tb_frame", "tb_next", "gi_code", "co_code", "func_globals"}
+                   "tb_frame", "tb_next", "gi_code", "co_code", "func_globals", "ctypes", "ctypeslib", "testing"}
 FILE_ATTRS = {"load", "save", "loadtxt", "fromfile", "tofile", "memmap", "genfromtxt", "savetxt", "savez",
               "read_text", "write_text", "read_bytes", "write_bytes"}
 BASE_IMPORTS = {"math", "itertools", "collections", "functools", "heapq", "statistics", "dataclasses", "typing",
