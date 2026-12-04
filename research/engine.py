@@ -84,7 +84,7 @@ import guard as guard_mod  # noqa: E402
 import models  # noqa: E402
 import stats  # noqa: E402
 
-FORMAT = 2              # what a stored block holds, and how seeds are made; another format is run again
+FORMAT = 3              # what a stored block holds, and how seeds are made; another format is run again
 RECORDS = {"recovery": {"signal": "plant", "detector": "detect"}, "observation": {"measure": "measure"},
            "reasoning": {}}
 ENGINE_ROLES = ("signal", "detector", "measure")     # roles the worker treats its own way, never a project's
@@ -102,7 +102,7 @@ DEFAULTS = {"PROJECT": None, "PYTHON": sys.executable, "SANDBOX": "unshare", "RE
             "STRENGTHS": (0.3, 1.2, 4.8, 19.0, 75.0, 300.0), "RATE": 0.1, "GAP_DETECTOR": 0.5, "GAP_BASELINE": 0.2,
             "TEST_BLOCKS": 10, "CALL_S": 120, "OP_S": 3600, "MEM_GB": 6, "IMPORTS": guard_mod.BASE_IMPORTS,
             "PROPOSERS": ("claude-opus-5-5", "claude-sonnet-5-5"), "SEEDS": None, "PUBLISH": False, "RECEIVE": True,
-            "DEPENDS": (), "EXPERIMENTS": {}, "CONTROL_SPLIT": "arrangement"}
+            "DEPENDS": (), "EXPERIMENTS": {}, "CONTROL_SPLIT": "arrangement", "SCREEN": None}
 SPLITS = ("arrangement", "block")
 
 
@@ -190,6 +190,7 @@ class Domain:
             raise Failed(f"REPLICATE names classes not in REQUIRED: {loose}; replication confirms a required gap")
         if self.CONTROL_SPLIT not in SPLITS:
             raise Failed(f"CONTROL_SPLIT is {self.CONTROL_SPLIT!r}: one of {SPLITS}")
+        self.screen = self._screen()
         clash = [k for k in self.EXPERIMENTS if k in RECORDS]
         if clash:
             raise Failed(f"EXPERIMENTS names the engine's own kinds: {clash}")
@@ -242,6 +243,27 @@ class Domain:
     def fingerprint(self, block):
         f = getattr(self.mod, "fingerprint", None)
         return str(f(block)) if f else file_fingerprint(block)
+
+    def _screen(self):
+        """SCREEN, checked: None (off, the default), or {"strengths": some of STRENGTHS, "blocks": N, "audit_every":
+        K}. Strengths from STRENGTHS keep each trial's seed (made from its index there), so the full test reuses
+        the screen's trials."""
+        sc = self.SCREEN
+        if not sc:
+            return None
+        if not isinstance(sc, dict) or set(sc) - {"strengths", "blocks", "audit_every"}:
+            raise Failed(f"SCREEN is {sc!r}: {{'strengths': (...), 'blocks': N, 'audit_every': K}}")
+        strengths = tuple(sc.get("strengths", ()))
+        loose = [x for x in strengths if x not in self.STRENGTHS]
+        if not strengths or loose:
+            raise Failed(f"SCREEN's strengths must be some of STRENGTHS {tuple(self.STRENGTHS)}: {loose or 'none'}")
+        blocks, every = sc.get("blocks"), sc.get("audit_every", 0)
+        least = 2 if self.CONTROL_SPLIT == "block" else 1
+        if not isinstance(blocks, int) or not least <= blocks <= self.TEST_BLOCKS:
+            raise Failed(f"SCREEN's blocks must be a whole number from {least} to TEST_BLOCKS ({self.TEST_BLOCKS})")
+        if not isinstance(every, int) or every < 0:
+            raise Failed("SCREEN's audit_every must be a whole number, 0 for never")
+        return {"idxs": [list(self.STRENGTHS).index(x) for x in strengths], "blocks": blocks, "audit_every": every}
 
     def project_measures(self, stage, done):
         f = getattr(self.mod, "measures", None)
@@ -327,25 +349,80 @@ class Engine:
         """The planting's seed: the same hypothesis, block and strength plant the same way wherever the data sit."""
         return int(hashlib.sha256(f"{hid}:{self.d.block_key(block)}:{i}".encode()).hexdigest()[:12], 16)
 
-    def block_tests(self, sources, hid, block):
-        """One block: the detector and the baseline on the true arrangement and each control, a trial a strength."""
+    def _trial_key(self, i):
+        return f"{i}:{self.d.STRENGTHS[i]!r}"
+
+    def baseline_key(self, block):
+        """What a block's plain baseline depends on: its data and the project's trusted code, never a hypothesis."""
+        d = self.d
+        code = d.code_shas()
+        return [FORMAT, code["adapter"], code["worker"], code["depends"], d.CALL_S, d.MEM_GB, sorted(d.IMPORTS),
+                self.runtime(), d.SANDBOX, d.block_key(block), d.fingerprint(block)]
+
+    def _baseline_path(self, block):
+        return self.d.out / "baseline" / f"{_sha(self.d.block_key(block))}.json"
+
+    def stored_baseline(self, block):
+        """The block's plain baseline as kept for every hypothesis (OUT/baseline): its detections on the true
+        arrangement and its scores on each control, if kept with the same key; else None."""
+        path = self._baseline_path(block)
+        try:
+            got = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return got["result"] if got.get("key") == self.baseline_key(block) else None
+
+    def _keep_baseline(self, block, result):
+        path = self._baseline_path(block)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f"{path.stem}.{os.getpid()}.{threading.get_ident()}.part")
+        tmp.write_text(json.dumps({"key": self.baseline_key(block), "ran": self.provenance(), "result": result}),
+                       encoding="utf-8")
+        os.replace(tmp, path)
+
+    def block_tests(self, sources, hid, block, idxs=None, have=None):
+        """One block: the detector on the true arrangement and each control, and a trial at each strength of
+        `idxs` (all by default). The baseline's plain runs come from OUT/baseline when kept there (they do not
+        depend on the hypothesis), else are made here and kept. `have`, a stored result for this block and code:
+        only what it lacks is run."""
         t0 = time.monotonic()
+        idxs = range(len(self.d.STRENGTHS)) if idxs is None else idxs
+        res = dict(have or {}, block=block)
+        trials = dict(res.get("trials_by", {}))
+        want = [i for i in idxs if self._trial_key(i) not in trials]
+        base = self.stored_baseline(block)
         w = self.worker(sources, block)
         try:
-            plain = w.ask({"op": "detect"})
-            controls = [w.ask({"op": "detect", "control": i}) for i in range(w.controls)]
-            base_plain = w.ask({"op": "baseline"})
-            base_controls = [w.ask({"op": "baseline", "control": i}) for i in range(w.controls)]
-            trials = [w.ask({"op": "trial", "strength": s, "seed": self._seed_of(hid, block, i)})
-                      for i, s in enumerate(self.d.STRENGTHS)]
+            if base is None:
+                bp = w.ask({"op": "baseline", "full": True})
+                bc = [w.ask({"op": "baseline", "control": i}) for i in range(w.controls)]
+                base = {"plain": bp["detections"], "control_scores": [r["scores"] for r in bc]}
+                self._keep_baseline(block, base)
+                reused = False
+            else:
+                w.ask({"op": "base_plain", "detections": base["plain"]})
+                reused = True
+            if "plain" not in res:
+                plain = w.ask({"op": "detect"})
+                controls = [w.ask({"op": "detect", "control": i}) for i in range(w.controls)]
+                res.update(plain=plain["detections"], controls=[r["max_score"] for r in controls],
+                           control_scores=[[d["score"] for d in r["detections"]][:MAX_SCORES] for r in controls])
+            for i in want:
+                trials[self._trial_key(i)] = w.ask({"op": "trial", "strength": self.d.STRENGTHS[i],
+                                                    "seed": self._seed_of(hid, block, i)})
         finally:
             w.close()
         self.say(f"  {hid} {block}: {time.monotonic() - t0:.0f} s", flush=True)
-        return {"block": block, "plain": plain["detections"], "controls": [r["max_score"] for r in controls],
-                "control_scores": [[d["score"] for d in r["detections"]][:MAX_SCORES] for r in controls],
-                "baseline_plain": base_plain["scores"], "baseline_controls": [r["max_score"] for r in base_controls],
-                "baseline_control_scores": [r["scores"][:MAX_SCORES] for r in base_controls],
-                "trials": trials, "seconds": round(time.monotonic() - t0, 1)}
+        scores = sorted((x["score"] for x in base["plain"]), reverse=True)
+        res.update(baseline_plain=scores, baseline_controls=[c[0] if c else None for c in base["control_scores"]],
+                   baseline_control_scores=[c[:MAX_SCORES] for c in base["control_scores"]], trials_by=trials,
+                   baseline_reused=reused, seconds=round(res.get("seconds", 0) + time.monotonic() - t0, 1))
+        return res
+
+    def _complete(self, res, block, idxs):
+        """A stored block holds all that is asked of it, and its baseline is still kept."""
+        return ("plain" in res and all(self._trial_key(i) in res.get("trials_by", {}) for i in idxs)
+                and self.stored_baseline(block) is not None)
 
     def block_measures(self, sources, block):
         w = self.worker(sources, block, "observation")
@@ -388,14 +465,16 @@ class Engine:
                 "arrangement: the odd control runs of the same blocks (screening: runs of one block are not "
                 "independent)")
 
-    def shares(self, done, thr, cut):
-        """{strength: (baseline share, detector share, items)}; an item either had on the plain data is not
-        counted for it."""
+    def shares(self, done, thr, cut, idxs=None):
+        """{strength: (baseline share, detector share, items)} at `idxs` (every strength by default); an item
+        either had on the plain data is not counted for it."""
         out = {}
-        for i, s in enumerate(self.d.STRENGTHS):
+        idxs = list(range(len(self.d.STRENGTHS))) if idxs is None else list(idxs)
+        for i in idxs:
+            s = self.d.STRENGTHS[i]
             base = det = n = 0
             for b in done:
-                for it in b["trials"][i]["items"]:
+                for it in b["trials_by"][self._trial_key(i)]["items"]:
                     n += 1
                     det += _found(it["detector"], it["detector_plain"], thr)
                     base += _found(it["baseline"], it["baseline_plain"], cut)
@@ -418,13 +497,14 @@ class Engine:
         return self._runtime
 
     def stage_key(self, sources, extra=()):
-        """Everything a stored block's runs depend on but its own data: the hypothesis's code, the settings that
+        """Everything a stored block's runs depend on but its own data and a trial's strength (each trial is kept
+        by its own): the hypothesis's code, the settings that
         change runs, the adapter, the worker, the engine's code that makes trials and seeds, the DEPENDS files,
         the interpreter and numpy, and the sandbox. Not the domain file as a whole: its words (the brief) change
         no run, and its settings that do are here one by one."""
         d = self.d
         code = d.code_shas()
-        return [{r: _sha(s) for r, s in sorted(sources.items())}, list(d.STRENGTHS), FORMAT, code["adapter"],
+        return [{r: _sha(s) for r, s in sorted(sources.items())}, FORMAT, code["adapter"],
                 code["worker"], TRIAL_CODE, code["depends"], d.CALL_S, d.MEM_GB, sorted(d.IMPORTS), self.runtime(),
                 d.SANDBOX, *extra]
 
@@ -452,15 +532,47 @@ class Engine:
             got = list(pool.map(one, blocks))
         return [r for r, _ in got], _distinct([p for _, p in got])
 
+    def _recovery_blocks(self, folder, stage, sources, hid, blocks, idxs, workers):
+        """block_tests for each block at `idxs`, kept in folder/stages/stage/ with its key and the provenance of
+        each run that added to it: a block kept with the same key is reused, and only the strengths it lacks are
+        run (so a screen's trials count in the full test, and an interrupted stage resumes)."""
+        base = self.stage_key(sources)
+        where = Path(folder) / "stages" / stage
+        where.mkdir(parents=True, exist_ok=True)
+
+        def one(b):
+            key = base + [self.d.block_key(b), self.d.fingerprint(b)]
+            path = where / f"{_sha(self.d.block_key(b))}.json"
+            have, ran = None, []
+            if path.exists():
+                got = json.loads(path.read_text(encoding="utf-8"))
+                if got.get("key") == key:
+                    have, ran = got["result"], got["ran"]
+            if have is not None and self._complete(have, b, idxs):
+                return have, ran
+            res = self.block_tests(sources, hid, b, idxs, have)
+            if res is not have:
+                ran = ran + [self.provenance()]
+                tmp = path.with_suffix(".part")
+                tmp.write_text(json.dumps({"key": key, "ran": ran, "result": res}), encoding="utf-8")
+                os.replace(tmp, path)
+            return res, ran
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            got = list(pool.map(one, blocks))
+        return [r for r, _ in got], _distinct([p for _, ps in got for p in ps])
+
     def _ledger(self, hid, stage, ran, **row):
         models.append(self.LEDGER, {"id": hid, "stage": stage, "utc": _now(), "project": self.d.NAME, "ran": ran,
                                     "analysed": self.provenance(), **row})
 
-    def recovery_stage(self, name, folder, hid, sources, blocks, workers, thr=None, cut=None):
-        """Planting and detection on `blocks`: threshold and cut (from these blocks' calibration controls unless
-        given), false rates on the held-out controls, shares and gap; recorded in the ledger."""
-        done, ran = self._blocks_cached(folder, name, sources, blocks,
-                                        lambda b: self.block_tests(sources, hid, b), workers)
+    def recovery_stage(self, name, folder, hid, sources, blocks, workers, thr=None, cut=None, idxs=None,
+                       screen=False):
+        """Planting and detection on `blocks` at the strengths `idxs` (all by default): threshold and cut (from
+        these blocks' calibration controls unless given), false rates on the held-out controls, shares and gap;
+        recorded in the ledger. A screen is kept with its class's stage (its trials count there) and is no gate:
+        the project's acceptance is not asked of it."""
+        idxs = list(range(len(self.d.STRENGTHS))) if idxs is None else list(idxs)
+        done, ran = self._recovery_blocks(folder, name, sources, hid, blocks, idxs, workers)
         cal, held = self.split(done, "controls")
         bcal, bheld = self.split(done, "baseline_controls")
         given = thr is not None
@@ -468,7 +580,7 @@ class Engine:
         c = cut if cut is not None else stats.threshold(bcal, self.d.RATE)
         counts = [stats.over(r, t) for r in self.split(done, "control_scores")[1]]
         bcounts = [stats.over(r, c) for r in self.split(done, "baseline_control_scores")[1]]
-        sh = self.shares(done, t, c)
+        sh = self.shares(done, t, c, idxs)
         g = self.gap(sh)
         fr = dict(stats.false_rate(held, cal, t, self.d.RATE, counts), unit=self.split_unit())
         out = {"blocks": [b["block"] for b in done], "threshold": _finite(t), "threshold_given": given,
@@ -477,14 +589,18 @@ class Engine:
                "gap": g, "false_rate": fr, "baseline_false_rate": stats.false_rate(bheld, bcal, c, self.d.RATE, bcounts),
                "gate": {"rule": self.d.FALSE_RATE_GATE, "passes": self.passes_gate(fr["verdict"])},
                "true_arrangement_over": sum(1 for b in done for x in b["plain"] if x["score"] > t),
-               "cost": {"block_seconds": [b["seconds"] for b in done]}}
+               "cost": {"block_seconds": [b["seconds"] for b in done],
+                        "baseline_reused": sum(1 for b in done if b.get("baseline_reused"))}}
         extra = self.d.project_measures(out, done)
         if extra is not None:
             out["project_measures"] = extra
-        if not given:
+        if screen:
+            out["screen"] = True
+        elif not given:
             out["gate"]["project"] = self.d.accept(name, out)
             out["gate"]["passes"] = out["gate"]["passes"] and not out["gate"]["project"]
-        self._ledger(hid, name, ran, blocks=out["blocks"], threshold=out["threshold"], baseline_cut=out["baseline_cut"],
+        self._ledger(hid, f"screen:{name}" if screen else name, ran, blocks=out["blocks"], threshold=out["threshold"],
+                     baseline_cut=out["baseline_cut"], strengths=[self.d.STRENGTHS[i] for i in idxs],
                      gap=g, gap_against=self.d.BASELINE, false_rate=fr, baseline_false_rate=out["baseline_false_rate"],
                      gate=out["gate"], project_measures=out.get("project_measures"),
                      shas={k: _sha(v) for k, v in sources.items()})
@@ -576,9 +692,28 @@ class Engine:
                                                else "") + f", {row['seconds']} s")
         return row
 
+    def _screened_out(self, row, folder, hid, sources, by_class, workers):
+        """The project's SCREEN, if it has one: its strengths on the first blocks of the main class. True when the
+        detector's share is under GAP_DETECTOR at every one and the hypothesis is not one of the screened-out kept
+        for a full test anyway (one in audit_every, chosen by its id, so the screen's misses can be counted)."""
+        sc, c0 = self.d.screen, self.d.CLASSES[0]
+        if not sc or not by_class.get(c0):
+            return False
+        row["_stage"] = "screen"
+        st, _ = self.recovery_stage(c0, folder, hid, sources, by_class[c0][:sc["blocks"]], workers,
+                                    idxs=sc["idxs"], screen=True)
+        out = all(v["detector"] < self.d.GAP_DETECTOR for v in st["by_strength"].values())
+        audited = bool(out and sc["audit_every"] and int(_sha(hid), 16) % sc["audit_every"] == 0)
+        row["screen"] = dict(st, screened_out=out, audited=audited)
+        return out and not audited
+
     def _recovery(self, row, folder, hid, sources, by_class, workers, search):
         d = self.d
         thrs, cuts, passed, verdicts = {}, {}, {}, {}
+        if self._screened_out(row, folder, hid, sources, by_class, workers):
+            row["outcome"] = (f"screened out (not fully tested): the detector found under {d.GAP_DETECTOR:.0%} at "
+                              f"every screen strength")
+            return
         for c, blocks in by_class.items():
             row["_stage"] = c
             if not blocks:
@@ -1258,6 +1393,8 @@ def measures(row, classes):
     verdicts = {c: st[c]["false_rate"]["verdict"] for c in classes if "false_rate" in st.get(c, {})}
     if verdicts:
         m["false_rate"] = verdicts
+    if row.get("screen", {}).get("screened_out"):
+        m["screened_out"] = "audited: tested in full anyway" if row["screen"].get("audited") else True
     if st.get("independent", {}).get("counted_gap") is not None:
         m["independent_gap"] = st["independent"]["counted_gap"]
     if "real_minus_controls" in st.get(classes[0], {}):
@@ -1270,7 +1407,7 @@ def register_text(rows):
     for r in rows:
         i, n = r.get("idea", {}), r.get("notes", {})
         st = r.get("stages", {})
-        main = next((v for v in st.values() if isinstance(v, dict) and "by_strength" in v), {})
+        main = next((v for v in st.values() if isinstance(v, dict) and "by_strength" in v), r.get("screen", {}))
         curve = ", ".join(f"{s}: baseline {v['baseline']}, detector {v['detector']}"
                           for s, v in main.get("by_strength", {}).items())
         lines.append(f"- {r['id']} [{r.get('record', 'recovery')}, {i.get('kind', '?')}, {i.get('viewpoint', '?')}] "

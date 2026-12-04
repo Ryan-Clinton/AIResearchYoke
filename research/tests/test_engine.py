@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -285,12 +286,12 @@ def test_stored_blocks_are_reused_with_their_own_provenance(seeded):
     """R02: a rerun with nothing changed reuses every block, and the ledger keeps when and with what they ran."""
     e, rows = seeded
     calls = []
-    real = e.block_tests
-    e.block_tests = lambda *a: calls.append(a) or real(*a)
+    real = e.worker
+    e.worker = lambda *a: calls.append(a) or real(*a)              # nothing is run: no worker is started
     try:
-        again = e.test(Path(rows["seed_single"]["folder"]))
+        again = e.test(Path(rows["seed_single"]["folder"]), search=False)
     finally:
-        e.block_tests = real
+        e.worker = real
     assert not calls
     assert again["stages"]["quiet"]["by_strength"] == rows["seed_single"]["stages"]["quiet"]["by_strength"]
     last = json.loads(e.LEDGER.read_text(encoding="utf-8").splitlines()[-1])
@@ -308,7 +309,7 @@ def test_changes_rerun_what_they_touch_and_a_stage_resumes(tmp_path):
     e.test(folder)
     calls = []
     real = e.block_tests
-    e.block_tests = lambda s, h, b: calls.append(b) or real(s, h, b)
+    e.block_tests = lambda s, h, b, *a: calls.append(b) or real(s, h, b, *a)
     blocks = e.d.blocks_of("quiet")[:3]
     stored = sorted((folder / "stages" / "quiet").glob("*.json"))
     stored[0].unlink()                                                # interrupted before this block was kept
@@ -830,3 +831,89 @@ def test_the_first_batch_is_one_whole_cell(tmp_path):
     assert e.plan_request(k + 1, rows=[])["cell"] == 1
     with pytest.raises(ValueError):
         e.plan_request(0, rows=[])
+
+
+# --- a screen before the full test, and the baseline kept for every hypothesis -----------------------------------
+
+def test_a_screen_stops_a_weak_idea_and_its_trials_count_in_the_full_test(tmp_path):
+    """SCREEN: a hypothesis whose detector finds under GAP_DETECTOR at every screen strength is screened out, kept
+    in the register as not fully tested; one that passes goes on, and the full test runs only the strengths and
+    blocks the screen did not (the same seeds, so the same trials)."""
+    screen = {"strengths": (8.0, 16.0), "blocks": 2}
+    e = _engine(tmp_path, TEST_BLOCKS=3, SCREEN=screen)
+    weak = e.test(_hyp(tmp_path, "nothing"))
+    assert weak["outcome"].startswith("screened out (not fully tested)")
+    assert weak["measures"]["screened_out"] is True and weak["screen"]["blocks"] == e.d.blocks_of("quiet")[:2]
+    assert set(weak["screen"]["by_strength"]) == {"8.0", "16.0"} and "quiet" not in weak["stages"]
+    asked = []
+    real = e.block_tests
+    e.block_tests = lambda s, h, b, idxs=None, have=None: asked.append((b, tuple(idxs or ()), have is not None)) \
+        or real(s, h, b, idxs, have)
+    strong = e.test(_hyp(tmp_path, "drift"), search=False)
+    assert not strong["screen"]["screened_out"] and strong["outcome"].startswith("gap")
+    first = e.d.blocks_of("quiet")[:2]
+    resumed = [a for a in asked if a[0] in first and a[2]]
+    assert resumed and all(set(a[1]) == {0, 1, 2, 3, 4} for a in resumed)   # asked all, run only what was missing
+    kept = json.loads(next((Path(strong["folder"]) / "stages" / "quiet").glob("*.json")).read_text(encoding="utf-8"))
+    assert len(kept["result"]["trials_by"]) == 5
+    ledger = [json.loads(x) for x in e.LEDGER.read_text(encoding="utf-8").splitlines()]
+    assert any(x["stage"] == "screen:quiet" and x["strengths"] == [8.0, 16.0] for x in ledger)
+    alone = _engine(tmp_path / "alone", TEST_BLOCKS=3).test(_hyp(tmp_path / "alone", "drift"), search=False)
+    assert alone["stages"]["quiet"]["by_strength"] == strong["stages"]["quiet"]["by_strength"]   # seeds unchanged
+
+
+def test_a_screen_can_be_audited_and_is_checked(tmp_path):
+    """One in audit_every of the screened-out is tested in full anyway, so the screen's misses can be counted;
+    SCREEN's settings are checked when the domain loads."""
+    e = _engine(tmp_path, TEST_BLOCKS=2, SCREEN={"strengths": (16.0,), "blocks": 1, "audit_every": 1})
+    r = e.test(_hyp(tmp_path, "nothing"), search=False)
+    assert r["screen"]["screened_out"] and r["screen"]["audited"] and r["outcome"] == "no gap"
+    assert r["measures"]["screened_out"] == "audited: tested in full anyway"
+    for bad in ({"strengths": (2.5,), "blocks": 1}, {"strengths": (16.0,), "blocks": 0},
+                {"strengths": (16.0,), "blocks": 9}, {"strengths": (16.0,), "blocks": 1, "audit_every": -1},
+                {"strengths": (16.0,), "blocks": 1, "other": 1}):
+        with pytest.raises(engine.Failed, match="SCREEN"):
+            _engine(tmp_path / "bad", TEST_BLOCKS=2, SCREEN=bad)
+
+
+def test_the_baseline_is_kept_for_every_hypothesis(tmp_path):
+    """The plain baseline (true arrangement and controls) does not depend on the hypothesis: it runs once a block
+    and is reused by the next, its candidates kept whole so each test sets its own cut; data or the project's
+    code changed, it runs again; two at once leave one whole copy; a half-written one is ignored."""
+    e = _engine(tmp_path, TEST_BLOCKS=2)
+    ops = []
+    real_worker = e.worker
+
+    def counting(sources, block, record="recovery"):
+        w = real_worker(sources, block, record)
+        ask = w.ask
+        w.ask = lambda req: ops.append(req["op"]) or ask(req)
+        return w
+    e.worker = counting
+    a = e.test(_hyp(tmp_path, "single"), search=False)
+    assert ops.count("baseline") > 0 and a["stages"]["quiet"]["cost"]["baseline_reused"] == 0
+    ops.clear()
+    b = e.test(_hyp(tmp_path, "drift", "drift_b"), search=False)
+    assert "baseline" not in ops and ops.count("base_plain") >= 2
+    assert b["stages"]["quiet"]["cost"]["baseline_reused"] == 2
+    block = e.d.blocks_of("quiet")[0]
+    kept = e.stored_baseline(block)
+    assert kept["plain"] and all("score" in x for x in kept["plain"])           # candidates, not a decision
+    assert a["stages"]["quiet"]["baseline_cut"] == b["stages"]["quiet"]["baseline_cut"]
+    f = Path(block) / "readings.npy"
+    data = bytearray(f.read_bytes())
+    data[-1] ^= 1
+    f.write_bytes(bytes(data))
+    assert e.stored_baseline(block) is None                                     # the data changed: run again
+    path = e._baseline_path(block)
+    path.with_name(path.stem + ".1.2.part").write_text("{half", encoding="utf-8")
+    e.worker = real_worker
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(lambda h: e.block_tests({"detector": (SEEDS / "drift" / "detector.py").read_text(),
+                                               "signal": (SEEDS / "drift" / "signal.py").read_text()}, h, block, [0]),
+                      ["p", "q"]))
+    assert e.stored_baseline(block) is not None and json.loads(path.read_text(encoding="utf-8"))["key"]
+    adapter = tmp_path / "adapter.py"
+    adapter.write_text((EXAMPLE.parent / "adapter.py").read_text(encoding="utf-8") + "\n# changed\n", encoding="utf-8")
+    e2 = _engine(tmp_path, f"ADAPTER = Path({str(adapter)!r})", TEST_BLOCKS=2)
+    assert e2.stored_baseline(block) is None                                    # the project's code changed

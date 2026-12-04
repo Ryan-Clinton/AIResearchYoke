@@ -23,7 +23,9 @@ and answers a line out. It
    process (0: it cannot fork) limit, and killed past its time:
 
    - "detect": the detector on the plain data, in the true arrangement or one of the adapter's controls;
-   - "baseline": the project's own search (the adapter's, trusted, run here) the same way: its candidates' scores;
+   - "baseline": the project's own search (the adapter's, trusted, run here) the same way: its candidates' scores
+     (and with "full", on the true arrangement, its detections, which the engine keeps for every hypothesis);
+   - "base_plain": that kept copy given back, so a trial does not run the plain baseline again;
    - "trial": the signal's plant(view, rng, strength) on copies of the plain arrays in the true arrangement; the
      arrays it changed come back as raw bytes of the same shapes and types, and what it says it planted (its
      truth) as JSON, checked by the adapter's truth() and, if it has one, verify(). Then the baseline on the
@@ -483,7 +485,11 @@ def main():
                 key = key_of(req)
                 dets = plain_baseline() if key is None else detections_of(ad.baseline(state, plain, key, []))
                 scores = sorted((d["score"] for d in dets), reverse=True)
-                _reply(out, {"scores": scores, "max_score": scores[0] if scores else None})
+                _reply(out, {"scores": scores, "max_score": scores[0] if scores else None,
+                             **({"detections": dets} if req.get("full") else {})})
+            elif op == "base_plain":                     # the engine's kept copy of the trusted plain baseline
+                cache["base"] = detections_of(req["detections"])
+                _reply(out, {"ok": True})
             elif op == "trial":
                 t0 = time.monotonic()
                 pdets, perr, _ = plain_detect()          # before any planting: the detector's plain answer

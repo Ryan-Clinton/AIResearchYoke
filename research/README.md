@@ -44,6 +44,7 @@ the `VIEWPOINTS` and `ASSUMPTIONS` requests rotate through. Optional, with the e
 | `REQUIRED` | the main class | the classes where a gap must show before anything goes further (never empty) |
 | `FALSE_RATE_GATE` | `"stop_failed"` | what the held-out false-rate verdict blocks: `"record"` (nothing), `"stop_failed"` (a failed one), `"must_show"` (anything not shown) |
 | `accept(cls, stage)` | none | the project's own acceptance of a class's stage (false candidates a day, say): None, or why not; a refusal stops it as the gate does |
+| `SCREEN` | none (off) | `{"strengths": some of STRENGTHS, "blocks": N, "audit_every": K}`: those strengths on the main class's first N blocks first; a hypothesis whose detector finds under `GAP_DETECTOR` at every one is "screened out (not fully tested)", kept in the register with its measures; one in K of those (chosen by its id) is tested in full anyway, so the screen's misses can be counted. The full test reuses the screen's trials (the same seeds) |
 | `CONTROL_SPLIT` | `"arrangement"` | how the false rate is kept apart from the threshold: `"arrangement"` (odd control runs of the same blocks: screening) or `"block"` (one run of each block the threshold was not set on) |
 | `REPLICATE` | the required classes | the classes where the independent version must confirm the gap: within `REQUIRED`; empty for none (then everything is "unreplicated") |
 | `SEARCH` | `"where_gap"` | search only classes that showed a gap and pass the gate, or `"all"` that pass the gate |
@@ -107,9 +108,13 @@ How the three projects it was designed against would fit it (none uses it yet):
   ten blocks of two held-out controls cannot, and the ledger says so. No outcome says "validated".
 - **A result is what ran it.** Each block's runs are kept with a key of everything that could change them (the
   hypothesis's code, the block's file contents by SHA-256, the adapter, worker, the engine's trial and seed code
-  and `DEPENDS`, the strengths, limits and imports, the interpreter and numpy, the sandbox) and the provenance of
-  the run (when, common's commit, the code hashes). A change reruns only what it touches; an
-  interrupted stage resumes at the blocks not yet kept. Ledger rows give "ran" (from the stored blocks) and
+  and `DEPENDS`, the limits and imports, the interpreter and numpy, the sandbox) and the provenance of each run that
+  added to it (when, common's commit, the code hashes). Its trials are kept one a strength, so a strength
+  added, or one a screen already ran, runs only what is missing. A change reruns only what it touches; an
+  interrupted stage resumes at the blocks not yet kept. The baseline's plain runs on a block (the true
+  arrangement and every control) do not depend on the hypothesis: they are kept once a block in `OUT/baseline`,
+  with a key of the block's contents and the project's code, limits, imports, interpreter and sandbox, and
+  reused by every hypothesis; what is kept is the candidates and scores, never a cut, so each test sets its own. Ledger rows give "ran" (from the stored blocks) and
   "analysed" (now) apart, so reused results are never stamped with code that did not make them. The domain file
   as a whole is not in the key (rewording its brief would rerun hours of trials); the settings that change runs
   are, one by one. Code of the project's that its adapter uses and `DEPENDS` does not name is not seen: naming it
@@ -156,11 +161,15 @@ How the three projects it was designed against would fit it (none uses it yet):
 
 ## What has been checked, and what has not
 
-Checked (4 Dec 2026) by the tests, 50 of them, about 2 minutes:
+Checked (4 Dec 2026) by the tests, 53 of them, about 2 minutes:
 - the statistics, the three verdicts and the false-candidate count; the guard on every path;
 - held-out blocks refused, by the domain's list and by the worker itself (a project's own kind passing its own
   blocks cannot reach one); the gates (`must_show` stops a gap whose false rate is not shown; the noisy class
   required); replication in both classes; a planting that lies refused by the adapter's `verify`;
+- a screen stopping a weak idea, kept as not fully tested; one that passes going on, its full test running only
+  the strengths and blocks the screen did not, with the same results as without a screen; one in `audit_every`
+  of the screened-out tested in full; `SCREEN` checked; the baseline run once a block and reused by the next
+  hypothesis, run again when the data or the adapter change, two at once leaving one whole copy;
 - stored blocks reused with their own provenance; a lost block, a changed data file and a changed `DEPENDS` file
   each rerun exactly what they touch;
 - the balanced request design, and "parents" told from "none"; lessons shown as interpretation; publishing off
