@@ -370,6 +370,47 @@ def test_a_planting_that_lies_is_refused(tmp_path):
     assert r["outcome"] == "failed" and "not what it said" in r["error"]
 
 
+
+def test_no_data_values_pass_through_a_planting(tmp_path):
+    """Data with no-data values (NaN) can be planted in: a planting may change only what was finite, and a
+    no-data value stays one."""
+    ad = tmp_path / "adapter.py"
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    ad.write_text((EXAMPLE.parent / "adapter.py").read_text(encoding="utf-8")
+                  .replace('np.load(Path(block) / "readings.npy")}', 'np.load(Path(block) / "readings.npy")}\n'
+                           '    state["readings"] = state["readings"].astype(float)\n'
+                           '    state["readings"][:, :3] = np.nan\n    return state')
+                  .replace('    return {"readings": np.load', '    state = {"readings": np.load')
+                  .replace("    total = diff.sum()", "    diff = np.nan_to_num(diff)\n    total = diff.sum()"),
+                  encoding="utf-8")
+    e = _engine(tmp_path, f"ADAPTER = Path({str(ad)!r})")
+    block = e.d.blocks_of("quiet")[0]
+    detector = "def detect(view):\n    return []\n"
+    plants = {"finite": "r[0, 40] += strength\n    return [{'x': 40, 'v': 0}]",
+              "made no-data": "r[0, 40] = float('nan')\n    return [{'x': 40, 'v': 0}]",
+              "filled no-data": "r[0, 1] = strength\n    return [{'x': 1, 'v': 0}]"}
+    for what, body in plants.items():
+        signal = f"def plant(view, rng, strength):\n    r = view['readings']\n    {body}\n"
+        w = e.worker({"detector": detector, "signal": signal}, block)
+        try:
+            w.ask({"op": "trial", "strength": 5.0, "seed": 1})
+            refused = None
+        except engine.Failed as e_:
+            refused = str(e_)
+        finally:
+            w.close()
+        assert (refused is not None) == (what != "finite"), (what, refused)
+        assert refused is None or "no-data value stays one" in refused
+
+
+def test_the_worker_has_a_home_of_its_own(tmp_path, monkeypatch):
+    """Libraries read their settings from HOME as they are imported: the worker's is a folder of the project's
+    output, and nothing else of the launching environment comes with it but the path and the locale."""
+    monkeypatch.setenv("RESEARCH_FAKE_SECRET", "x")
+    env = engine.worker_env(tmp_path / "home")
+    assert env["HOME"] == str(tmp_path / "home") and (tmp_path / "home").is_dir()
+    assert set(env) <= set(engine.WORKER_ENV) | {"HOME"}
+
 def test_bad_code_fails_at_its_stage(tmp_path):
     e = _engine(tmp_path, TEST_BLOCKS=2)
     folder = _hyp(tmp_path, "single")

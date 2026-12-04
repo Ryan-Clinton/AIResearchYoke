@@ -139,7 +139,8 @@ How the three projects it was designed against would fit it (none uses it yet):
   settled stays counted. `claude -p` calls go one at a time on the computer, every project's (a queue), each
   checked against the weekly stop inside it, after the call before brought its reading of the account's usage.
 - **Experimental code reaches nothing.** The worker is started in `/` with only `worker_env()`'s variables (the
-  path and the locale), so no key or token of the launching process ever enters its
+  path and the locale, and a HOME of its own in `OUT/home`, which libraries such as astropy read as they are
+  imported), so no key or token of the launching process ever enters its
   memory; a directory kept open would reach under the hiding, and deleting variables inside would not take them
   out of memory. In the sandbox it has no network, no home folders, drives, `/tmp`,
   `/var/tmp` or `/dev/shm`, no environment, and cannot import a module not loaded before the files were hidden.
@@ -155,7 +156,7 @@ How the three projects it was designed against would fit it (none uses it yet):
 
 ## What has been checked, and what has not
 
-Checked (4 Dec 2026) by the tests, 48 of them, about 2 minutes:
+Checked (4 Dec 2026) by the tests, 50 of them, about 2 minutes:
 - the statistics, the three verdicts and the false-candidate count; the guard on every path;
 - held-out blocks refused, by the domain's list and by the worker itself (a project's own kind passing its own
   blocks cannot reach one); the gates (`must_show` stops a gap whose false rate is not shown; the noisy class
@@ -173,7 +174,8 @@ Checked (4 Dec 2026) by the tests, 48 of them, about 2 minutes:
 - the project's acceptance stopping a gap; the false rate measured on separate blocks; replication settings
   checked, and "unreplicated" said in the outcome and on every lead;
 - data contents changed with their times kept are seen, and a touch alone reruns nothing;
-- a project's own kind of record, end to end;
+- a project's own kind of record, end to end; data with no-data values (NaN) planted in, a planting refused if
+  it makes a value no-data or fills one; the worker's HOME its own;
 - the sandbox against code written to get out, the guard bypassed: it sees no home folders or drives; cannot
   unmount the hiding, write to `/var/tmp`, `/dev/shm`, `/tmp`, `/`, `/etc` or `/usr`, fork, or reach the
   network; a detector searching its memory finds no planted truth, no other copy of the data and nothing saying

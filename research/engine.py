@@ -1142,10 +1142,12 @@ TRIAL_CODE = _sha(inspect.getsource(Engine._seed_of) + inspect.getsource(Engine.
 WORKER_ENV = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ")
 
 
-def worker_env():
+def worker_env(home):
     """The worker's whole environment: what starting it needs, never a key or token of the launching process
-    (deleting them inside would not take them out of its memory)."""
-    return {k: os.environ[k] for k in WORKER_ENV if k in os.environ}
+    (deleting them inside would not take them out of its memory). HOME is a folder of the project's output, not
+    the user's, since libraries read their settings from it as they are imported (astropy fails without one)."""
+    home.mkdir(parents=True, exist_ok=True)
+    return {**{k: os.environ[k] for k in WORKER_ENV if k in os.environ}, "HOME": str(home)}
 
 
 class Worker:
@@ -1162,7 +1164,7 @@ class Worker:
         self.errpath = d.out / "worker.err"
         self.err = open(self.errpath, "a", encoding="utf-8")
         self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.err, text=True,
-                                  encoding="utf-8", env=worker_env(), cwd="/", close_fds=True)
+                                  encoding="utf-8", env=worker_env(d.out / "home"), cwd="/", close_fds=True)
         try:
             self._send({"adapter": str(d.ADAPTER), "project": str(d.PROJECT) if d.PROJECT else None,
                         "imports": sorted(d.IMPORTS), "hide": hide, "timeout_s": d.CALL_S,

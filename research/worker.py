@@ -445,8 +445,9 @@ def main():
             a = np.frombuffer(rest[at:at + size], dtype=plain[j].dtype).reshape(plain[j].shape) \
                 if len(rest) >= at + size else None
             at += size
-            if a is None or (a.dtype.kind == "f" and not np.all(np.isfinite(a))):
-                return None, None, f"array {j} came back short or with values that are not finite", cost
+            if a is None or (a.dtype.kind == "f" and not np.array_equal(np.isfinite(a), np.isfinite(plain[j]))):
+                return None, None, (f"array {j} came back short, or not finite where the data were (or finite where "
+                                    "they were not: a no-data value stays one)"), cost
             arrays[j] = a
         if at != len(rest):
             return None, None, "the planted arrays did not come back whole", cost
