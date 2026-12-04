@@ -54,7 +54,7 @@ the `VIEWPOINTS` and `ASSUMPTIONS` requests rotate through. Optional, with the e
 | `EXPERIMENTS` | none | kinds of record of the project's own: `{kind: {"roles": {role: function}, "evaluate": f, "describe": words}}`; its roles may not be named `signal`, `detector` or `measure`, which the worker treats its own way |
 | `PUBLISH`, `RECEIVE` | False, True | whether its findings go to other projects; whether it is shown theirs |
 | `STRENGTHS`, `RATE`, `GAP_DETECTOR`, `GAP_BASELINE`, `TEST_BLOCKS` | (0.3 ... 300), 0.1, 0.5, 0.2, 10 | the test itself |
-| `SANDBOX` | `"unshare"` | `"unshare"` (Linux), `"wsl:DISTRO"` (the host is Windows); `"none"` only with `RESEARCH_UNSANDBOXED=1`, never live |
+| `SANDBOX` | `"unshare"` | `"unshare"` (Linux; a Windows project runs the engine inside WSL); `"none"` only with `RESEARCH_UNSANDBOXED=1`, never live |
 | `PYTHON`, `PROJECT` | the engine's Python, none | the worker's interpreter; a folder put on its path for the adapter |
 | `IMPORTS` | math, numpy and the like | what hypothesis code may import (the project's own modules may be added) |
 | `CALL_S`, `MEM_GB`, `OP_S` | 120, 6, 3600 | the limits on each call of a hypothesis's code, and on one trial |
@@ -139,7 +139,7 @@ How the three projects it was designed against would fit it (none uses it yet):
   settled stays counted. `claude -p` calls go one at a time on the computer, every project's (a queue), each
   checked against the weekly stop inside it, after the call before brought its reading of the account's usage.
 - **Experimental code reaches nothing.** The worker is started in `/` with only `worker_env()`'s variables (the
-  path, the locale and what WSL needs to start), so no key or token of the launching process ever enters its
+  path and the locale), so no key or token of the launching process ever enters its
   memory; a directory kept open would reach under the hiding, and deleting variables inside would not take them
   out of memory. In the sandbox it has no network, no home folders, drives, `/tmp`,
   `/var/tmp` or `/dev/shm`, no environment, and cannot import a module not loaded before the files were hidden.
@@ -155,7 +155,7 @@ How the three projects it was designed against would fit it (none uses it yet):
 
 ## What has been checked, and what has not
 
-Checked (4 Dec 2026) by the tests, 49 of them, about 2 minutes:
+Checked (4 Dec 2026) by the tests, 48 of them, about 2 minutes:
 - the statistics, the three verdicts and the false-candidate count; the guard on every path;
 - held-out blocks refused, by the domain's list and by the worker itself (a project's own kind passing its own
   blocks cannot reach one); the gates (`must_show` stops a gap whose false rate is not shown; the noisy class
@@ -189,7 +189,7 @@ Checked (4 Dec 2026) by the tests, 49 of them, about 2 minutes:
 Not yet:
 - **No real project runs on it.** SignalSearchYoke still runs its own copy; `MIGRATING.md` is the plan for
   moving it.
-- **No real model has been asked through it**, and the `wsl:` sandbox (a Windows host) has not run from here.
+- **No real model has been asked through it.**
 - **The weekly stop is a reading of the past**: the one call that crosses it goes through, and Ryan's own use
   between calls is not seen until the next reading. The queue covers engines using `models.py`, not other tools.
 - **The sandbox is a set of tested walls, not a proof.** It hides a list of folders rather than building a
@@ -199,7 +199,8 @@ Not yet:
 - Nothing has shown the register or the shared findings make proposals better; the balanced design exists so that
   can be measured once there are enough results.
 
-Limits: the sandbox needs Linux user namespaces (WSL has them; macOS has none); planting happens in the true
+Limits: the sandbox needs Linux user namespaces (WSL has them; macOS has none), so the engine itself runs in
+Linux or WSL (a `wsl:` mode that started it from Windows was removed on 4 Dec 2026: it had never worked); planting happens in the true
 arrangement only; cross-tests use the main class only; held-out data are protected only as well as a domain's
 `held_out` names them; scrubbing removes block names and paths from published text, not every number a proposer
 might quote.

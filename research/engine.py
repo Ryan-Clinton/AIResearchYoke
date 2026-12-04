@@ -136,15 +136,6 @@ def common_commit():
         return None
 
 
-def wsl_path(p):
-    """A Windows path as WSL sees it (C:\\x is /mnt/c/x, \\\\wsl.localhost\\Distro\\x is /x); others unchanged."""
-    p = str(p).replace("\\", "/")
-    m = re.match(r"^//wsl(?:\.localhost|\$)/[^/]+(/.*)$", p)
-    if m:
-        return m.group(1)
-    return f"/mnt/{p[0].lower()}{p[2:]}" if len(p) > 1 and p[1] == ":" else p
-
-
 _HASHED = {}
 
 
@@ -322,13 +313,10 @@ class Engine:
         box = ["unshare", "--user", "--map-root-user", "--net", "--mount", "--pid", "--fork", "--mount-proc"]
         sb = self.d.SANDBOX
         if sb == "none":
-            return [python, "-I", worker], False, str
+            return [python, "-I", worker], False
         if sb == "unshare":
-            return box + [python, "-I", worker], True, str
-        if sb.startswith("wsl:"):
-            return (["wsl.exe", "-d", sb[4:], "--exec", "bash", "-c", f'exec {" ".join(box)} {python} -I "$0"',
-                     wsl_path(worker)], True, wsl_path)
-        raise Failed(f"SANDBOX is {sb!r}: 'unshare', 'wsl:DISTRO' or 'none'")
+            return box + [python, "-I", worker], True
+        raise Failed(f"SANDBOX is {sb!r}: 'unshare' or 'none' (on Windows, run the engine inside WSL with 'unshare')")
 
     def worker(self, sources, block, record="recovery"):
         return Worker(self, sources, block, self.d.records().get(record, {}))
@@ -1151,7 +1139,7 @@ TRIAL_CODE = _sha(inspect.getsource(Engine._seed_of) + inspect.getsource(Engine.
                   + inspect.getsource(Engine.block_measures))
 
 
-WORKER_ENV = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "WSL_INTEROP", "WSL_DISTRO_NAME")
+WORKER_ENV = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ")
 
 
 def worker_env():
@@ -1168,7 +1156,7 @@ class Worker:
         d = engine.d
         if d.held_out(block):           # every path, a project's own kinds included, before anything is opened
             raise Failed(f"{block} is held out; held-out data are never used here")
-        cmd, hide, path = engine._command()
+        cmd, hide = engine._command()
         self.op_s = d.OP_S
         d.out.mkdir(parents=True, exist_ok=True)
         self.errpath = d.out / "worker.err"
@@ -1176,13 +1164,13 @@ class Worker:
         self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.err, text=True,
                                   encoding="utf-8", env=worker_env(), cwd="/", close_fds=True)
         try:
-            self._send({"adapter": path(d.ADAPTER), "project": path(d.PROJECT) if d.PROJECT else None,
+            self._send({"adapter": str(d.ADAPTER), "project": str(d.PROJECT) if d.PROJECT else None,
                         "imports": sorted(d.IMPORTS), "hide": hide, "timeout_s": d.CALL_S,
                         "mem_gb": d.MEM_GB, "detector": sources.get("detector")})
             got = self._read(STARTUP_S)
             if not got.get("judge"):
                 raise Failed(got.get("error") or "the worker did not start")
-            self._send({"block": path(block)})      # only once the judge is apart: it never holds the block's name
+            self._send({"block": str(block)})      # only once the judge is apart: it never holds the block's name
             got = self._read(STARTUP_S)
             if not got.get("loaded"):
                 raise Failed(got.get("error") or "the worker did not start")

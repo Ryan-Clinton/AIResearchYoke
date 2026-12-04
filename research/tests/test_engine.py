@@ -116,12 +116,6 @@ def test_every_path_is_guarded(tmp_path):
 
 # --- bookkeeping ----------------------------------------------------------------------
 
-def test_wsl_path():
-    assert engine.wsl_path(r"D:\Projects\SSY\tools") == "/mnt/d/Projects/SSY/tools"
-    assert engine.wsl_path(r"\\wsl.localhost\Ubuntu-26.04\home\facepipe\common") == "/home/facepipe/common"
-    assert engine.wsl_path("/home/x") == "/home/x"
-
-
 def test_extract_and_lessons():
     answer = ('```json\n{"record": "recovery", "name": "n"}\n```\n```python signal\ndef plant(v, r, s): return []\n```\n'
               '```python detector\ndef detect(v): return []\n```\n')
