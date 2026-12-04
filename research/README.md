@@ -25,11 +25,12 @@ python ~/common/research/engine.py --domain DOMAIN.py run --live --hypotheses 4 
 python ~/common/research/engine.py --domain DOMAIN.py collect   # answers saved by hand in the inbox, taken in
 python ~/common/research/engine.py --domain DOMAIN.py register  # the register, one line a hypothesis
 
-cd ~/common/research && /home/facepipe/CTPaperTradingDashboard/venv/bin/python3 -m pytest   # its tests, about 70 s
+cd ~/common/research && /home/facepipe/CTPaperTradingDashboard/venv/bin/python3 -m pytest   # its tests, about 2 min
 ```
 
 The engine runs on the project's own Python (numpy needed; `anthropic` only for `--generator api`). A run of more
-than a minute goes through `cj run`, as any long job. One run a project at a time (a second is refused).
+than a minute goes through `cj run`, as any long job. One process a project at a time: `run`, `seed`, `test` and
+`collect` hold the project's lock for as long as they work, renewing it, and a second is refused.
 
 ## What a project gives
 
@@ -40,13 +41,15 @@ the `VIEWPOINTS` and `ASSUMPTIONS` requests rotate through. Optional, with the e
 
 | Setting | Default | What it decides |
 |---|---|---|
-| `REQUIRED` | the main class | the classes where a gap must show before anything goes further |
+| `REQUIRED` | the main class | the classes where a gap must show before anything goes further (never empty) |
 | `FALSE_RATE_GATE` | `"stop_failed"` | what the held-out false-rate verdict blocks: `"record"` (nothing), `"stop_failed"` (a failed one), `"must_show"` (anything not shown) |
-| `REPLICATE` | the required classes | the classes where the independent version must confirm the gap |
+| `accept(cls, stage)` | none | the project's own acceptance of a class's stage (false candidates a day, say): None, or why not; a refusal stops it as the gate does |
+| `CONTROL_SPLIT` | `"arrangement"` | how the false rate is kept apart from the threshold: `"arrangement"` (odd control runs of the same blocks: screening) or `"block"` (one run of each block the threshold was not set on) |
+| `REPLICATE` | the required classes | the classes where the independent version must confirm the gap: within `REQUIRED`; empty for none (then everything is "unreplicated") |
 | `SEARCH` | `"where_gap"` | search only classes that showed a gap and pass the gate, or `"all"` that pass the gate |
 | `held_out(block)` | none | blocks kept for a final test: the engine refuses to run on one |
 | `DEPENDS` | none | the project's files its adapter's method uses: a change to one reruns stored results |
-| `fingerprint(block)` | names, sizes and times of the block's files | what says a block's data changed |
+| `fingerprint(block)` | names and SHA-256 of the block's files | what says a block's data changed |
 | `measures(stage, done)` | none | the project's own measures of a stage (alerts a day, say), recorded beside the engine's |
 | `EXPERIMENTS` | none | kinds of record of the project's own: `{kind: {"roles": {role: function}, "evaluate": f, "describe": words}}` |
 | `PUBLISH`, `RECEIVE` | False, True | whether its findings go to other projects; whether it is shown theirs |
@@ -61,7 +64,8 @@ the `VIEWPOINTS` and `ASSUMPTIONS` requests rotate through. Optional, with the e
 
 **Its adapter**, run inside the sandbox: `load`, `arrays`, `controls`, `view`, `planted`, `truth`, `hit` and
 `baseline`, and optionally `verify` (that what a planting changed is what it said it planted) and `IMPORTS`
-(worker.py's docstring says what each takes and returns). The baseline is the project's own method, trusted, run
+(worker.py's docstring says what each takes and returns). What `view` returns must pickle (it is sent to the
+judge) and must not say what the code should not know (whether it is a control, for one). The baseline is the project's own method, trusted, run
 in the worker; it returns scored candidates, so it is compared with the detector at the same false rate by the
 same rule.
 
@@ -91,23 +95,32 @@ How the three projects it was designed against would fit it (none uses it yet):
 - **Gates are the project's.** `REQUIRED` says where a gap must show, `FALSE_RATE_GATE` what the false-rate
   verdict blocks, `REPLICATE` where the independent version must confirm it, `SEARCH` where the detector may look.
   A method that works in quiet data and fails in busy data is recorded as exactly that, with both measures.
-- **Thresholds are never tested on the runs that set them.** The adapter's control arrangements are split: the
-  even ones set the detector's threshold and the baseline's cut, the odd ones measure the false rate. The ledger
+- **Thresholds are never tested on the runs that set them.** By default the adapter's control arrangements are
+  split: the even ones set the detector's threshold and the baseline's cut, the odd ones measure the false rate.
+  Those are arrangements of the same blocks, so not independent: that is screening, and the ledger says so
+  (`unit`). With `CONTROL_SPLIT = "block"` the threshold is set on half the blocks and tested on one run of each
+  of the others, which needs more blocks (about 30 held-out blocks to show 0.1). A project's `accept` can stop a
+  class on its own measure (false candidates a run or a day), as the gate does. The ledger
   gives runs with anything over the threshold and false candidates in all (what a search would have to look at),
   each with its 95% bounds, and a verdict on the runs: "shown" (the upper bound is within RATE), "failed" (the
   lower bound is over it) or "insufficient". Showing 0.1 a run takes about 30 held-out runs with nothing over;
   ten blocks of two held-out controls cannot, and the ledger says so. No outcome says "validated".
 - **A result is what ran it.** Each block's runs are kept with a key of everything that could change them (the
-  hypothesis's code, the block's files, the adapter, worker and `DEPENDS`, the strengths, limits and imports) and
-  the provenance of the run (when, common's commit, the code hashes). A change reruns only what it touches; an
+  hypothesis's code, the block's file contents by SHA-256, the adapter, worker, the engine's trial and seed code
+  and `DEPENDS`, the strengths, limits and imports, the interpreter and numpy, the sandbox) and the provenance of
+  the run (when, common's commit, the code hashes). A change reruns only what it touches; an
   interrupted stage resumes at the blocks not yet kept. Ledger rows give "ran" (from the stored blocks) and
   "analysed" (now) apart, so reused results are never stamped with code that did not make them. The domain file
   as a whole is not in the key (rewording its brief would rerun hours of trials); the settings that change runs
-  are.
+  are, one by one. Code of the project's that its adapter uses and `DEPENDS` does not name is not seen: naming it
+  is the project's part.
 - **The memory's worth can be measured.** Requests come in cells of 2 x len(PROPOSERS): every proposer is asked once
-  with the register and once without, for the same kind, viewpoint and assumption. Each request records its
-  memory as "full", "parents" (no register, but parent hypotheses shown) or "none"; "full" against "none" on "new"
-  requests is the clean comparison.
+  with the register and once without, for the same task. A cell is fixed at its first request and kept
+  (`OUT/cells/`): its kind, viewpoint, assumption, parents, and the memory text and parents' text as they were
+  then, so results arriving during the cell change nothing in it. Its conditions come in an order shuffled by
+  the cell's number, recorded. Each request records its memory as "full", "parents" (no register, but parent
+  hypotheses shown) or "none", with its position and the SHA-256 of its text, and the text is kept beside its
+  answer (`request.md`); "full" against "none" on "new" requests is the clean comparison.
 - **What is measured and what is said are kept apart.** The register is the engine's measurements. A proposer's
   lessons are kept only if the outcome and gap it states match the measurements, and are shown as its
   interpretation (provisional, untested), never as findings; critics' notes are shown as arguments.
@@ -116,23 +129,30 @@ How the three projects it was designed against would fit it (none uses it yet):
   in one shared file, with its source (register id, commit, code hashes), its block names and any paths scrubbed
   from the text. Blocks, leads and data never go there. A project with `RECEIVE` set is shown other projects'
   latest, labelled as measured on their own data: an idea may carry over, a result does not.
+- **Locks are leases.** A lock is a folder made with mkdir, holding its owner's token; the holder renews it every
+  20 s for as long as it holds it (a run of hours, a model call), and one not renewed for 2 minutes is taken as
+  left by a dead process and broken. Only its owner removes it.
 - **One budget for every project, kept under a lock.** The calls log and its lock live in the job system's register
   folder for the computer (`.local/state/common-jobs/research` in the Windows user's home, which WSL reaches
   through `/mnt/c`), so engines on Windows and in WSL count against the same limits. An API call's most possible
   cost is reserved under the lock before it is sent and settled with its real cost after; a reservation never
-  settled stays counted. The `claude -p` stop reads the account's own weekly usage from the newest call.
+  settled stays counted. `claude -p` calls go one at a time on the computer, every project's (a queue), each
+  checked against the weekly stop inside it, after the call before brought its reading of the account's usage.
 - **Experimental code reaches nothing.** In the sandbox it has no network, no home folders, drives, `/tmp`,
   `/var/tmp` or `/dev/shm`, no environment, and cannot import a module not loaded before the files were hidden.
   The hiding is locked (a nested user and mount namespace, an unprivileged id, no capabilities, no new
   privileges), so code reaching libc past the guard cannot undo it. Each call runs in its own child that cannot
-  write a file, fork, or reach stdout (so it cannot forge an answer), and has no descriptor but its answer's pipe.
-  The detector runs in a server forked before the signal's code, any seed or any planted truth reached the
-  worker, so it cannot find them in its own memory. numpy runs single-threaded in the worker, since the kernel
+  write a file, fork, or reach stdout (so it cannot forge an answer), and has no descriptor but its own pipes.
+  Code whose answer is scored (detector, measure, a project's roles) runs in children of a judge, a process
+  forked before the block was loaded and hidden the same way: each child is given its source and one view and
+  nothing else, not the plain data (which would show it where a planting changed them), not the request (which
+  would say whether it is a control), no seed, no truth. No process of the worker can be read through `/proc`
+  (its memory, or its starting environment, where a key could be). numpy runs single-threaded in the worker, since the kernel
   gives a threaded process no new namespace.
 
 ## What has been checked, and what has not
 
-Checked (4 Dec 2026) by the tests, 37 of them, about 70 s:
+Checked (4 Dec 2026) by the tests, 46 of them, about 2 minutes:
 - the statistics, the three verdicts and the false-candidate count; the guard on every path;
 - held-out blocks refused; the gates (`must_show` stops a gap whose false rate is not shown; the noisy class
   required); replication in both classes; a planting that lies refused by the adapter's `verify`;
@@ -140,24 +160,31 @@ Checked (4 Dec 2026) by the tests, 37 of them, about 70 s:
   each rerun exactly what they touch;
 - the balanced request design, and "parents" told from "none"; lessons shown as interpretation; publishing off
   by default, scrubbed, with negative outcomes and provenance, receiving optional;
-- three reservations at once at $98 of $100: one goes, two are refused; settling replaces the reservation;
-- one run a project at a time; a project's own kind of record, end to end;
+- three reservations at once at $98 of $100: one goes, two are refused; settling replaces the reservation; two
+  `claude -p` calls at once go one after the other, and the second is refused when the first crossed the stop;
+- a lock held for five leases is never broken, an abandoned one is; while one engine works on a project another
+  cannot test, seed, collect or run it;
+- a cell's task and memory unchanged by results arriving during it, its order shuffled, each request's text kept;
+- the project's acceptance stopping a gap; the false rate measured on separate blocks; replication settings
+  checked, and "unreplicated" said in the outcome and on every lead;
+- data contents changed with their times kept are seen, and a touch alone reruns nothing;
+- a project's own kind of record, end to end;
 - the sandbox against code written to get out, the guard bypassed: it sees no home folders or drives; cannot
   unmount the hiding, write to `/var/tmp`, `/dev/shm`, `/tmp`, `/`, `/etc` or `/usr`, fork, or reach the
-  network; a detector searching its memory finds no planted truth; a print cannot forge an answer. Before this
-  work the truth, the forking and the writes to `/var/tmp` and `/dev/shm` were all reachable;
+  network; a detector searching its memory finds no planted truth, no other copy of the data and nothing saying
+  whether it runs on a control; no other process's memory or environment can be read; a print cannot forge an
+  answer. Before this work the truth, the plain data, the request, other processes' environments, the forking
+  and the writes to `/var/tmp` and `/dev/shm` were all reachable;
 - the example end to end, unsandboxed and sandboxed: its mover shows a gap confirmed by its independent version,
   its two controls show none; the manual workflow (a request written, an answer collected and tested); the live
   workflow with a stand-in model (hypothesis, independent version, lessons, critic).
 
 Not yet:
-- **No real project runs on it.** SignalSearchYoke still runs its own copy. Moving it over means its own session
-  writes its domain and adapter, runs its seeds through both engines, explains every difference (the split
-  controls, the false-rate gate, its pipeline cut as scores rather than a fixed list of cuts), and only then
-  removes its copy.
+- **No real project runs on it.** SignalSearchYoke still runs its own copy; `MIGRATING.md` is the plan for
+  moving it.
 - **No real model has been asked through it**, and the `wsl:` sandbox (a Windows host) has not run from here.
-- **The weekly stop is a reading of the past**: projects calling at the same moment can each pass it, so it can be
-  overshot by one call a project running at once.
+- **The weekly stop is a reading of the past**: the one call that crosses it goes through, and Ryan's own use
+  between calls is not seen until the next reading. The queue covers engines using `models.py`, not other tools.
 - **The sandbox is a set of tested walls, not a proof.** It hides a list of folders rather than building a
   filesystem from an allowlist; the rest of the system (`/usr`, `/etc`) is readable. Python modules loaded before
   the hiding (ctypes among them) can be imported by code that bypasses the guard; the tests show what that code

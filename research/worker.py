@@ -7,21 +7,24 @@ and answers a line out. It
    systems over /mnt, /home, /root, /run, /tmp, /srv, /opt, /var/tmp, /dev/shm; no network), clears the
    environment and locks that in: a nested user and mount namespace (where those mounts cannot be undone), an
    unprivileged id, no capabilities and no way to gain any;
-3. forks the detector's server, which holds the plain data and the detector and nothing else: it exists before
-   the signal's code, any seed or any planted truth reaches this process, so a detector cannot find them in its
-   own memory. Then it says it is loaded, and only then reads the rest of the sources (signal, measure, a
-   project's own roles);
-4. answers each request, running hypothesis code only in children forked for it alone: stdin and stdout are
-   /dev/null there and every other descriptor closed but its own answer's pipe (so it cannot forge an answer),
-   under a memory, CPU, file-size (0: it writes nothing) and process (0: it cannot fork) limit, and killed past
-   its time:
+   Before it loads anything of the block it forks its judge: a process holding the adapter's module and nothing
+   of the data, which hides and locks itself the same way. Every piece of code whose answer is scored (the
+   detector, a measure, a project's own roles) runs in a child of the judge, given its source and one view (sent
+   pickled, through a pipe made for that call alone) and nothing else: not the plain data (which would show it
+   where a planting changed them), not the request (which would say whether it is a control), no seed and no
+   truth. Then it says it is loaded and reads the sources. Neither process can be read through /proc (not
+   dumpable);
+4. answers each request, running hypothesis code only in children forked for it alone (the signal's from this
+   process, the others from the judge): stdin and stdout are /dev/null there and every other descriptor closed
+   but its own pipes (so it cannot forge an answer), under a memory, CPU, file-size (0: it writes nothing) and
+   process (0: it cannot fork) limit, and killed past its time:
 
    - "detect": the detector on the plain data, in the true arrangement or one of the adapter's controls;
    - "baseline": the project's own search (the adapter's, trusted, run here) the same way: its candidates' scores;
    - "trial": the signal's plant(view, rng, strength) on copies of the plain arrays in the true arrangement; the
      arrays it changed come back as raw bytes of the same shapes and types, and what it says it planted (its
      truth) as JSON, checked by the adapter's truth() and, if it has one, verify(). Then the baseline on the
-     planted arrays here, and the detector on them in its server. For each planted item: the best detector and
+     planted arrays here, and the detector on them in the judge. For each planted item: the best detector and
      baseline scores on it, planted and plain (engine.py does not count an item either already had on the plain
      data);
    - "measure": an observation's measure(view): one finite number;
@@ -33,7 +36,9 @@ The adapter (a project's file) defines:
     load(block) -> state                    reads the block's files (before they are hidden)
     arrays(state) -> [numpy arrays]         the plain data, as arrays planting may change
     controls(state) -> [key, ...]           the control arrangements (JSON values); at least two
-    view(state, arrays, key) -> obj         what the hypothesis's code is given; key None is the truth
+    view(state, arrays, key) -> obj         what the hypothesis's code is given; key None is the truth. It must
+                                             pickle (it is sent to the judge), and say nothing the code should not
+                                             know (whether it is a control, for one)
     planted(obj) -> [numpy arrays]          the arrays after plant (same count, shapes and types)
     truth(value) -> [item, ...] or str      plant's return checked: the items planted, or what is wrong with it
     hit(item, detection) -> bool            whether a detection lies on a planted item
@@ -46,9 +51,11 @@ import importlib.util
 import json
 import math
 import os
+import pickle
 import resource
 import select
 import signal
+import socket
 import struct
 import subprocess
 import sys
@@ -60,6 +67,7 @@ MAX_DETECTIONS = 1000
 MAX_CALL_CHARS = 1_000_000
 CLONE_NEWNS, CLONE_NEWUSER = 0x00020000, 0x10000000
 PR_SET_NO_NEW_PRIVS = 38
+PR_SET_DUMPABLE = 4
 INNER_UID = 1000
 
 
@@ -100,6 +108,21 @@ def _lock():
         raise OSError(ctypes.get_errno(), "capset failed")
     if libc.prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0:
         raise OSError(ctypes.get_errno(), "PR_SET_NO_NEW_PRIVS failed")
+    _not_dumpable()
+
+
+def _not_dumpable():
+    """Neither this process's memory nor its starting environment readable through /proc by its children."""
+    import ctypes
+    if ctypes.CDLL(None, use_errno=True).prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0:
+        raise OSError(ctypes.get_errno(), "PR_SET_DUMPABLE failed")
+
+
+def _own_mounts():
+    """The judge's own mount namespace, so its hiding does not hide the block's files from the worker."""
+    import ctypes
+    if ctypes.CDLL(None, use_errno=True).unshare(CLONE_NEWNS) != 0:
+        raise OSError(ctypes.get_errno(), "unshare of the judge's mount namespace failed")
 
 
 def number(x):
@@ -139,7 +162,7 @@ def _recv_head(r):
     return json.loads(_read_exact(r, n).decode())
 
 
-def _shut_in(keep):
+def _shut_in(*keep):
     """In a child about to run a hypothesis's code: stdin and stdout /dev/null (a print cannot forge an answer),
     every descriptor but `keep` closed, and no files written, no processes forked."""
     null = os.open(os.devnull, os.O_RDWR)
@@ -147,13 +170,16 @@ def _shut_in(keep):
         os.dup2(null, fd)
     top = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
     top = top if 0 < top < 1 << 20 else 4096
-    os.closerange(3, keep)
-    os.closerange(keep + 1, top)
+    low = 3
+    for k in sorted(keep):
+        os.closerange(low, k)
+        low = k + 1
+    os.closerange(low, top)
     resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
     resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))
 
 
-def _run_child(body, timeout_s, mem_bytes):
+def _run_child(body, timeout_s, mem_bytes, keep=()):
     """body(w) in a forked child, shut in and under the limits, writing its answer to w: (bytes, error, cost)."""
     r, w = os.pipe()
     t0 = time.monotonic()
@@ -161,7 +187,7 @@ def _run_child(body, timeout_s, mem_bytes):
     if pid == 0:
         try:
             os.close(r)
-            _shut_in(w)
+            _shut_in(w, *keep)
             resource.setrlimit(resource.RLIMIT_AS, (mem_bytes, mem_bytes))
             cpu = int(timeout_s) + 1
             resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu + 1))
@@ -250,29 +276,46 @@ def _call(codes, role, *args):
     return f(*args)
 
 
-def _detector_server(np, req_r, ans_w, ad, state, plain, keys, code, timeout_s, mem):
-    """The detector, apart: plain arrays and the detector's code are all it has. Each request: the arrangement and
-    the arrays changed by a planting (raw bytes); each answer: the detections, or an error."""
-    codes = {"detector": code}
+def _judge(np, sock, ad, hide, timeout_s, mem):
+    """The judge: forked before the block is loaded, it holds the adapter's module and nothing of the data. For
+    each call the worker sends a pipe's read end; a child of the judge reads the source and one pickled view from
+    it, runs the code, and its answer is passed back. The judge itself never reads the request."""
+    if hide:
+        _own_mounts()
+        _hide()
+        _lock()
+    else:
+        _not_dumpable()
     while True:
         try:
-            head = _recv_head(req_r)
-        except EOFError:
+            _, fds, _, _ = socket.recv_fds(sock, 16, 1)
+        except OSError:
             os._exit(0)
-        arrays = list(plain)
-        for j in head.get("changed", []):
-            a = plain[j]
-            arrays[j] = np.frombuffer(_read_exact(req_r, a.nbytes), dtype=a.dtype).reshape(a.shape)
-        key = None if head.get("control") is None else keys[int(head["control"])]
+        if not fds:
+            os._exit(0)
+        req = fds[0]
 
         def body(w):
-            _send(w, {"detections": detections_of(_call(codes, "detector", ad.view(state, arrays, key)))})
-        data, err, cost = _run_child(body, timeout_s, mem)
-        if err:
-            _send(ans_w, {"error": err, "cost": cost})
-        else:
-            h, _ = _framed(data)
-            _send(ans_w, dict(h, cost=cost))
+            head = _recv_head(req)
+            view = pickle.loads(_read_exact(req, int(head["view_bytes"])))
+            os.close(req)
+            got = _call({head["role"]: _compile(head["role"], head["fn"], head["src"])}, head["role"], view)
+            if head["role"] == "detector":
+                _send(w, {"detections": detections_of(got)})
+            elif head["role"] == "measure":
+                v = number(got)
+                if v is None:
+                    raise TypeError("measure must return one finite number")
+                _send(w, {"value": v})
+            else:
+                v = plain_value(got)
+                if len(json.dumps(v)) > MAX_CALL_CHARS:
+                    raise ValueError("the answer is too long")
+                _send(w, {"value": v})
+        data, err, cost = _run_child(body, timeout_s, mem, keep=(req,))
+        os.close(req)
+        head = {"error": err} if err else _framed(data)[0]
+        _send(sock.fileno(), dict(head, cost=cost))
 
 
 def main():
@@ -292,59 +335,75 @@ def main():
     spec.loader.exec_module(ad)
     for m in getattr(ad, "IMPORTS", ()):
         importlib.import_module(m)
+    hide = bool(orders.get("hide"))
+    timeout_s, mem = float(orders.get("timeout_s", 120)), int(orders.get("mem_gb", 6) * 1024 ** 3)
+    sources = {}
+    if orders.get("detector"):
+        sources["detector"] = ("detect", orders["detector"])
+    mine, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+    if os.fork() == 0:                          # the judge, before anything of the block is read
+        mine.close()
+        null = os.open(os.devnull, os.O_RDWR)
+        os.dup2(null, 0)
+        os.dup2(null, 1)
+        sources.clear()
+        _judge(np, theirs, ad, hide, timeout_s, mem)
+        os._exit(0)
+    theirs.close()
     state = ad.load(orders["block"])
     plain = [np.asarray(a) for a in ad.arrays(state)]
     for a in plain:
         a.setflags(write=False)
     keys = list(ad.controls(state))
-    if orders.get("hide"):
+    if hide:
         _hide()
         _lock()
-    timeout_s, mem = float(orders.get("timeout_s", 120)), int(orders.get("mem_gb", 6) * 1024 ** 3)
-    server = None
-    if orders.get("detector"):
+    else:
+        _not_dumpable()
+    del orders
+    if "detector" in sources:
         try:
-            dcode = _compile("detector", "detect", orders["detector"])
+            compile(sources["detector"][1], "detector.py", "exec")
         except BaseException as e:
             _reply(out, {"error": f"the detector does not compile: {type(e).__name__}: {str(e)[:1000]}"})
             return
-        to_r, to_w = os.pipe()
-        back_r, back_w = os.pipe()
-        pid = os.fork()
-        if pid == 0:
-            os.close(to_w)
-            os.close(back_r)
-            null = os.open(os.devnull, os.O_RDWR)
-            os.dup2(null, 0)
-            os.dup2(null, 1)
-            _detector_server(np, to_r, back_w, ad, state, plain, keys, dcode, timeout_s, mem)
-            os._exit(0)
-        os.close(to_r)
-        os.close(back_w)
-        server = (to_w, back_r)
-    del orders
     _reply(out, {"loaded": True, "controls": len(keys), "shapes": [list(a.shape) for a in plain]})
-    roles = json.loads(sys.stdin.readline()).get("roles", {})        # read only now: the server never had them
+    roles = json.loads(sys.stdin.readline()).get("roles", {})
     codes = {}
     for role, (fn, src) in roles.items():
         try:
-            codes[role] = _compile(role, fn, src)
+            compiled = _compile(role, fn, src)
         except BaseException as e:
             _reply(out, {"error": f"the {role} does not compile: {type(e).__name__}: {str(e)[:1000]}"})
             return
+        if role == "signal":
+            codes[role] = compiled          # planted here; everything scored is run by the judge
+        else:
+            sources[role] = (fn, src)
     _reply(out, {"ready": True})
 
     def key_of(req):
         i = req.get("control")
         return None if i is None else keys[int(i)]
 
-    def detect(arrays, control, changed=()):
-        if server is None:
-            return None, "no detector was given", {}
-        to_w, back_r = server
-        _send(to_w, {"control": control, "changed": list(changed)},
-              *[np.ascontiguousarray(arrays[j]).tobytes() for j in changed])
-        head = _recv_head(back_r)
+    def judged(role, view):
+        """`role`'s code on one view, in a child of the judge: its answer's head (an error, or what it returned)."""
+        if role not in sources:
+            return {"error": f"no {role} was given", "cost": {}}
+        fn, src = sources[role]
+        blob = pickle.dumps(view, protocol=pickle.HIGHEST_PROTOCOL)
+        r, w = os.pipe()
+        socket.send_fds(mine, [b"r"], [r])
+        os.close(r)
+        try:
+            _send(w, {"role": role, "fn": fn, "src": src, "view_bytes": len(blob)}, blob)
+        except BrokenPipeError:     # the child ended before reading it all: its answer says why
+            pass
+        os.close(w)
+        return _recv_head(mine.fileno())
+
+    def detect(arrays, control):
+        head = judged("detector", ad.view(state, arrays, None if control is None else keys[int(control)]))
         return head.get("detections"), head.get("error"), head.get("cost", {})
 
     def plant(strength, seed):
@@ -444,7 +503,7 @@ def main():
                 t1 = time.monotonic()
                 base = detections_of(ad.baseline(state, arrays, None, changed))
                 base_s = round(time.monotonic() - t1, 2)
-                dets, derr, dcost = detect(arrays, None, changed)
+                dets, derr, dcost = detect(arrays, None)
                 if derr:
                     _reply(out, {"error": f"detect: {derr}", "cost": {"plant": cost, "detect": dcost}})
                     continue
@@ -456,26 +515,11 @@ def main():
                              "cost": {"plant": cost, "detect": dcost, "baseline_s": base_s,
                                       "wall_s": round(time.monotonic() - t0, 2)}})
             elif op in ("measure", "call"):
-                key = key_of(req)
                 role = "measure" if op == "measure" else str(req.get("role"))
-
-                def body(w):
-                    got = _call(codes, role, ad.view(state, plain, key))
-                    if op == "measure":
-                        v = number(got)
-                        if v is None:
-                            raise TypeError("measure must return one finite number")
-                        _send(w, {"value": v})
-                    else:
-                        v = plain_value(got)
-                        if len(json.dumps(v)) > MAX_CALL_CHARS:
-                            raise ValueError("the answer is too long")
-                        _send(w, {"value": v})
-                data, err, ccost = _run_child(body, timeout_s, mem)
-                head = _framed(data)[0] if not err else {}
-                err = err or head.get("error")
-                _reply(out, {"error": f"{role}: {err}", "cost": {role: ccost}} if err else
-                       {"value": head["value"], "cost": {role: ccost}})
+                head = judged(role, ad.view(state, plain, key_of(req)))
+                err = head.get("error")
+                _reply(out, {"error": f"{role}: {err}", "cost": {role: head.get("cost")}} if err else
+                       {"value": head["value"], "cost": {role: head.get("cost")}})
             else:
                 _reply(out, {"error": f"unknown op {op!r}"})
         except Exception as e:      # the adapter's own failure: the project's to fix, reported as such

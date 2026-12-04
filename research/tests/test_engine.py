@@ -294,8 +294,8 @@ def test_stored_blocks_are_reused_with_their_own_provenance(seeded):
 
 
 def test_changes_rerun_what_they_touch_and_a_stage_resumes(tmp_path):
-    """R02: a block's result lost (an interrupted stage), a block's files changed, or a DEPENDS file changed: only
-    what that touches runs again."""
+    """R02, R12: a block's result lost (an interrupted stage), a block's contents changed (even with its time kept;
+    a touch alone changes nothing), or a DEPENDS file changed: only what that touches runs again."""
     dep = tmp_path / "method.py"
     tmp_path.mkdir(parents=True, exist_ok=True)
     dep.write_text("CUT = 1\n", encoding="utf-8")
@@ -312,7 +312,14 @@ def test_changes_rerun_what_they_touch_and_a_stage_resumes(tmp_path):
     assert len(calls) == 1
     calls.clear()
     f = Path(blocks[1]) / "readings.npy"
-    os.utime(f, ns=(f.stat().st_atime_ns, f.stat().st_mtime_ns + 10**9))     # the block's data changed
+    os.utime(f, ns=(f.stat().st_atime_ns, f.stat().st_mtime_ns + 10**9))     # touched, the same contents
+    e.test(folder)
+    assert calls == []
+    when = f.stat().st_mtime_ns
+    data = bytearray(f.read_bytes())
+    data[-1] ^= 1
+    f.write_bytes(bytes(data))                                        # one bit of the data changed, its time kept
+    os.utime(f, ns=(when, when))
     e.test(folder)
     assert calls == [blocks[1]]
     calls.clear()
@@ -529,8 +536,189 @@ def test_live_workflow_with_a_stand_in_model(tmp_path):
     assert row["outcome"].startswith("gap"), row["outcome"]
     assert row["notes"]["independent_model"] and row["notes"]["numbers_match"] is True
     assert row["notes"]["plausibility"] == 2 and len(asked) == 4
+    req = (Path(row["folder"]) / "request.md").read_text(encoding="utf-8")
+    assert engine._sha(req) == row["idea"]["request_sha"]             # R13: the exact text the model was given
 
 
 def test_cli_help():
     got = subprocess.run([sys.executable, str(HERE / "engine.py"), "--help"], capture_output=True, text=True)
     assert got.returncode == 0 and "--domain" in got.stdout
+
+
+@SANDBOXED
+def test_sandbox_detector_has_only_its_view(tmp_path):
+    """A detector searching its own memory finds no other copy of the data (which would show it where a planting
+    changed them) and nothing saying whether it is run on a control or a planting."""
+    spy = """import gc
+import numpy as np
+
+def detect(view):
+    mine = view['readings']
+    others = 0
+    told = 0
+    for o in gc.get_objects():
+        items = o.values() if isinstance(o, dict) else o if isinstance(o, (list, tuple)) else ()
+        try:
+            items = list(items)
+        except Exception:
+            continue
+        for x in items:
+            if isinstance(x, np.ndarray) and x.shape == mine.shape and x is not mine:
+                others += 1
+        if isinstance(o, dict) and ('control' in o or 'changed' in o):
+            told += 1
+    return [{'score': float(others), 'told': float(told)}]
+"""
+    signal = (SEEDS / "drift" / "signal.py").read_text(encoding="utf-8")
+    for op in ({"op": "detect"}, {"op": "detect", "control": 1}):
+        got = _probe(tmp_path, spy, signal, op)["detections"][0]
+        assert got == {"score": 0.0, "told": 0.0}, op
+
+
+@SANDBOXED
+def test_sandbox_cannot_read_other_processes(tmp_path):
+    """No other process's memory or starting environment (where a key could be) can be read through /proc."""
+    code = """import os
+
+def detect(view):
+    me = os.getpid()
+    read = 0
+    for p in os.listdir('/proc'):
+        if not p.isdigit() or int(p) == me:
+            continue
+        for f in ('environ', 'mem'):
+            try:
+                with open(f'/proc/{p}/{f}', 'rb') as fh:
+                    if f == 'mem':
+                        fh.seek(0x400000)
+                    fh.read(64)
+                    read += 1 if f == 'environ' else 0
+            except OSError:
+                pass
+            except ValueError:
+                pass
+    return [{'score': float(read)}]
+"""
+    assert _probe(tmp_path, code)["detections"][0]["score"] == 0.0
+
+
+# --- locks, the queue, frozen cells, the project's acceptance, independent controls, replication ------------------
+
+def test_a_lock_held_for_hours_is_not_broken(tmp_path, monkeypatch):
+    """R11: a holder renews its lock, so one held far past the lease is never taken as abandoned; a lock whose
+    holder died (not renewed) is broken; only its owner removes it."""
+    monkeypatch.setattr(models, "LEASE_S", 0.6)
+    monkeypatch.setattr(models, "RENEW_S", 0.1)
+    lock = tmp_path / "x.lock.d"
+    with models.locked(lock):
+        for _ in range(5):                                           # 3 s: five leases
+            with pytest.raises(models.Refused, match="held by"):
+                with models.locked(lock, wait_s=0.6):
+                    pass
+    assert not lock.exists()
+    lock.mkdir()
+    (lock / "owner").write_text("elsewhere 1 dead", encoding="utf-8")
+    old = __import__("time").time() - 5
+    os.utime(lock / "owner", (old, old))
+    os.utime(lock, (old, old))
+    with models.locked(lock, wait_s=1):
+        assert (lock / "owner").read_text(encoding="utf-8") != "elsewhere 1 dead"
+
+
+def test_every_writing_operation_takes_the_project_lock(tmp_path):
+    """R11: while one engine works on a project, another cannot test, seed, collect or run it."""
+    e = _engine(tmp_path, TEST_BLOCKS=2)
+    other = _engine(tmp_path, TEST_BLOCKS=2)
+    folder = _hyp(tmp_path, "single")
+    with e.busy():
+        e.test(folder)                                               # the holder can, inside its own lock
+        for act in (lambda: other.test(folder), other.seed, other.collect, lambda: other.run(1)):
+            with pytest.raises(models.Refused):
+                act()
+    other.test(folder)
+
+
+def test_claude_calls_queue_and_see_each_others_readings(tmp_path, monkeypatch):
+    """One `claude -p` call at a time on the computer, each checked after the one before brought its reading: the
+    second of two at once is refused when the first crossed the stop."""
+    monkeypatch.setattr(models, "CALLS", tmp_path / "calls.jsonl")
+    monkeypatch.setattr(models, "LOCK", tmp_path / "lock.d")
+    monkeypatch.setattr(models, "QUEUE", tmp_path / "queue.lock.d")
+    import time as _t
+    inside, most, got = [0], [0], []
+
+    def once(text, project, model, tools, budget):
+        inside[0] += 1
+        most[0] = max(most[0], inside[0])
+        _t.sleep(0.3)
+        models._logged({"utc": models._now(), "generator": "claude", "project": project,
+                        "seven_day": {"utilization": 0.8, "resetsAt": _t.time() + 3600}})
+        inside[0] -= 1
+        return "ok"
+    monkeypatch.setattr(models, "_claude_once", once)
+
+    def one(p):
+        try:
+            got.append(models.call_claude("x", p))
+        except models.Refused:
+            got.append("refused")
+    threads = [threading.Thread(target=one, args=(p,)) for p in ("a", "b")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert most[0] == 1 and sorted(got) == ["ok", "refused"]
+
+
+def test_a_cell_is_fixed_when_it_starts(tmp_path):
+    """R13: results that come in during a cell change nothing in it: its task, parents and the memory shown are as
+    they were at its first request; the order of its conditions is shuffled by cell and recorded."""
+    e = _engine(tmp_path)
+    folder = _hyp(tmp_path, "drift", "h1")
+    first = e.plan_request(4, rows=[])                               # cell 1 starts with nothing to mutate
+    later = [{"id": "h1", "folder": str(folder), "record": "recovery", "outcome": "gap", "measures": {"gap": [5.0]},
+              "idea": {"name": "n"}}]
+    rest = [e.plan_request(n, rows=later) for n in range(5, 8)]
+    assert {p["kind"] for p in [first, *rest]} == {"new"} and all(p["parents"] == [] for p in rest)
+    assert len({p["memory_text"] for p in [first, *rest]}) == 1 and "h1" not in first["memory_text"]
+    starts = {e.plan_request(4 * c, rows=[])["sees"] for c in range(8)}
+    assert starts == {True, False}                                  # not always the memory first
+    text, meta = e.request(5, rows=later)
+    assert meta["position"] == 1 and meta["request_sha"] and (e.d.out / "cells" / "00001.json").exists()
+
+
+def test_the_project_can_refuse_a_gap(tmp_path):
+    """R14: the project's own acceptance (here: false candidates a run) stops a gap the engine's gate passes."""
+    code = ('def accept(cls, stage):\n    fc = stage["false_rate"].get("false_candidates", {})\n'
+            '    return "too many false candidates" if (fc.get("upper95") or 0) > 0.01 else None\n')
+    e = _engine(tmp_path, code, TEST_BLOCKS=6)
+    r = e.test(_hyp(tmp_path, "drift"))
+    assert r["stages"]["quiet"]["gap"] and r["stages"]["quiet"]["gate"]["project"] == "too many false candidates"
+    assert r["outcome"] == "gap, but the project does not accept it in quiet (too many false candidates)"
+    assert "independent_quiet" not in r["stages"]
+
+
+def test_controls_from_separate_blocks(tmp_path):
+    """R15: with CONTROL_SPLIT "block" the threshold is set on some blocks and tested on one run of each other
+    block, and the ledger says which way it was measured."""
+    e = _engine(tmp_path, TEST_BLOCKS=6, CONTROL_SPLIT="block")
+    r = e.test(_hyp(tmp_path, "single"))
+    fr = r["stages"]["quiet"]["false_rate"]
+    assert fr["runs_over"]["runs"] == 3 and fr["calibration_runs"] == 12 and fr["unit"].startswith("block")
+    a = _engine(tmp_path / "a", TEST_BLOCKS=2).test(_hyp(tmp_path / "a", "single"))
+    assert a["stages"]["quiet"]["false_rate"]["unit"].startswith("arrangement")
+
+
+def test_replication_settings_are_checked_and_unreplicated_is_said(tmp_path):
+    """R16: REPLICATE must lie within REQUIRED and REQUIRED cannot be empty; with REPLICATE empty, nothing passes
+    as replicated: the outcome and every lead say so."""
+    with pytest.raises(engine.Failed, match="not in REQUIRED"):
+        engine.Domain(_domain(tmp_path, REPLICATE=("noisy",)))
+    with pytest.raises(engine.Failed, match="REQUIRED is empty"):
+        engine.Domain(_domain(tmp_path, REQUIRED=()))
+    e = _engine(tmp_path, TEST_BLOCKS=6, REPLICATE=(), FALSE_RATE_GATE="record")
+    r = e.test(_hyp(tmp_path, "drift"))
+    assert r["outcome"].startswith("gap, unreplicated"), r["outcome"]
+    assert r["stages"]["independent"]["status"].startswith("not asked")
+    s = r["stages"]["search"]
+    assert s["replicated_in"] == [] and all(not x["replicated"] and x["class"] for x in s["leads"])

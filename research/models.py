@@ -2,9 +2,10 @@
 
 - `claude -p` (Ryan's subscription): no call once the newest reading of the subscription's week is at
   WEEKLY_STOP or over. The reading is the account's own (every project and chat), carried by each call's
-  stream, so the newest one from any project is the one that counts. It is a reading of the past: calls made at
-  the same moment by several projects can each pass it, so the stop can be overshot by one call a project
-  running at once (0.75 leaves a quarter of the week for that and for Ryan's own use).
+  stream, so the newest one from any project is the one that counts. Calls go one at a time on the computer,
+  every project's (a queue: the lock QUEUE), and each is checked inside it, after the one before brought its
+  reading: the stop can be passed only by the one call that crosses it (and by Ryan's own use, which no engine
+  sees; 0.75 leaves a quarter of the week for that).
 - the Anthropic API: a call's most possible cost is reserved under a lock before it is sent, and settled with
   its real cost after; no reservation is made that could take this calendar month's spend, every project's,
   settled and reserved, past the cap. A reservation never settled (a crash) stays counted at its full amount.
@@ -17,8 +18,11 @@ import contextlib
 import json
 import os
 import secrets
+import shutil
+import socket
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -42,8 +46,11 @@ class Refused(Exception):
 STATE = _state()
 CALLS = STATE / "calls.jsonl"
 LOCK = STATE / "lock.d"
+QUEUE = STATE / "claude-queue.lock.d"     # one `claude -p` call at a time, every project's
+QUEUE_WAIT_S = 4 * 3600
 BLANK = STATE / "blank"     # `claude -p` runs here, away from any project's memory and notes
-LOCK_STALE_S = 120
+LEASE_S = 120           # a lock whose holder has not renewed it for this long is taken as abandoned
+RENEW_S = 20
 WEEKLY_STOP = 0.75
 MONTHLY_CAP_USD = 100.0
 PRICES = {     # $ a million tokens: input, output, cache read, cache write (5 minutes); November 2026
@@ -60,32 +67,67 @@ def _now():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
+def _lease_age(lock):
+    """Seconds since the lock was made or last renewed by its holder."""
+    times = [lock.stat().st_mtime]
+    owner = lock / "owner"
+    if owner.exists():
+        times.append(owner.stat().st_mtime)
+    return time.time() - max(times)
+
+
 @contextlib.contextmanager
 def locked(lock=None, wait_s=60):
-    """One process at a time, on WSL and Windows alike: a folder made with mkdir (as the job system's register).
-    One left by a process that died is broken after LOCK_STALE_S."""
+    """One process at a time, on WSL and Windows alike: a folder made with mkdir (as the job system's register),
+    holding its owner's token. The holder renews it every RENEW_S while it holds it, however long that is (a run
+    of hours, a model call); one not renewed for LEASE_S was left by a process that died, and is broken. Only its
+    owner removes it."""
     lock = Path(lock or LOCK)
     lock.parent.mkdir(parents=True, exist_ok=True)
+    token = f"{socket.gethostname()} {os.getpid()} {secrets.token_hex(6)}"
     until = time.time() + wait_s
     while True:
         try:
             os.mkdir(lock)
+            (lock / "owner").write_text(token, encoding="utf-8")
             break
         except FileExistsError:
             try:
-                if time.time() - lock.stat().st_mtime > LOCK_STALE_S:
-                    os.rmdir(lock)
+                if _lease_age(lock) > LEASE_S:
+                    gone = lock.with_name(f"{lock.name}.abandoned.{secrets.token_hex(4)}")
+                    os.rename(lock, gone)       # atomic: of two that find it abandoned, one breaks it
+                    shutil.rmtree(gone, ignore_errors=True)
                     continue
             except OSError:
                 pass
             if time.time() > until:
-                raise Refused(f"the lock {lock} is held") from None
+                held = ""
+                try:
+                    held = f" by {(lock / 'owner').read_text(encoding='utf-8')}"
+                except OSError:
+                    pass
+                raise Refused(f"the lock {lock} is held{held}") from None
             time.sleep(0.05)
+    stop = threading.Event()
+
+    def renew():
+        while not stop.wait(RENEW_S):
+            try:
+                if (lock / "owner").read_text(encoding="utf-8") == token:
+                    os.utime(lock / "owner")
+            except OSError:
+                pass
+    keeper = threading.Thread(target=renew, daemon=True)
+    keeper.start()
     try:
         yield
     finally:
+        stop.set()
+        keeper.join()
         try:
-            os.rmdir(lock)
+            if (lock / "owner").read_text(encoding="utf-8") == token:
+                (lock / "owner").unlink()
+                os.rmdir(lock)
         except OSError:
             pass
 
@@ -144,12 +186,14 @@ def _last_window(name):
 
 
 def call_claude(text, project, model=None, stop=WEEKLY_STOP, tools="", budget_usd=None, sleep=time.sleep):
-    """One request through `claude -p`; checked against the stop before it is sent and before each retry. A
-    failure with the five-hour window used up waits for it once it resets, up to three tries."""
+    """One request through `claude -p`, in the computer's queue, checked against the stop inside it before it is
+    sent and before each retry. A failure with the five-hour window used up waits (out of the queue) for it to
+    reset, up to three tries."""
     for attempt in range(3):
-        weekly_ok(stop)
         try:
-            return _claude_once(text, project, model, tools, budget_usd)
+            with locked(QUEUE, wait_s=QUEUE_WAIT_S):
+                weekly_ok(stop)
+                return _claude_once(text, project, model, tools, budget_usd)
         except RuntimeError:
             five = _last_window("five_hour")
             if attempt == 2 or not five or five.get("status") == "allowed" and five["utilization"] < 0.98:
