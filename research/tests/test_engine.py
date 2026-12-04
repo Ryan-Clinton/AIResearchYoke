@@ -167,6 +167,15 @@ def test_held_out_blocks_are_refused(tmp_path):
         engine.Domain(p).blocks_of("quiet")
 
 
+def test_a_project_kind_cannot_reach_a_held_out_block(tmp_path):
+    """A project's own kind passes its own blocks to call_blocks, past blocks_of: the worker refuses a held-out
+    one before anything is opened."""
+    e = _engine(tmp_path)
+    kept = str(Path(e.d.blocks_of("quiet")[0]).parent / "07")
+    with pytest.raises(engine.Failed, match="held out"):
+        e.call_blocks("recovery", {"detector": "def detect(view):\n    return []\n"}, [kept], "detector")
+
+
 def test_requests_are_balanced(tmp_path):
     """R03: in each cell every proposer is asked with and without the register, for the same kind, viewpoint and
     assumption; neither the model nor the kind goes with the memory."""

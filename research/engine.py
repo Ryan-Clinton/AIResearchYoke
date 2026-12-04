@@ -1161,6 +1161,8 @@ class Worker:
 
     def __init__(self, engine, sources, block, roles):
         d = engine.d
+        if d.held_out(block):           # every path, a project's own kinds included, before anything is opened
+            raise Failed(f"{block} is held out; held-out data are never used here")
         cmd, hide, path = engine._command()
         self.op_s = d.OP_S
         d.out.mkdir(parents=True, exist_ok=True)

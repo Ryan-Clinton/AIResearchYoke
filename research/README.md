@@ -155,9 +155,10 @@ How the three projects it was designed against would fit it (none uses it yet):
 
 ## What has been checked, and what has not
 
-Checked (4 Dec 2026) by the tests, 48 of them, about 2 minutes:
+Checked (4 Dec 2026) by the tests, 49 of them, about 2 minutes:
 - the statistics, the three verdicts and the false-candidate count; the guard on every path;
-- held-out blocks refused; the gates (`must_show` stops a gap whose false rate is not shown; the noisy class
+- held-out blocks refused, by the domain's list and by the worker itself (a project's own kind passing its own
+  blocks cannot reach one); the gates (`must_show` stops a gap whose false rate is not shown; the noisy class
   required); replication in both classes; a planting that lies refused by the adapter's `verify`;
 - stored blocks reused with their own provenance; a lost block, a changed data file and a changed `DEPENDS` file
   each rerun exactly what they touch;
