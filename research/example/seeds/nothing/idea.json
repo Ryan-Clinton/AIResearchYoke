@@ -1,0 +1,5 @@
+{"record": "recovery", "name": "nothing planted (a control)", "kind": "seed", "viewpoint": "statistics",
+ "assumption_key": "a thing shows in one reading",
+ "idea": "Nothing is planted; plant only says a place. No detector should find it, so no gap may show.",
+ "assumption_broken": "none: a control", "why_real": "it is not: it checks the engine", "prior_art": "none",
+ "strength_unit": "none"}

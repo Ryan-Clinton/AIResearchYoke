@@ -1,0 +1,170 @@
+"""Asking a model, for every project's engine, under two stops shared by all of them:
+
+- `claude -p` (Ryan's subscription): no call once the last reading of the subscription's week is at
+  WEEKLY_STOP or over. The reading is the account's own (every project and chat), carried by each call's
+  stream, so the newest one from any project is the one that counts.
+- the Anthropic API: no call that could take this calendar month's spend, summed over every project, past
+  the cap.
+
+Both read and write one log, CALLS (RESEARCH_CALLS_LOG to move it), one row a call with its project's name.
+"""
+import json
+import os
+import subprocess
+import time
+from pathlib import Path
+
+
+class Refused(Exception):
+    """A call not made: a stop or cap would be passed, or the reading needed to keep one is missing."""
+
+
+CALLS = Path(os.environ.get("RESEARCH_CALLS_LOG", Path.home() / ".local" / "state" / "research-engine" / "calls.jsonl"))
+BLANK = CALLS.parent / "blank"     # `claude -p` runs here, away from any project's memory and notes
+WEEKLY_STOP = 0.75
+MONTHLY_CAP_USD = 100.0
+PRICES = {     # $ a million tokens: input, output, cache read, cache write (5 minutes); November 2026
+    "claude-opus-5-5": (4.0, 20.0, 0.20, 5.0),
+    "claude-sonnet-5-5": (2.0, 10.0, 0.10, 2.5),
+    "claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125),
+}
+DEFAULT_MODEL = "claude-opus-5-5"
+MAX_TOKENS = 64000
+CRITIC_TOOLS = "WebSearch,WebFetch"     # the critic may look for prior art
+
+
+def _now():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _rows():
+    if not CALLS.exists():
+        return []
+    return [json.loads(x) for x in CALLS.read_text(encoding="utf-8").splitlines() if x.strip()]
+
+
+def _log(row):
+    CALLS.parent.mkdir(parents=True, exist_ok=True)
+    with open(CALLS, "a", encoding="utf-8") as f:
+        f.write(json.dumps(row) + "\n")
+
+
+def weekly_reading(rows=None):
+    """(share used, resets at) from the newest claude call that carried one, None if its week has ended."""
+    for c in reversed(_rows() if rows is None else rows):
+        w = c.get("seven_day")
+        if c.get("generator") == "claude" and w:
+            return (w["utilization"], w["resetsAt"]) if w["resetsAt"] > time.time() else None
+    return None
+
+
+def weekly_ok(stop=WEEKLY_STOP):
+    """Refused when the newest reading is at or over `stop`, or the newest claude call brought none (then the stop
+    cannot be kept). The first call of all may go: it brings the first reading."""
+    rows = _rows()
+    last_call = next((c for c in reversed(rows) if c.get("generator") == "claude"), None)
+    if last_call is not None and not last_call.get("seven_day"):
+        raise Refused(f"the last claude call brought no weekly usage reading: the stop at {stop:.0%} cannot be kept")
+    last = weekly_reading(rows)
+    if last and last[0] >= stop:
+        raise Refused(f"the subscription's week is {last[0]:.0%} used (stop at {stop:.0%}); it resets "
+                      f"{time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(last[1]))}")
+
+
+def _last_window(name):
+    return next((c[name] for c in reversed(_rows()) if c.get("generator") == "claude" and c.get(name)), None)
+
+
+def call_claude(text, project, model=None, stop=WEEKLY_STOP, tools="", budget_usd=None, sleep=time.sleep):
+    """One request through `claude -p`; checked against the stop before it is sent and before each retry. A
+    failure with the five-hour window used up waits for it once it resets, up to three tries."""
+    for attempt in range(3):
+        weekly_ok(stop)
+        try:
+            return _claude_once(text, project, model, tools, budget_usd)
+        except RuntimeError:
+            five = _last_window("five_hour")
+            if attempt == 2 or not five or five.get("status") == "allowed" and five["utilization"] < 0.98:
+                raise
+            wait = max(60.0, five["resetsAt"] - time.time() + 60)
+            print(f"  the five-hour window is used up: waiting {wait / 60:.0f} min", flush=True)
+            sleep(wait)
+
+
+def _claude_once(text, project, model, tools, budget_usd):
+    cmd = ["claude", "-p", "--tools", tools, "--no-session-persistence", "--output-format", "stream-json", "--verbose"]
+    if tools:
+        cmd += ["--allowedTools", tools]
+    if model:
+        cmd += ["--model", model]
+    if budget_usd:
+        cmd += ["--max-budget-usd", str(budget_usd)]
+    BLANK.mkdir(parents=True, exist_ok=True)
+    got = subprocess.run(cmd, input=text, capture_output=True, text=True, encoding="utf-8", timeout=1800, cwd=BLANK)
+    reply, windows = {}, {}
+    for line in got.stdout.splitlines():
+        try:
+            m = json.loads(line)
+        except ValueError:
+            continue
+        if m.get("type") == "rate_limit_event":
+            windows = m.get("rate_limit_info", {}).get("unifiedWindows") or windows
+        elif m.get("type") == "result":
+            reply = m
+    _log({"utc": _now(), "project": project, "generator": "claude", "model": model, "chars_in": len(text),
+          "chars_out": len(reply.get("result") or ""), "cost_usd": reply.get("total_cost_usd"),
+          "seven_day": windows.get("seven_day"), "five_hour": windows.get("five_hour")})
+    if got.returncode or not reply or reply.get("is_error"):
+        raise RuntimeError(f"claude -p failed: {(reply.get('result') or got.stderr)[-1000:]}")
+    return reply.get("result", "")
+
+
+def call_reserve_usd(text):
+    """The most one request can cost before it is sent: every character a token at the dearest input price of any
+    model (a server-side fallback may change the model), and MAX_TOKENS of output at the dearest output price."""
+    i = max(max(p[0], p[3]) for p in PRICES.values())
+    o = max(p[1] for p in PRICES.values())
+    return (len(text) * i + MAX_TOKENS * o) / 1e6
+
+
+def spent_this_month(rows=None):
+    """Dollars logged for API calls since the start of this calendar month (UTC), every project's."""
+    month = time.strftime("%Y-%m", time.gmtime())
+    return sum(c.get("cost_usd") or 0.0 for c in (_rows() if rows is None else rows)
+               if c.get("utc", "").startswith(month) and c.get("generator") == "api")
+
+
+def cost_usd(model, usage):
+    i, o, cr, cw = PRICES.get(model, PRICES[DEFAULT_MODEL])
+    return (usage.input_tokens * i + usage.output_tokens * o + (usage.cache_read_input_tokens or 0) * cr +
+            (usage.cache_creation_input_tokens or 0) * cw) / 1e6
+
+
+def call_api(fixed, varying, project, model=None, cap=MONTHLY_CAP_USD, effort="high"):
+    """One request on the Anthropic API: the stable part as a cached system prompt, the rest as the message.
+    Refused before it is sent if this month's spend and the call's reserve would pass `cap`."""
+    model = model or DEFAULT_MODEL
+    spent, reserve = spent_this_month(), call_reserve_usd(fixed + varying)
+    if spent + reserve > cap:
+        raise Refused(f"${spent:.2f} spent this month and this request could cost ${reserve:.2f}; the cap is ${cap:.2f}")
+    import anthropic
+    client = anthropic.Anthropic()
+    with client.beta.messages.stream(
+            model=model, max_tokens=MAX_TOKENS, output_config={"effort": effort},
+            betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+            system=[{"type": "text", "text": fixed, "cache_control": {"type": "ephemeral"}}],
+            messages=[{"role": "user", "content": varying}]) as stream:
+        msg = stream.get_final_message()
+    u = msg.usage
+    _log({"utc": _now(), "project": project, "generator": "api", "model": msg.model, "stop_reason": msg.stop_reason,
+          "cost_usd": round(cost_usd(msg.model, u), 4), "input_tokens": u.input_tokens,
+          "output_tokens": u.output_tokens, "cache_read": u.cache_read_input_tokens,
+          "cache_write": u.cache_creation_input_tokens, "request_id": msg._request_id})
+    if msg.stop_reason == "refusal":
+        return ""
+    return "".join(b.text for b in msg.content if b.type == "text")
+
+
+def other_model(model):
+    """The model that is not this one, for an independent version or a critic."""
+    return "claude-sonnet-5-5" if "opus" in (model or DEFAULT_MODEL) else "claude-opus-5-5"

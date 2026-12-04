@@ -1,0 +1,6 @@
+{"record": "recovery", "name": "a faint thing moving along the row", "kind": "seed", "viewpoint": "signal processing",
+ "assumption_key": "a thing shows in one reading",
+ "idea": "Five things, each too faint to stand out in any one reading each move a whole number of sensors (-3 to 3) each reading; summed along its path, each over the 16 readings it stands out by 4 (the square root of 16).",
+ "assumption_broken": "a thing shows in one reading", "why_real": "anything that moves steadily: stacking along its path is how faint movers are found",
+ "prior_art": "shift-and-add, track-before-detect", "strength_unit": "S/N summed along the path over all 16 readings",
+ "independent": "signal_independent.py was written by hand, from the words above only, to exercise that stage"}

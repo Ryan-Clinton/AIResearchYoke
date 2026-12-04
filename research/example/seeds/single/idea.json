@@ -1,0 +1,5 @@
+{"record": "recovery", "name": "a bright thing in one reading (a control)", "kind": "seed", "viewpoint": "statistics",
+ "assumption_key": "a thing shows in one reading",
+ "idea": "A bump at one sensor in one reading, found by looking at one reading at a time: what the method already does, so no gap may show.",
+ "assumption_broken": "none: a control", "why_real": "it checks the engine", "prior_art": "the project's own method",
+ "strength_unit": "z in its one reading"}
