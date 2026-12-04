@@ -1,26 +1,49 @@
-"""Asking a model, for every project's engine, under two stops shared by all of them:
+"""Asking a model, for every project's engine, under two limits shared by all of them:
 
-- `claude -p` (Ryan's subscription): no call once the last reading of the subscription's week is at
+- `claude -p` (Ryan's subscription): no call once the newest reading of the subscription's week is at
   WEEKLY_STOP or over. The reading is the account's own (every project and chat), carried by each call's
-  stream, so the newest one from any project is the one that counts.
-- the Anthropic API: no call that could take this calendar month's spend, summed over every project, past
-  the cap.
+  stream, so the newest one from any project is the one that counts. It is a reading of the past: calls made at
+  the same moment by several projects can each pass it, so the stop can be overshot by one call a project
+  running at once (0.75 leaves a quarter of the week for that and for Ryan's own use).
+- the Anthropic API: a call's most possible cost is reserved under a lock before it is sent, and settled with
+  its real cost after; no reservation is made that could take this calendar month's spend, every project's,
+  settled and reserved, past the cap. A reservation never settled (a crash) stays counted at its full amount.
 
-Both read and write one log, CALLS (RESEARCH_CALLS_LOG to move it), one row a call with its project's name.
+The log and the lock live in STATE: the job system's register folder for this computer, which WSL and native
+Windows share (RESEARCH_STATE to move it), so a project whose engine runs on Windows counts against the same
+cap as those in WSL.
 """
+import contextlib
 import json
 import os
+import secrets
 import subprocess
+import sys
 import time
 from pathlib import Path
+
+
+def _state():
+    given = os.environ.get("RESEARCH_STATE")
+    if given:
+        return Path(given)
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "jobs"))
+    try:
+        import jobs
+        return jobs.machine() / "research"
+    except Exception:       # the job system cannot say: this system's own state folder
+        return Path.home() / ".local" / "state" / "common-jobs" / "research"
 
 
 class Refused(Exception):
     """A call not made: a stop or cap would be passed, or the reading needed to keep one is missing."""
 
 
-CALLS = Path(os.environ.get("RESEARCH_CALLS_LOG", Path.home() / ".local" / "state" / "research-engine" / "calls.jsonl"))
-BLANK = CALLS.parent / "blank"     # `claude -p` runs here, away from any project's memory and notes
+STATE = _state()
+CALLS = STATE / "calls.jsonl"
+LOCK = STATE / "lock.d"
+BLANK = STATE / "blank"     # `claude -p` runs here, away from any project's memory and notes
+LOCK_STALE_S = 120
 WEEKLY_STOP = 0.75
 MONTHLY_CAP_USD = 100.0
 PRICES = {     # $ a million tokens: input, output, cache read, cache write (5 minutes); November 2026
@@ -37,6 +60,45 @@ def _now():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
+@contextlib.contextmanager
+def locked(lock=None, wait_s=60):
+    """One process at a time, on WSL and Windows alike: a folder made with mkdir (as the job system's register).
+    One left by a process that died is broken after LOCK_STALE_S."""
+    lock = Path(lock or LOCK)
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    until = time.time() + wait_s
+    while True:
+        try:
+            os.mkdir(lock)
+            break
+        except FileExistsError:
+            try:
+                if time.time() - lock.stat().st_mtime > LOCK_STALE_S:
+                    os.rmdir(lock)
+                    continue
+            except OSError:
+                pass
+            if time.time() > until:
+                raise Refused(f"the lock {lock} is held") from None
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        try:
+            os.rmdir(lock)
+        except OSError:
+            pass
+
+
+def append(path, row):
+    """A line added to a file other processes add to as well, under the lock."""
+    path = Path(path)
+    with locked(path.with_name(path.name + ".lock.d")):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(row) + "\n")
+
+
 def _rows():
     if not CALLS.exists():
         return []
@@ -47,6 +109,11 @@ def _log(row):
     CALLS.parent.mkdir(parents=True, exist_ok=True)
     with open(CALLS, "a", encoding="utf-8") as f:
         f.write(json.dumps(row) + "\n")
+
+
+def _logged(row):
+    with locked():
+        _log(row)
 
 
 def weekly_reading(rows=None):
@@ -61,7 +128,8 @@ def weekly_reading(rows=None):
 def weekly_ok(stop=WEEKLY_STOP):
     """Refused when the newest reading is at or over `stop`, or the newest claude call brought none (then the stop
     cannot be kept). The first call of all may go: it brings the first reading."""
-    rows = _rows()
+    with locked():
+        rows = _rows()
     last_call = next((c for c in reversed(rows) if c.get("generator") == "claude"), None)
     if last_call is not None and not last_call.get("seven_day"):
         raise Refused(f"the last claude call brought no weekly usage reading: the stop at {stop:.0%} cannot be kept")
@@ -111,7 +179,7 @@ def _claude_once(text, project, model, tools, budget_usd):
             windows = m.get("rate_limit_info", {}).get("unifiedWindows") or windows
         elif m.get("type") == "result":
             reply = m
-    _log({"utc": _now(), "project": project, "generator": "claude", "model": model, "chars_in": len(text),
+    _logged({"utc": _now(), "project": project, "generator": "claude", "model": model, "chars_in": len(text),
           "chars_out": len(reply.get("result") or ""), "cost_usd": reply.get("total_cost_usd"),
           "seven_day": windows.get("seven_day"), "five_hour": windows.get("five_hour")})
     if got.returncode or not reply or reply.get("is_error"):
@@ -128,10 +196,30 @@ def call_reserve_usd(text):
 
 
 def spent_this_month(rows=None):
-    """Dollars logged for API calls since the start of this calendar month (UTC), every project's."""
+    """Dollars this calendar month (UTC), every project's: settled calls at their cost, and reservations not yet
+    settled at their full amount."""
     month = time.strftime("%Y-%m", time.gmtime())
-    return sum(c.get("cost_usd") or 0.0 for c in (_rows() if rows is None else rows)
-               if c.get("utc", "").startswith(month) and c.get("generator") == "api")
+    rows = [c for c in (_rows() if rows is None else rows) if c.get("utc", "").startswith(month)]
+    settled = {c["settles"] for c in rows if c.get("settles")}
+    return sum((c.get("cost_usd") or 0.0) for c in rows if c.get("settles")) + \
+        sum(c["reserve_usd"] for c in rows if c.get("reserve_usd") and c["id"] not in settled)
+
+
+def reserve(project, amount, cap=MONTHLY_CAP_USD):
+    """The reservation's id, made under the lock only if the month's spend with it stays within the cap."""
+    with locked():
+        spent = spent_this_month()
+        if spent + amount > cap:
+            raise Refused(f"${spent:.2f} spent or reserved this month and this request could cost ${amount:.2f}; "
+                          f"the cap is ${cap:.2f}")
+        rid = secrets.token_hex(8)
+        _log({"utc": _now(), "project": project, "generator": "api", "id": rid, "reserve_usd": round(amount, 4)})
+        return rid
+
+
+def settle(rid, project, cost, **fields):
+    _logged({"utc": _now(), "project": project, "generator": "api", "settles": rid, "cost_usd": round(cost, 4),
+             **fields})
 
 
 def cost_usd(model, usage):
@@ -142,11 +230,10 @@ def cost_usd(model, usage):
 
 def call_api(fixed, varying, project, model=None, cap=MONTHLY_CAP_USD, effort="high"):
     """One request on the Anthropic API: the stable part as a cached system prompt, the rest as the message.
-    Refused before it is sent if this month's spend and the call's reserve would pass `cap`."""
+    Its most possible cost is reserved first (refused if that would pass `cap`) and settled with the real cost.
+    A call that fails leaves its reservation counted: what it cost is not known."""
     model = model or DEFAULT_MODEL
-    spent, reserve = spent_this_month(), call_reserve_usd(fixed + varying)
-    if spent + reserve > cap:
-        raise Refused(f"${spent:.2f} spent this month and this request could cost ${reserve:.2f}; the cap is ${cap:.2f}")
+    rid = reserve(project, call_reserve_usd(fixed + varying), cap)
     import anthropic
     client = anthropic.Anthropic()
     with client.beta.messages.stream(
@@ -156,10 +243,9 @@ def call_api(fixed, varying, project, model=None, cap=MONTHLY_CAP_USD, effort="h
             messages=[{"role": "user", "content": varying}]) as stream:
         msg = stream.get_final_message()
     u = msg.usage
-    _log({"utc": _now(), "project": project, "generator": "api", "model": msg.model, "stop_reason": msg.stop_reason,
-          "cost_usd": round(cost_usd(msg.model, u), 4), "input_tokens": u.input_tokens,
-          "output_tokens": u.output_tokens, "cache_read": u.cache_read_input_tokens,
-          "cache_write": u.cache_creation_input_tokens, "request_id": msg._request_id})
+    settle(rid, project, cost_usd(msg.model, u), model=msg.model, stop_reason=msg.stop_reason,
+           input_tokens=u.input_tokens, output_tokens=u.output_tokens, cache_read=u.cache_read_input_tokens,
+           cache_write=u.cache_creation_input_tokens, request_id=msg._request_id)
     if msg.stop_reason == "refusal":
         return ""
     return "".join(b.text for b in msg.content if b.type == "text")

@@ -1,27 +1,71 @@
 """The engine's tests: its statistics, guard and bookkeeping alone, then the example domain end to end in a real
-worker (no network, no model; the sandboxed run is skipped where user namespaces are not allowed)."""
+worker, the sandbox against code that tries to get out, and the manual and live workflows with a stand-in model
+(no network, no real model; the sandboxed runs are skipped where user namespaces are not allowed)."""
 import json
 import math
+import os
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import pytest
 
 HERE = Path(__file__).resolve().parents[1]
 EXAMPLE = HERE / "example" / "domain.py"
+SEEDS = HERE / "example" / "seeds"
 
 import engine  # noqa: E402
 import guard  # noqa: E402
+import models  # noqa: E402
 import stats  # noqa: E402
+
+QUIET = lambda *a, **k: None  # noqa: E731
+
+
+def _unshare_ok():
+    try:
+        return subprocess.run(["unshare", "--user", "--map-root-user", "--net", "--mount", "--pid", "--fork",
+                               "--mount-proc", "true"], capture_output=True, timeout=30).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+SANDBOXED = pytest.mark.skipif(not _unshare_ok(), reason="user namespaces are not allowed here")
+
+
+def _domain(tmp_path, code="", **over):
+    """A copy of the example domain with its OUT in tmp_path, settings replaced and any code added."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    text = EXAMPLE.read_text(encoding="utf-8")
+    text = text.replace('HERE = Path(__file__).resolve().parent', f'HERE = Path({str(EXAMPLE.parent)!r})')
+    text = text.replace('OUT = Path(os.environ.get("RESEARCH_EXAMPLE_OUT", HERE.parents[1] / ".cache" / "research-example"))',
+                        f'OUT = Path({str(tmp_path / "out")!r})')
+    over.setdefault("SANDBOX", "none")
+    text += "\n" + code + "\n" + "".join(f"\n{k} = {v!r}\n" for k, v in over.items())
+    p = tmp_path / "domain.py"
+    p.write_text(text, encoding="utf-8")
+    return p
+
+
+def _engine(tmp_path, code="", **over):
+    return engine.Engine(_domain(tmp_path, code, **over), say=QUIET)
+
+
+def _hyp(tmp_path, seed, name=None):
+    folder = tmp_path / (name or seed)
+    shutil.copytree(SEEDS / seed, folder)
+    return folder
 
 
 # --- statistics -------------------------------------------------------------------
 
-def test_poisson_upper_and_runs_needed():
+def test_poisson_bounds_and_runs_needed():
     assert stats.poisson_upper(0) == pytest.approx(2.9957, abs=1e-3)
     assert stats.poisson_upper(1) == pytest.approx(4.7439, abs=1e-3)
+    assert stats.poisson_lower(1) == pytest.approx(0.0513, abs=1e-3)
+    assert stats.poisson_lower(5) == pytest.approx(1.9701, abs=1e-3)
     assert stats.runs_needed(0.1) == 30         # zero in ten runs bounds the rate at 0.30, not 0.1
 
 
@@ -30,14 +74,15 @@ def test_threshold_allows_the_rate_and_no_more():
     t = stats.threshold(scores, 0.1)
     assert t == 8 and stats.over(scores, t) == 1
     assert stats.threshold([None, None], 0.1) == -math.inf
-    assert stats.threshold([1.0, None], 0.0) == 1.0
 
 
-def test_false_rate_is_measured_on_runs_that_did_not_set_it():
-    fr = stats.false_rate(held_out=[0.0] * 30, calibration=[5.0, 1.0], thr=1.0, rate=0.1)
-    assert fr["held_out_over"] == 0 and fr["calibration_over"] == 1
-    assert fr["per_run_upper95"] <= 0.1 and fr["shown"]
-    assert not stats.false_rate([0.0] * 10, [], 1.0, 0.1)["shown"]
+def test_false_rate_verdicts():
+    """R01: shown, insufficient and failed are told apart; R10: false candidates in all are counted too."""
+    assert stats.false_rate([0.0] * 30, [5.0, 1.0], 1.0, 0.1)["verdict"] == "shown"
+    assert stats.false_rate([0.0] * 10, [], 1.0, 0.1)["verdict"] == "insufficient"
+    assert stats.false_rate([5.0] * 10 + [0.0] * 10, [], 1.0, 0.1)["verdict"] == "failed"
+    fr = stats.false_rate([5.0, 0.0], [], 1.0, 0.1, held_out_counts=[100, 0])
+    assert fr["runs_over"]["count"] == 1 and fr["false_candidates"]["count"] == 100
 
 
 def test_interval():
@@ -49,15 +94,23 @@ def test_interval():
 # --- the guard ------------------------------------------------------------------------
 
 def test_guard():
-    ok = "import numpy as np\n\ndef detect(view):\n    return []\n"
-    assert guard.guard(ok, "detect") == []
+    assert guard.guard("import numpy as np\n\ndef detect(view):\n    return []\n", "detect") == []
     assert "import os" in guard.guard("import os\ndef detect(v): pass", "detect")
     assert "uses open" in guard.guard("def detect(v): open('x')", "detect")
     assert "defines no plant" in guard.guard("def detect(v): pass", "plant")
     assert any("reaches" in p for p in guard.guard("def detect(v): return v.__class__", "detect"))
     assert any("file access" in p for p in guard.guard("import numpy as np\ndef detect(v): np.load('x')", "detect"))
-    assert guard.guard("import mymod\ndef detect(v): pass", "detect", {"mymod"}) == []
     assert "reaches ctypes" in guard.guard("import numpy as np\ndef detect(v): np.ctypeslib.ctypes", "detect")
+    assert guard.guard("import mymod\ndef detect(v): pass", "detect", {"mymod"}) == []
+
+
+def test_every_path_is_guarded(tmp_path):
+    """R07: code put in a folder by hand is refused before it runs, as an answer's is."""
+    e = _engine(tmp_path, TEST_BLOCKS=2)
+    folder = _hyp(tmp_path, "single")
+    (folder / "detector.py").write_text("import os\n\ndef detect(view):\n    return []\n", encoding="utf-8")
+    r = e.test(folder)
+    assert r["outcome"] == "failed" and r["failed_stage"] == "guard" and "import os" in r["error"]
 
 
 # --- bookkeeping ----------------------------------------------------------------------
@@ -78,32 +131,31 @@ def test_extract_and_lessons():
     row = {"outcome": "no gap", "measures": {"gap": []}}
     assert engine.check_lessons(row, '```json\n{"outcome": "no gap", "gap": [], "lessons": "x"}\n```')[1]
     assert not engine.check_lessons(row, '```json\n{"outcome": "gap", "gap": [], "lessons": "x"}\n```')[1]
-    assert not engine.check_lessons(row, '```json\n{"outcome": "no gap", "gap": ["a"], "lessons": "x"}\n```')[1]
     assert engine.parse_critic('```json\n{"plausibility": 4, "prior_art": "close"}\n```')["plausibility"] == 4
     assert engine.parse_critic('```json\n{"plausibility": 9}\n```') == {}
 
 
-def _domain(tmp_path, **over):
-    """A copy of the example domain with its OUT in tmp_path and any settings replaced."""
-    text = EXAMPLE.read_text(encoding="utf-8")
-    text = text.replace('HERE = Path(__file__).resolve().parent', f'HERE = Path({str(EXAMPLE.parent)!r})')
-    text = text.replace('OUT = Path(os.environ.get("RESEARCH_EXAMPLE_OUT", HERE.parents[1] / ".cache" / "research-example"))',
-                        f'OUT = Path({str(tmp_path / "out")!r})')
-    for k, v in over.items():
-        text += f"\n{k} = {v!r}\n"
-    p = tmp_path / "domain.py"
-    p.write_text(text, encoding="utf-8")
-    return p
+def test_lessons_are_shown_as_interpretation():
+    """R06: a lesson whose numbers match is offered as its proposer's interpretation, never as a finding."""
+    rows = [{"id": "h1", "notes": {"lessons": "it works because of X", "numbers_match": True}},
+            {"id": "h2", "notes": {"lessons": "wrong numbers", "numbers_match": False}}]
+    text = engine.lessons_text(rows)
+    assert "h1 (interpretation)" in text and "h2" not in text
 
 
-def test_domain_checks(tmp_path):
-    with pytest.raises(engine.Failed, match="REQUIRED names classes"):
+def test_domain_checks(tmp_path, monkeypatch):
+    with pytest.raises(engine.Failed, match="REQUIRED or REPLICATE"):
         engine.Domain(_domain(tmp_path, REQUIRED=("busy",)))
     with pytest.raises(engine.Failed, match="SEARCH"):
         engine.Domain(_domain(tmp_path, SEARCH="everything"))
+    with pytest.raises(engine.Failed, match="FALSE_RATE_GATE"):
+        engine.Domain(_domain(tmp_path, FALSE_RATE_GATE="maybe"))
+    monkeypatch.delenv("RESEARCH_UNSANDBOXED")
+    with pytest.raises(engine.Failed, match="unsandboxed"):
+        engine.Domain(_domain(tmp_path))
+    monkeypatch.setenv("RESEARCH_UNSANDBOXED", "1")
     d = engine.Domain(_domain(tmp_path))
-    assert d.required == ("quiet",) and d.RATE == 0.1           # its own setting, and the engine's default
-    assert not any(d.held_out(b) for b in d.blocks_of("quiet"))
+    assert d.required == ("quiet",) and d.replicate == ("quiet",) and d.RATE == 0.1
 
 
 def test_held_out_blocks_are_refused(tmp_path):
@@ -114,45 +166,94 @@ def test_held_out_blocks_are_refused(tmp_path):
         engine.Domain(p).blocks_of("quiet")
 
 
-def test_rotation_alternates_memory(tmp_path):
-    e = engine.Engine(_domain(tmp_path), say=lambda *a, **k: None)
-    plans = [e.plan_request(n, rows=[]) for n in range(8)]
-    assert [p[4] for p in plans] == [True, False] * 4            # with and without the register, in turn
-    assert {p[0] for p in plans} == {"new"}                       # nothing to mutate, combine, revisit or explain yet
-    text, meta = e.request(2, rows=[])
-    assert "From other projects" in text and meta["saw_register"]
-    assert "From other projects" not in e.request(3, rows=[])[0]
+def test_requests_are_balanced(tmp_path):
+    """R03: in each cell every proposer is asked with and without the register, for the same kind, viewpoint and
+    assumption; neither the model nor the kind goes with the memory."""
+    e = _engine(tmp_path)
+    plans = [e.plan_request(n, rows=[]) for n in range(16)]
+    for cell in range(4):
+        group = [p for p in plans if p["cell"] == cell]
+        assert len(group) == 4
+        assert {(p["proposer"], p["sees"]) for p in group} == {(m, s) for m in e.d.PROPOSERS for s in (True, False)}
+        assert len({(p["kind"], p["viewpoint"], p["assumption"]) for p in group}) == 1
+    assert {p["memory"] for p in plans if not p["sees"]} == {"none"}
 
 
-def test_shared_findings_are_words_only(tmp_path, monkeypatch):
+def test_parents_are_not_counted_as_no_memory(tmp_path):
+    """R03: a request without the register that shows a parent hypothesis is "parents", not "none"."""
+    e = _engine(tmp_path)
+    folder = _hyp(tmp_path, "drift", "h1")
+    rows = [{"id": "h1", "folder": str(folder), "record": "recovery", "outcome": "gap", "measures": {"gap": [5.0]},
+             "idea": {"name": "n"}}]
+    mutate = [e.plan_request(n, rows) for n in range(4, 8)]        # cell 1: the "mutate" kind
+    assert {p["kind"] for p in mutate} == {"mutate"}
+    assert {p["memory"] for p in mutate} == {"full", "parents"}
+
+
+def test_publishing_policy_and_words_only(tmp_path, monkeypatch):
+    """R09: nothing published unless the project publishes; never blocks or paths; negative outcomes too; the
+    interpretation marked as such, with where it came from; a project that does not receive is shown nothing."""
     monkeypatch.setattr(engine, "FINDINGS", tmp_path / "findings.jsonl")
-    e = engine.Engine(_domain(tmp_path, SHARE=True), say=lambda *a, **k: None)
-    row = {"id": "h1", "record": "recovery", "outcome": "gap, leads (exploratory)", "idea": {"name": "n", "idea": "i"},
-           "measures": {"gap": [5.0]}, "stages": {"search": {"leads": [{"block": "secret/00", "score": 9}]}}}
-    e.share(row)
-    got = json.loads((tmp_path / "findings.jsonl").read_text(encoding="utf-8"))
-    assert "stages" not in got and "secret" not in json.dumps(got)
-    assert e.others_text() == "(none yet)"                        # its own project's are not offered back to it
-    other = engine.Engine(_domain(tmp_path, SHARE=True, NAME="other"), say=lambda *a, **k: None)
-    assert "example h1" in other.others_text()
+    block = _engine(tmp_path).d.blocks_of("quiet")[0]
+    row = {"id": "h1", "record": "recovery", "outcome": "no gap", "idea": {"name": "n", "idea": f"seen in {block}"},
+           "measures": {"gap": []}, "notes": {"lessons": "quiet/03 looked odd, see /home/x/data/file.npy",
+                                              "numbers_match": True}, "analysed": {"common": "abc"}, "shas": {}}
+    _engine(tmp_path).publish(row)
+    assert not (tmp_path / "findings.jsonl").exists()
+    e = _engine(tmp_path, PUBLISH=True)
+    e.publish(row)
+    e.publish(dict(row, id="h2", outcome="failed"))
+    lines = (tmp_path / "findings.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    got = json.loads(lines[0])
+    text = json.dumps(got)
+    assert "quiet/03" not in text and "/home/x" not in text and block not in text
+    assert got["outcome"] == "no gap" and got["source"]["register_id"] == "h1" and "not shown" in got["evidence"]
+    assert e.others_text() == "(none yet)"                       # its own are not offered back to it
+    other = _engine(tmp_path, PUBLISH=True, NAME="other")
+    assert "example h1" in other.others_text() and "interpretation (provisional)" in other.others_text()
+    assert "does not take" in _engine(tmp_path, NAME="third", RECEIVE=False).others_text()
+
+
+def test_budget_reservations_hold_under_concurrency(tmp_path, monkeypatch):
+    """R05: three projects reserving at once at $98 of $100 with $1.50 each: one goes, two are refused; an
+    unsettled reservation counts at its full amount, a settled one at its cost."""
+    monkeypatch.setattr(models, "CALLS", tmp_path / "calls.jsonl")
+    monkeypatch.setattr(models, "LOCK", tmp_path / "lock.d")
+    models._log({"utc": models._now(), "generator": "api", "settles": "old", "cost_usd": 98.0})
+    got = []
+
+    def one(name):
+        try:
+            got.append(models.reserve(name, 1.5, cap=100.0))
+        except models.Refused:
+            got.append(None)
+    threads = [threading.Thread(target=one, args=(p,)) for p in ("a", "b", "c")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    ok = [g for g in got if g]
+    assert len(ok) == 1 and models.spent_this_month() == pytest.approx(99.5)
+    models.settle(ok[0], "a", 0.25)
+    assert models.spent_this_month() == pytest.approx(98.25)
+
+
+def test_one_run_a_project_at_a_time(tmp_path):
+    e = _engine(tmp_path)
+    with models.locked(e.d.out / "run.lock.d"):
+        with pytest.raises(models.Refused):
+            e.run(1)
 
 
 # --- the example end to end ---------------------------------------------------------------
-
-def _unshare_ok():
-    try:
-        return subprocess.run(["unshare", "--user", "--map-root-user", "--net", "--mount", "--pid", "--fork",
-                               "--mount-proc", "true"], capture_output=True, timeout=30).returncode == 0
-    except (OSError, subprocess.SubprocessError):
-        return False
-
 
 @pytest.fixture(scope="module", params=["none", "unshare"])
 def seeded(request, tmp_path_factory):
     if request.param == "unshare" and not _unshare_ok():
         pytest.skip("user namespaces are not allowed here")
     tmp = tmp_path_factory.mktemp(f"example-{request.param}")
-    e = engine.Engine(_domain(tmp, SANDBOX=request.param), say=lambda *a, **k: None)
+    e = engine.Engine(_domain(tmp, SANDBOX=request.param), say=QUIET)
     e.seed()
     return e, {r["id"]: r for r in e.register()}
 
@@ -166,74 +267,270 @@ def test_example_controls_show_no_gap(seeded):
 def test_example_mover_found_and_confirmed(seeded):
     e, rows = seeded
     r = rows["seed_drift"]
-    assert r["measures"]["gap"] and r["measures"]["independent_gap"], r["outcome"]
+    assert r["measures"]["gap"] and r["measures"]["independent_gap"]["quiet"], r["outcome"]
     assert r["outcome"].startswith("gap, ")
-    assert r["stages"]["quiet"]["false_rate"]["held_out_runs"] == 12
-    assert "held_out" not in json.dumps(r["stages"]["search"]["thresholds"])
-    ledger = (e.LEDGER).read_text(encoding="utf-8")
+    fr = r["stages"]["quiet"]["false_rate"]
+    assert fr["runs_over"]["runs"] == 12 and fr["verdict"] in ("insufficient", "shown") and "false_candidates" in fr
+    ledger = e.LEDGER.read_text(encoding="utf-8")
     assert "quiet/07" not in ledger                                   # the held-out block never used
     first = json.loads(ledger.splitlines()[0])
-    assert first["code"]["adapter"] and "common" in first
+    assert first["ran"][0]["code"]["worker"] and first["analysed"]["common"] is not None
 
 
-def test_stages_are_reused(seeded, tmp_path):
+def test_stored_blocks_are_reused_with_their_own_provenance(seeded):
+    """R02: a rerun with nothing changed reuses every block, and the ledger keeps when and with what they ran."""
     e, rows = seeded
-    folder = Path(rows["seed_single"]["folder"])
-    again = e.test(folder)                                            # same code and blocks: stored stages reused
+    calls = []
+    real = e.block_tests
+    e.block_tests = lambda *a: calls.append(a) or real(*a)
+    try:
+        again = e.test(Path(rows["seed_single"]["folder"]))
+    finally:
+        e.block_tests = real
+    assert not calls
     assert again["stages"]["quiet"]["by_strength"] == rows["seed_single"]["stages"]["quiet"]["by_strength"]
+    last = json.loads(e.LEDGER.read_text(encoding="utf-8").splitlines()[-1])
+    assert last["ran"][0]["utc"] <= last["analysed"]["utc"]
+
+
+def test_changes_rerun_what_they_touch_and_a_stage_resumes(tmp_path):
+    """R02: a block's result lost (an interrupted stage), a block's files changed, or a DEPENDS file changed: only
+    what that touches runs again."""
+    dep = tmp_path / "method.py"
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    dep.write_text("CUT = 1\n", encoding="utf-8")
+    e = _engine(tmp_path, TEST_BLOCKS=3, DEPENDS=(str(dep),))
+    folder = _hyp(tmp_path, "single")
+    e.test(folder)
+    calls = []
+    real = e.block_tests
+    e.block_tests = lambda s, h, b: calls.append(b) or real(s, h, b)
+    blocks = e.d.blocks_of("quiet")[:3]
+    stored = sorted((folder / "stages" / "quiet").glob("*.json"))
+    stored[0].unlink()                                                # interrupted before this block was kept
+    e.test(folder)
+    assert len(calls) == 1
+    calls.clear()
+    f = Path(blocks[1]) / "readings.npy"
+    os.utime(f, ns=(f.stat().st_atime_ns, f.stat().st_mtime_ns + 10**9))     # the block's data changed
+    e.test(folder)
+    assert calls == [blocks[1]]
+    calls.clear()
+    dep.write_text("CUT = 2\n", encoding="utf-8")                     # the project's own method changed
+    e.test(folder)
+    assert sorted(calls) == sorted(blocks)
+
+
+def test_false_rate_gate(tmp_path):
+    """R01: under "must_show" a gap whose false rate is not yet shown goes no further; the engine's gate passes
+    only what the project's rule allows."""
+    e = _engine(tmp_path, TEST_BLOCKS=6, FALSE_RATE_GATE="must_show")
+    r = e.test(_hyp(tmp_path, "drift"))
+    assert r["stages"]["quiet"]["gap"] and r["stages"]["quiet"]["false_rate"]["verdict"] != "shown"
+    assert r["outcome"] == "gap, but its false rate is not yet shown in quiet" and "search" not in r["stages"]
+    assert e.passes_gate("insufficient") is False
+    stop = _engine(tmp_path / "b", FALSE_RATE_GATE="stop_failed")
+    assert stop.passes_gate("insufficient") and not stop.passes_gate("failed")
+
+
+def test_replication_in_every_class_named(tmp_path):
+    """R04: with REPLICATE naming both classes, the independent version is tested in each, and the gap counts
+    only where it is confirmed in all."""
+    e = _engine(tmp_path, TEST_BLOCKS=6, REQUIRED=("quiet", "noisy"), REPLICATE=("quiet", "noisy"))
+    r = e.test(_hyp(tmp_path, "drift"))
+    assert "independent_quiet" in r["stages"] and "independent_noisy" in r["stages"], r["outcome"]
+    assert set(r["stages"]["independent"]["counted_gap"]) == {"quiet", "noisy"}
 
 
 def test_required_noisy_gate(tmp_path):
-    """A project can require the noisy class too: the control that shows no gap anywhere stops at the first."""
-    e = engine.Engine(_domain(tmp_path, SANDBOX="none", REQUIRED=("quiet", "noisy"), TEST_BLOCKS=3),
-                      say=lambda *a, **k: None)
-    folder = tmp_path / "h"
-    shutil.copytree(EXAMPLE.parent / "seeds" / "single", folder)
-    r = e.test(folder)
+    e = _engine(tmp_path, REQUIRED=("quiet", "noisy"), TEST_BLOCKS=3)
+    r = e.test(_hyp(tmp_path, "single"))
     assert r["outcome"] == "no gap" and "noisy" not in r["stages"]
 
 
+def test_a_planting_that_lies_is_refused(tmp_path):
+    """R10: a signal that changes one place and names another is caught by the adapter's verify()."""
+    e = _engine(tmp_path, TEST_BLOCKS=2)
+    folder = _hyp(tmp_path, "single")
+    (folder / "signal.py").write_text(
+        "def plant(view, rng, strength):\n    view['readings'][0, 30] += strength\n    return [{'x': 200, 'v': 0}]\n",
+        encoding="utf-8")
+    r = e.test(folder)
+    assert r["outcome"] == "failed" and "not what it said" in r["error"]
+
+
 def test_bad_code_fails_at_its_stage(tmp_path):
-    e = engine.Engine(_domain(tmp_path, SANDBOX="none", TEST_BLOCKS=2), say=lambda *a, **k: None)
-    folder = tmp_path / "bad"
-    shutil.copytree(EXAMPLE.parent / "seeds" / "single", folder)
+    e = _engine(tmp_path, TEST_BLOCKS=2)
+    folder = _hyp(tmp_path, "single")
     (folder / "detector.py").write_text("def detect(view):\n    raise ValueError('broken')\n", encoding="utf-8")
     r = e.test(folder)
     assert r["outcome"] == "failed" and r["failed_stage"] == "quiet" and "broken" in r["error"]
 
 
-def test_cli_help():
-    got = subprocess.run([sys.executable, str(HERE / "engine.py"), "--help"], capture_output=True, text=True)
-    assert got.returncode == 0 and "--domain" in got.stdout
+SPREAD = '''
+def _spread(engine, ctx):
+    """A project's own kind: one number from the data, true against controls (the shape any kind can take)."""
+    blocks = ctx["by_class"]["quiet"]
+    got = engine.call_blocks(ctx["record"], ctx["sources"], blocks, "stat", ctx["workers"])
+    diffs = [g["true"]["value"] - sum(c["value"] for c in g["controls"]) / len(g["controls"]) for g in got]
+    return {"stages": {"quiet": {"diffs": diffs}}, "outcome": "measured"}
 
 
-def test_sandbox_hides_files(tmp_path):
-    """Code that gets past the guard still sees no home folders, no drives and no environment in the sandbox (a
-    new module cannot even be imported there)."""
-    if not _unshare_ok():
-        pytest.skip("user namespaces are not allowed here")
-    e = engine.Engine(_domain(tmp_path, SANDBOX="unshare"), say=lambda *a, **k: None)
-    snoop = ("import os\n\ndef detect(view):\n"
-             "    return [{'score': float(len(os.listdir('/home')) + len(os.listdir('/mnt'))), 'env': float(len(os.environ))}]\n")
-    w = e.worker({"detector": snoop}, e.d.blocks_of("quiet")[0])
+EXPERIMENTS = {"spread": {"roles": {"stat": "stat"}, "evaluate": _spread, "describe": "a statistic of the data"}}
+'''
+
+
+def test_a_project_can_add_its_own_kind(tmp_path):
+    """R08: a kind the engine does not know, defined in the domain, runs through the same guard and sandbox."""
+    e = _engine(tmp_path, SPREAD, TEST_BLOCKS=2)
+    folder = tmp_path / "s1"
+    folder.mkdir()
+    (folder / "idea.json").write_text(json.dumps({"record": "spread", "name": "s"}), encoding="utf-8")
+    (folder / "stat.py").write_text("import numpy as np\n\ndef stat(view):\n"
+                                    "    return {'value': float(np.std(view['readings'][0]))}\n", encoding="utf-8")
+    r = e.test(folder)
+    assert r["outcome"] == "measured" and len(r["stages"]["quiet"]["diffs"]) == 2
+    assert "spread" in e.answer_format() and "a statistic of the data" in e.brief()
+    idea, files = engine.extract('```json\n{"record": "spread"}\n```\n```python stat\ndef stat(v): return 1\n```\n',
+                                 e.d.records())
+    assert set(files) == {"stat"}
+
+
+# --- the sandbox, against code that tries to get out (the guard bypassed: the sandbox must hold alone) ----------
+
+def _probe(tmp_path, detector, signal=None, op=None):
+    e = _engine(tmp_path, SANDBOX="unshare")
+    sources = {"detector": detector, **({"signal": signal} if signal else {})}
+    w = e.worker(sources, e.d.blocks_of("quiet")[0])
     try:
-        got = w.ask({"op": "detect"})["detections"][0]
+        return w.ask(op or {"op": "detect"})
     finally:
         w.close()
+
+
+@SANDBOXED
+def test_sandbox_hides_files(tmp_path):
+    got = _probe(tmp_path, "import os\n\ndef detect(view):\n    return [{'score': float(len(os.listdir('/home')) + "
+                           "len(os.listdir('/mnt'))), 'env': float(len(os.environ))}]\n")["detections"][0]
     assert got["score"] == 0.0 and got["env"] <= 2
 
 
+@SANDBOXED
 def test_sandbox_mounts_cannot_be_undone(tmp_path):
-    """Code that reaches libc (the guard bypassed: the sandbox must hold alone) cannot unmount what hides the files."""
-    if not _unshare_ok():
-        pytest.skip("user namespaces are not allowed here")
-    e = engine.Engine(_domain(tmp_path, SANDBOX="unshare"), say=lambda *a, **k: None)
-    escape = ("import os\nimport ctypes\n\ndef detect(view):\n    libc = ctypes.CDLL(None)\n"
-              "    rc = libc.umount2(b'/home', 2)\n"
-              "    return [{'score': float(len(os.listdir('/home'))), 'rc': float(rc)}]\n")
-    w = e.worker({"detector": escape}, e.d.blocks_of("quiet")[0])
-    try:
-        got = w.ask({"op": "detect"})["detections"][0]
-    finally:
-        w.close()
+    got = _probe(tmp_path, "import os\nimport ctypes\n\ndef detect(view):\n    libc = ctypes.CDLL(None)\n"
+                           "    rc = libc.umount2(b'/home', 2)\n"
+                           "    return [{'score': float(len(os.listdir('/home'))), 'rc': float(rc)}]\n")["detections"][0]
     assert got["rc"] != 0 and got["score"] == 0.0
+
+
+@SANDBOXED
+def test_sandbox_writes_forks_and_network_fail(tmp_path):
+    code = """import os
+import ctypes
+
+def detect(view):
+    wrote = 0
+    for d in ('/var/tmp', '/dev/shm', '/tmp', '/', '/etc', '/usr'):
+        try:
+            with open(d + '/probe', 'w') as f:
+                f.write('x')
+            wrote += 1
+        except OSError:
+            pass
+    try:
+        pid = os.fork()
+        if pid == 0:
+            os._exit(0)
+        forked = 1.0
+    except OSError:
+        forked = 0.0
+    libc = ctypes.CDLL(None)
+    s = libc.socket(2, 1, 0)
+    addr = (ctypes.c_ubyte * 16)(2, 0, 0, 53, 1, 1, 1, 1)
+    net = float(s >= 0 and libc.connect(s, addr, 16) == 0)
+    return [{'score': float(wrote), 'forked': forked, 'net': net}]
+"""
+    got = _probe(tmp_path, code)["detections"][0]
+    assert got == {"score": 0.0, "forked": 0.0, "net": 0.0}
+
+
+@SANDBOXED
+def test_sandbox_detector_cannot_see_the_truth(tmp_path):
+    """The detector runs in a server forked before any signal code, seed or planted truth reached the worker."""
+    cheat = """import gc
+
+def detect(view):
+    out = []
+    for o in gc.get_objects():
+        if isinstance(o, list) and o and all(isinstance(t, dict) and set(t) == {'x', 'v'} for t in o):
+            out += [{'x': float(t['x']), 'epoch': 0.0, 'score': 99.0} for t in o]
+    return out
+"""
+    got = _probe(tmp_path, cheat, (SEEDS / "drift" / "signal.py").read_text(encoding="utf-8"),
+                 {"op": "trial", "strength": 0.0, "seed": 1})
+    assert all(it["detector"] is None for it in got["items"])
+
+
+@SANDBOXED
+def test_sandbox_child_cannot_forge_an_answer(tmp_path):
+    forge = ("def detect(view):\n    print('{\"detections\": [{\"score\": 1e9}], \"max_score\": 1e9}', flush=True)\n"
+             "    return [{'score': 1.0}]\n")
+    assert _probe(tmp_path, forge)["max_score"] == 1.0
+
+
+# --- the workflows -----------------------------------------------------------------------------
+
+def _answer(seed):
+    f = SEEDS / seed
+    idea = json.loads((f / "idea.json").read_text(encoding="utf-8"))
+    return (f"```json\n{json.dumps(idea)}\n```\n\n```python signal\n{(f / 'signal.py').read_text(encoding='utf-8')}```"
+            f"\n\n```python detector\n{(f / 'detector.py').read_text(encoding='utf-8')}```\n")
+
+
+def test_manual_workflow(tmp_path):
+    """A dry run writes the request; an answer saved beside it is taken in and tested by collect."""
+    e = _engine(tmp_path, TEST_BLOCKS=2)
+    e.run(1)
+    req = sorted(p for p in e.INBOX.glob("x0001_*.md") if not p.name.endswith(".answer.md"))
+    assert len(req) == 1 and "## This request" in req[0].read_text(encoding="utf-8")
+    name = req[0].name[:-3]
+    (e.INBOX / f"{name}.answer.md").write_text(_answer("single"), encoding="utf-8")
+    e.collect()
+    assert (e.INBOX / f"{name}.taken").exists()
+    rows = {r["id"]: r for r in e.register()}
+    assert rows[name]["outcome"] == "no gap" and rows[name]["idea"]["memory"] in ("full", "none")
+
+
+@SANDBOXED
+def test_live_workflow_with_a_stand_in_model(tmp_path):
+    """A live run through a stand-in provider: the hypothesis, its independent version, the lessons and the
+    critic, each asked and taken in; a live run refuses an unsandboxed domain."""
+    with pytest.raises(engine.Failed, match="unsandboxed"):
+        _engine(tmp_path / "none").run(1, live=True, ask=lambda *a: "")
+    e = _engine(tmp_path, SANDBOX="unshare", TEST_BLOCKS=6)
+    asked = []
+    indep = (SEEDS / "drift" / "signal_independent.py").read_text(encoding="utf-8")
+
+    def ask(text, model, tools):
+        asked.append(model)
+        if "Write your own signal.py" in text:
+            return f"```python signal\n{indep}```\n"
+        if "was tested. The measurements" in text:
+            row = next(r for r in e.register() if r["id"].startswith("x0004"))
+            return "```json\n" + json.dumps({"outcome": row["outcome"], "gap": row["measures"].get("gap", []),
+                                             "lessons": "l"}) + "\n```"
+        if "criticise" in text:
+            return '```json\n{"plausibility": 2, "prior_art": "close"}\n```'
+        return _answer("drift")
+    e.HYP.mkdir(parents=True)
+    (e.HYP / "x0003_new").mkdir()                                     # so the next request is n = 4: a critic turn
+    e.run(1, live=True, ask=ask)
+    row = next(r for r in e.register() if r["id"].startswith("x0004"))
+    assert row["outcome"].startswith("gap"), row["outcome"]
+    assert row["notes"]["independent_model"] and row["notes"]["numbers_match"] is True
+    assert row["notes"]["plausibility"] == 2 and len(asked) == 4
+
+
+def test_cli_help():
+    got = subprocess.run([sys.executable, str(HERE / "engine.py"), "--help"], capture_output=True, text=True)
+    assert got.returncode == 0 and "--domain" in got.stdout

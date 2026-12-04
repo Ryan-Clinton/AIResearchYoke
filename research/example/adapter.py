@@ -53,6 +53,22 @@ def hit(item, d):
     return abs(d["x"] - (item["x"] + item["v"] * e)) <= NEAR
 
 
+def verify(state, plain, planted_, items):
+    """What plant changed lies on what it said it planted: at least 90% of the change's size within NEAR of the
+    items' paths (a planting that says one place and changes another would make recovery meaningless)."""
+    diff = np.abs(planted_[0].astype(np.float64) - plain[0].astype(np.float64))
+    total = diff.sum()
+    if total == 0:
+        return None
+    near = np.zeros(diff.shape, bool)
+    for it in items:
+        for e in range(diff.shape[0]):
+            x = int(round(it["x"] + it["v"] * e))
+            near[e, max(0, x - NEAR):x + NEAR + 1] = True
+    share = diff[near].sum() / total
+    return None if share >= 0.9 else f"only {share:.0%} of the change lies on the items it named"
+
+
 def baseline(state, arrays_, key, changed):
     """One reading at a time: each reading's sensors as z against that reading's own median and scatter; its
     strongest 20 places."""

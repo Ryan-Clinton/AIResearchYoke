@@ -7,7 +7,7 @@ Nothing here knows what the data are. A project gives two files:
   the words of its brief, and how its sandbox is reached (see `example/domain.py`);
 - its adapter, run inside the sandbox (see worker.py's docstring for what it defines).
 
-A hypothesis is a record of one of three kinds:
+A hypothesis is a record of one of these kinds:
 
 - "recovery": an idea and two pieces of code. signal.py `plant(view, rng, strength)` puts something into the data
   and says where; detector.py `detect(view)` is given the data and nothing about what was planted, and returns
@@ -16,30 +16,34 @@ A hypothesis is a record of one of three kinds:
   number in the true arrangement less its mean over the control arrangements, with an interval.
 - "reasoning": no code. Its critic can make it "argued" or "argued against", never "supported": a critic agreeing
   is not evidence. It is supported only once it is made a computation the engine runs, a new record.
+- a project's own kinds (its EXPERIMENTS): the roles its code defines and a function of the project's that
+  evaluates them through the same sandbox (Engine.call_blocks runs a role on blocks, true and control).
 
 A recovery goes through stages, each recorded, a failure with its stage:
 
 1. each class of block the project names (CLASSES), TEST_BLOCKS blocks of it, each in a sandboxed worker. The
    adapter's control arrangements are split: the even ones set the detector's threshold and the baseline's cut
    (the score over which at most RATE of those runs go), the odd ones, never used to set them, measure the false
-   rate, with its Poisson upper bound and whether that shows RATE. At each strength the thing is planted; an
-   item either already had on the plain data is not counted for it. A gap: a strength at which the detector
-   finds at least GAP_DETECTOR and the baseline at most GAP_BASELINE, both at the false rate set the same way.
-   The project's REQUIRED classes must each show a gap before anything goes further.
-2. independent: another model writes its own signal.py from the idea's words alone; the gap counts only at
-   strengths where the detector also finds that version and the baseline does not.
-3. search: with a counted gap, the detector on every block of each class in the true arrangement, at that
-   class's own threshold; with SEARCH "where_gap" (the default) a class that showed no gap is not searched.
-   What passes is a lead, exploratory: a threshold set on these data, by one of many hypotheses.
+   rate: runs with anything over, false candidates in all, each with its 95% bounds, and a verdict on the runs
+   (shown, insufficient, failed). At each strength the thing is planted; an item either already had on the plain
+   data is not counted for it. A gap: a strength at which the detector finds at least GAP_DETECTOR and the
+   baseline at most GAP_BASELINE, both at the false rate set the same way. A REQUIRED class passes when it shows
+   a gap and its false-rate verdict passes FALSE_RATE_GATE; all must pass before anything goes further.
+2. independent: another model writes its own signal.py from the idea's words alone; in each REPLICATE class
+   (the required ones unless the project says otherwise) the gap counts only at strengths where the detector
+   also finds that version and the baseline does not.
+3. search: with the gap counted in every REPLICATE class, the detector on every block of each class that passed
+   (SEARCH "where_gap", the default) or of every class whose false rate passes the gate (SEARCH "all"), at that
+   class's threshold. What passes is a lead, exploratory: a threshold set on these data, by one of many hypotheses.
 
-Every stage goes in the ledger with its thresholds, false rates, code hashes and common's commit. Detectors with a
-gap are run on the planted signals of up to CROSS_MAX earlier hypotheses; one that finds another's signal where
-the baseline does not queues a question: why do they share a property? Measures are kept apart: nothing ranks the
-register by a combined score.
+A stage's runs are kept a block at a time, keyed by everything that could change them (the hypothesis's code, the
+block's files, the adapter, the worker, the project files the domain names in DEPENDS, the strengths and limits),
+with when and with what code they ran: an interrupted stage resumes at the next block, and a change reruns what
+it touches. Ledger rows say both what ran the results and what analysed them.
 
-Requests rotate strictly through their kinds, viewpoints and assumptions to break, and alternate between carrying
-the register (with lessons and other projects' findings) and carrying nothing, so whether the memory helps can be
-measured. A dry run is the default.
+Requests follow a balanced design: in each run of 2 x len(PROPOSERS) requests every proposer is asked once with
+the register and once without, for the same kind, viewpoint and assumption. A request without the register that
+still shows parent hypotheses is recorded as "parents", not "none".
 
     python engine.py --domain DOMAIN.py seed                   the project's hand-made hypotheses, tested
     python engine.py --domain DOMAIN.py test DIR [--blocks N]  one hypothesis folder tested
@@ -52,6 +56,7 @@ import hashlib
 import importlib.util
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -68,20 +73,24 @@ import guard as guard_mod  # noqa: E402
 import models  # noqa: E402
 import stats  # noqa: E402
 
-FORMAT = 1              # what a stored stage holds; a stage stored in another format is run again
-RECORDS = {"recovery": (("signal", "plant"), ("detector", "detect")), "observation": (("measure", "measure"),),
-           "reasoning": ()}
+FORMAT = 2              # what a stored block holds, and how seeds are made; another format is run again
+RECORDS = {"recovery": {"signal": "plant", "detector": "detect"}, "observation": {"measure": "measure"},
+           "reasoning": {}}
 KINDS = ("new", "mutate", "explain-observation", "new", "combine", "explain", "new", "revisit")
 SURPRISE_DETECTOR, SURPRISE_BASELINE = 0.5, 0.2
 CROSS_BLOCKS, CROSS_MAX = 3, 3
 CRITIC_EVERY = 4
 MAX_LEADS = 200
+MAX_SCORES = 1000       # a control run's scores kept, highest first
 STARTUP_S = 600
-FINDINGS = models.CALLS.parent / "findings.jsonl"     # what every project's engine found, in words: no data
-DEFAULTS = {"PROJECT": None, "PYTHON": sys.executable, "SANDBOX": "unshare", "REQUIRED": None, "SEARCH": "where_gap",
+FINDINGS = models.STATE / "findings.jsonl"     # what projects publish to each other, in words: no data
+GATES = ("record", "stop_failed", "must_show")
+DEFAULTS = {"PROJECT": None, "PYTHON": sys.executable, "SANDBOX": "unshare", "REQUIRED": None, "REPLICATE": None,
+            "SEARCH": "where_gap", "FALSE_RATE_GATE": "stop_failed",
             "STRENGTHS": (0.3, 1.2, 4.8, 19.0, 75.0, 300.0), "RATE": 0.1, "GAP_DETECTOR": 0.5, "GAP_BASELINE": 0.2,
             "TEST_BLOCKS": 10, "CALL_S": 120, "OP_S": 3600, "MEM_GB": 6, "IMPORTS": guard_mod.BASE_IMPORTS,
-            "PROPOSERS": ("claude-opus-5-5", "claude-sonnet-5-5"), "SEEDS": None, "SHARE": True}
+            "PROPOSERS": ("claude-opus-5-5", "claude-sonnet-5-5"), "SEEDS": None, "PUBLISH": False, "RECEIVE": True,
+            "DEPENDS": (), "EXPERIMENTS": {}}
 
 
 class Failed(Exception):
@@ -89,17 +98,11 @@ class Failed(Exception):
 
 
 def _sha(text):
-    return hashlib.sha256(text.encode()).hexdigest()[:16]
+    return hashlib.sha256(text.encode() if isinstance(text, str) else text).hexdigest()[:16]
 
 
 def _now():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-
-
-def _append(path, row):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(json.dumps(row) + "\n")
 
 
 def _jsonl(path):
@@ -129,6 +132,17 @@ def wsl_path(p):
     return f"/mnt/{p[0].lower()}{p[2:]}" if len(p) > 1 and p[1] == ":" else p
 
 
+def file_fingerprint(block):
+    """A block's files as they are now (names, sizes, modification times), so a stored result is rerun when they
+    change; a block that is not a path is taken as its own name."""
+    p = Path(block)
+    if not p.exists():
+        return _sha(str(block))
+    files = [p] if p.is_file() else sorted(x for x in p.rglob("*") if x.is_file())
+    return _sha(json.dumps([[str(f.relative_to(p)) if f != p else f.name, f.stat().st_size, f.stat().st_mtime_ns]
+                            for f in files]))
+
+
 class Domain:
     """A project's domain module, with the engine's defaults for what it leaves out."""
 
@@ -144,9 +158,17 @@ class Domain:
                 raise Failed(f"the domain {path} defines no {k}")
         if self.SEARCH not in ("where_gap", "all"):
             raise Failed(f"SEARCH is {self.SEARCH!r}: 'where_gap' or 'all'")
-        bad = [c for c in self.required if c not in self.CLASSES]
+        if self.FALSE_RATE_GATE not in GATES:
+            raise Failed(f"FALSE_RATE_GATE is {self.FALSE_RATE_GATE!r}: one of {GATES}")
+        bad = [c for c in (*self.required, *self.replicate) if c not in self.CLASSES]
         if bad:
-            raise Failed(f"REQUIRED names classes the domain does not have: {bad}")
+            raise Failed(f"REQUIRED or REPLICATE names classes the domain does not have: {bad}")
+        clash = [k for k in self.EXPERIMENTS if k in RECORDS]
+        if clash:
+            raise Failed(f"EXPERIMENTS names the engine's own kinds: {clash}")
+        if self.SANDBOX == "none" and os.environ.get("RESEARCH_UNSANDBOXED") != "1":
+            raise Failed("SANDBOX 'none' runs model code unsandboxed: only for trusted code in tests, with "
+                         "RESEARCH_UNSANDBOXED=1")
 
     def __getattr__(self, k):
         if k in ("mod", "path"):
@@ -160,6 +182,14 @@ class Domain:
     @property
     def required(self):
         return tuple(self.REQUIRED) if self.REQUIRED is not None else (self.CLASSES[0],)
+
+    @property
+    def replicate(self):
+        return tuple(self.REPLICATE) if self.REPLICATE is not None else self.required
+
+    def records(self):
+        """Every kind of record, the engine's and the project's: {kind: {role: function}}."""
+        return {**RECORDS, **{k: dict(v["roles"]) for k, v in self.EXPERIMENTS.items()}}
 
     def held_out(self, block):
         f = getattr(self.mod, "held_out", None)
@@ -178,6 +208,14 @@ class Domain:
         f = getattr(self.mod, "block_key", None)
         return str(f(block)) if f else str(block)
 
+    def fingerprint(self, block):
+        f = getattr(self.mod, "fingerprint", None)
+        return str(f(block)) if f else file_fingerprint(block)
+
+    def project_measures(self, stage, done):
+        f = getattr(self.mod, "measures", None)
+        return f(stage, done) if f else None
+
     def questions(self):
         f = getattr(self.mod, "questions", None)
         return list(f()) if f else []
@@ -192,9 +230,11 @@ class Domain:
         return Path(self.OUT)
 
     def code_shas(self):
-        return {"adapter": _sha(Path(self.ADAPTER).read_text(encoding="utf-8")),
-                "domain": _sha(self.path.read_text(encoding="utf-8")),
-                "worker": _sha((HERE / "worker.py").read_text(encoding="utf-8"))}
+        """The code a result depends on, besides the hypothesis's own: the adapter, the worker, this engine, and the
+        project files the domain names in DEPENDS (its own method's modules, say)."""
+        depends = {str(p): _sha(Path(p).read_bytes()) for p in self.DEPENDS}
+        return {"adapter": _sha(Path(self.ADAPTER).read_bytes()), "worker": _sha((HERE / "worker.py").read_bytes()),
+                "domain": _sha(self.path.read_bytes()), "depends": _sha(json.dumps(depends, sort_keys=True))}
 
 
 class Engine:
@@ -206,6 +246,9 @@ class Engine:
         self.CROSS, self.QUESTIONS = out / "cross.json", out / "questions.jsonl"
         self.HYP, self.INBOX, self.NOTES = out / "hypotheses", out / "inbox", out / "notes"
         self.commit = common_commit()
+
+    def provenance(self):
+        return {"utc": _now(), "common": self.commit, "code": self.d.code_shas()}
 
     # --- the sandboxed worker -----------------------------------------------------------
 
@@ -222,8 +265,8 @@ class Engine:
                      wsl_path(worker)], True, wsl_path)
         raise Failed(f"SANDBOX is {sb!r}: 'unshare', 'wsl:DISTRO' or 'none'")
 
-    def worker(self, sources, block):
-        return Worker(self, sources, block)
+    def worker(self, sources, block, record="recovery"):
+        return Worker(self, sources, block, self.d.records().get(record, {}))
 
     # --- one block's runs -----------------------------------------------------------------
 
@@ -246,11 +289,13 @@ class Engine:
             w.close()
         self.say(f"  {hid} {block}: {time.monotonic() - t0:.0f} s", flush=True)
         return {"block": block, "plain": plain["detections"], "controls": [r["max_score"] for r in controls],
+                "control_scores": [[d["score"] for d in r["detections"]][:MAX_SCORES] for r in controls],
                 "baseline_plain": base_plain["scores"], "baseline_controls": [r["max_score"] for r in base_controls],
+                "baseline_control_scores": [r["scores"][:MAX_SCORES] for r in base_controls],
                 "trials": trials, "seconds": round(time.monotonic() - t0, 1)}
 
     def block_measures(self, sources, block):
-        w = self.worker(sources, block)
+        w = self.worker(sources, block, "observation")
         try:
             real = w.ask({"op": "measure"})["value"]
             controls = [w.ask({"op": "measure", "control": i})["value"] for i in range(w.controls)]
@@ -258,6 +303,20 @@ class Engine:
             w.close()
         self.say(f"  {block}: measured", flush=True)
         return {"block": block, "real": real, "controls": controls}
+
+    def call_blocks(self, record, sources, blocks, role, workers=2):
+        """For a project's own kind: `role` on each block, in the true arrangement and every control:
+        [{"block", "true", "controls": [...]}], each value as the role returned it (numbers, lists, dicts)."""
+        def one(b):
+            w = self.worker(sources, b, record)
+            try:
+                return {"block": b, "true": w.ask({"op": "call", "role": role})["value"],
+                        "controls": [w.ask({"op": "call", "role": role, "control": i})["value"]
+                                     for i in range(w.controls)]}
+            finally:
+                w.close()
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            return list(pool.map(one, blocks))
 
     # --- the measures -------------------------------------------------------------------------
 
@@ -284,70 +343,97 @@ class Engine:
     def gap(self, sh):
         return [s for s, (b, d_, n) in sh.items() if n and d_ >= self.d.GAP_DETECTOR and b <= self.d.GAP_BASELINE]
 
-    def _cached(self, folder, stage, key, fn):
-        """A stage's runs, reused when its code, blocks and settings are the same as last time."""
-        path = Path(folder) / "stages" / f"{stage}.json"
-        if path.exists():
-            got = json.loads(path.read_text(encoding="utf-8"))
-            if got.get("key") == key:
-                return got["result"]
-        result = fn()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"key": key, "result": result}), encoding="utf-8")
-        return result
+    def passes_gate(self, verdict):
+        g = self.d.FALSE_RATE_GATE
+        return g == "record" or (g == "stop_failed" and verdict != "failed") or (g == "must_show" and verdict == "shown")
 
-    def _ledger(self, hid, stage, **row):
-        _append(self.LEDGER, {"id": hid, "stage": stage, "utc": _now(), "project": self.d.NAME,
-                              "common": self.commit, "code": self.d.code_shas(), **row})
+    def stage_key(self, sources, extra=()):
+        d = self.d
+        code = d.code_shas()
+        return [{r: _sha(s) for r, s in sorted(sources.items())}, list(d.STRENGTHS), FORMAT, code["adapter"],
+                code["worker"], code["depends"], d.CALL_S, d.MEM_GB, sorted(d.IMPORTS), *extra]
+
+    def _blocks_cached(self, folder, stage, sources, blocks, fn, workers):
+        """fn(block) for each block, each kept in folder/stages/stage/ with its key and the provenance of its run; a
+        block stored with the same key (its code, its files, the settings) is reused, so an interrupted stage
+        resumes at the blocks not yet done."""
+        base = self.stage_key(sources)
+        where = Path(folder) / "stages" / stage
+        where.mkdir(parents=True, exist_ok=True)
+
+        def one(b):
+            key = base + [self.d.fingerprint(b)]
+            path = where / f"{_sha(self.d.block_key(b))}.json"
+            if path.exists():
+                got = json.loads(path.read_text(encoding="utf-8"))
+                if got.get("key") == key:
+                    return got["result"], got["ran"]
+            result, ran = fn(b), self.provenance()
+            tmp = path.with_suffix(".part")
+            tmp.write_text(json.dumps({"key": key, "ran": ran, "result": result}), encoding="utf-8")
+            os.replace(tmp, path)
+            return result, ran
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            got = list(pool.map(one, blocks))
+        return [r for r, _ in got], _distinct([p for _, p in got])
+
+    def _ledger(self, hid, stage, ran, **row):
+        models.append(self.LEDGER, {"id": hid, "stage": stage, "utc": _now(), "project": self.d.NAME, "ran": ran,
+                                    "analysed": self.provenance(), **row})
 
     def recovery_stage(self, name, folder, hid, sources, blocks, workers, thr=None, cut=None):
         """Planting and detection on `blocks`: threshold and cut (from these blocks' calibration controls unless
         given), false rates on the held-out controls, shares and gap; recorded in the ledger."""
-        key = [_sha(sources["signal"]), _sha(sources["detector"]), blocks, list(self.d.STRENGTHS), FORMAT,
-               self.d.code_shas()["adapter"]]
-
-        def run_():
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                return list(pool.map(lambda b: self.block_tests(sources, hid, b), blocks))
-        done = self._cached(folder, name, key, run_)
+        done, ran = self._blocks_cached(folder, name, sources, blocks,
+                                        lambda b: self.block_tests(sources, hid, b), workers)
         cal, held = self.split(done, "controls")
         bcal, bheld = self.split(done, "baseline_controls")
         given = thr is not None
         t = thr if given else stats.threshold(cal, self.d.RATE)
         c = cut if cut is not None else stats.threshold(bcal, self.d.RATE)
+        counts = [stats.over(r, t) for r in self.split(done, "control_scores")[1]]
+        bcounts = [stats.over(r, c) for r in self.split(done, "baseline_control_scores")[1]]
         sh = self.shares(done, t, c)
         g = self.gap(sh)
+        fr = stats.false_rate(held, cal, t, self.d.RATE, counts)
         out = {"blocks": [b["block"] for b in done], "threshold": _finite(t), "threshold_given": given,
                "baseline_cut": _finite(c),
                "by_strength": {str(s): {"baseline": b, "detector": d_, "items": n} for s, (b, d_, n) in sh.items()},
-               "gap": g, "false_rate": stats.false_rate(held, cal, t, self.d.RATE),
-               "baseline_false_rate": stats.false_rate(bheld, bcal, c, self.d.RATE),
+               "gap": g, "false_rate": fr, "baseline_false_rate": stats.false_rate(bheld, bcal, c, self.d.RATE, bcounts),
+               "gate": {"rule": self.d.FALSE_RATE_GATE, "passes": self.passes_gate(fr["verdict"])},
                "true_arrangement_over": sum(1 for b in done for x in b["plain"] if x["score"] > t),
                "cost": {"block_seconds": [b["seconds"] for b in done]}}
-        self._ledger(hid, name, blocks=out["blocks"], threshold=out["threshold"], baseline_cut=out["baseline_cut"],
-                     gap=g, gap_against=self.d.BASELINE, false_rate=out["false_rate"],
-                     baseline_false_rate=out["baseline_false_rate"], shas={k: _sha(v) for k, v in sources.items()})
+        extra = self.d.project_measures(out, done)
+        if extra is not None:
+            out["project_measures"] = extra
+        self._ledger(hid, name, ran, blocks=out["blocks"], threshold=out["threshold"], baseline_cut=out["baseline_cut"],
+                     gap=g, gap_against=self.d.BASELINE, false_rate=fr, baseline_false_rate=out["baseline_false_rate"],
+                     gate=out["gate"], project_measures=out.get("project_measures"),
+                     shas={k: _sha(v) for k, v in sources.items()})
         return out, done
 
     def observation_stage(self, name, folder, hid, sources, blocks, workers):
-        key = [_sha(sources["measure"]), blocks, FORMAT, self.d.code_shas()["adapter"]]
-
-        def run_():
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                return list(pool.map(lambda b: self.block_measures(sources, b), blocks))
-        done = self._cached(folder, name, key, run_)
+        done, ran = self._blocks_cached(folder, name, sources, blocks, lambda b: self.block_measures(sources, b),
+                                        workers)
         diffs = [b["real"] - sum(b["controls"]) / len(b["controls"]) for b in done if b["controls"]]
         mean, ci = stats.interval(diffs)
         out = {"blocks": [b["block"] for b in done], "real_minus_controls": mean, "interval95": ci,
                "differs": bool(ci and (ci[0] > 0 or ci[1] < 0))}
-        self._ledger(hid, name, blocks=out["blocks"], real_minus_controls=mean, interval95=ci,
+        self._ledger(hid, name, ran, blocks=out["blocks"], real_minus_controls=mean, interval95=ci,
                      shas={k: _sha(v) for k, v in sources.items()})
         return out
 
     # --- a hypothesis through its stages --------------------------------------------------
 
     def read_sources(self, folder, record):
-        return {role: (Path(folder) / f"{role}.py").read_text(encoding="utf-8") for role, _ in RECORDS[record]}
+        return {role: (Path(folder) / f"{role}.py").read_text(encoding="utf-8")
+                for role in self.d.records()[record]}
+
+    def guarded(self, files, record):
+        """Every piece of code refused before it runs, whoever wrote it: [problem, ...]."""
+        roles = self.d.records()[record]
+        return [f"{role}: {p}" for role, src in files.items()
+                for p in guard_mod.guard(src, roles.get(role, "plant"), set(self.d.IMPORTS))]
 
     def test(self, folder, n_blocks=None, workers=2, search=True):
         """A hypothesis folder (idea.json and its code) through its stages; its row added to the register."""
@@ -357,14 +443,22 @@ class Engine:
         record = idea.get("record", "recovery")
         hid = folder.name
         row = {"id": hid, "utc": _now(), "project": self.d.NAME, "record": record, "idea": idea, "folder": str(folder),
-               "stages": {}, "gap_against": self.d.BASELINE, "required": list(self.d.required), "format": FORMAT,
-               "common": self.commit, "code": self.d.code_shas()}
+               "stages": {}, "gap_against": self.d.BASELINE, "required": list(self.d.required),
+               "replicate": list(self.d.replicate), "false_rate_gate": self.d.FALSE_RATE_GATE, "format": FORMAT,
+               "analysed": self.provenance()}
         t0 = time.monotonic()
         stage = "start"
         try:
-            if record not in RECORDS:
+            if record not in self.d.records():
                 raise Failed(f"unknown record kind {record!r}")
             sources = self.read_sources(folder, record)
+            ind = folder / "signal_independent.py"
+            stage = "guard"
+            problems = self.guarded(sources, record) + (
+                [f"independent {p}" for p in guard_mod.guard(ind.read_text(encoding="utf-8"), "plant",
+                                                             set(self.d.IMPORTS))] if ind.exists() else [])
+            if problems:
+                raise Failed("refused: " + "; ".join(problems[:8]))
             row["shas"] = {r: _sha(s) for r, s in sources.items()}
             by_class = {c: self.d.blocks_of(c)[:n_blocks] for c in self.d.CLASSES}
             if record == "reasoning":
@@ -378,60 +472,86 @@ class Engine:
                 if main is None:
                     raise Failed(f"no {self.d.CLASSES[0]} blocks")
                 row["outcome"] = "real differs from controls" if main["differs"] else "no difference from controls"
+            elif record in self.d.EXPERIMENTS:
+                stage = record
+                got = self.d.EXPERIMENTS[record]["evaluate"](
+                    self, {"folder": folder, "hid": hid, "record": record, "sources": sources, "by_class": by_class,
+                           "workers": workers})
+                row["stages"].update(got.get("stages", {}))
+                row["outcome"] = str(got["outcome"])
+                self._ledger(hid, record, None, outcome=row["outcome"], stages=got.get("stages", {}),
+                             shas=row["shas"])
             else:
-                thrs, gaps = {}, {}
-                for c, blocks in by_class.items():
-                    stage = c
-                    if not blocks:
-                        if c in self.d.required:
-                            raise Failed(f"no {c} blocks, and the project requires a gap there")
-                        continue
-                    st, done = self.recovery_stage(c, folder, hid, sources, blocks, workers)
-                    row["stages"][c] = st
-                    thrs[c] = st["threshold"] if st["threshold"] is not None else -math.inf
-                    gaps[c] = st["gap"]
-                    if c in self.d.required and not st["gap"]:
-                        break
-                missing = [c for c in self.d.required if not gaps.get(c)]
-                main = self.d.CLASSES[0]
-                if missing:
-                    row["outcome"] = "no gap" if missing == [main] or main in missing else f"no gap in {missing}"
-                else:
-                    stage = "independent"
-                    ind = folder / "signal_independent.py"
-                    if ind.exists():
-                        alt = dict(sources, signal=ind.read_text(encoding="utf-8"))
-                        st2 = self.recovery_stage("independent", folder, hid + ":independent", alt, by_class[main],
-                                                  workers, thr=thrs[main], cut=_cut_of(row["stages"][main]))[0]
-                        counted = [s for s in gaps[main] if s in st2["gap"]]
-                        row["stages"]["independent"] = dict(st2, counted_gap=counted, signal_sha=_sha(alt["signal"]))
-                    else:
-                        counted = None
-                        row["stages"]["independent"] = {"status": "pending: no independent signal.py yet"}
-                    stage = "cross"
-                    row["cross"] = self.cross_tests(hid, sources, thrs[main], workers)
-                    if counted is None:
-                        row["outcome"] = "gap, awaiting an independent version"
-                    elif not counted:
-                        row["outcome"] = "gap not confirmed by the independent version"
-                    elif search:
-                        stage = "search"
-                        searched = {c: t for c, t in thrs.items() if self.d.SEARCH == "all" or gaps.get(c)}
-                        row["stages"]["search"] = self.search(hid, sources, searched, workers)
-                        row["outcome"] = "gap, leads (exploratory)" if row["stages"]["search"]["n_leads"] else \
-                            "gap, nothing over the threshold"
-                    else:
-                        row["outcome"] = "gap, not searched"
+                self._recovery(row, folder, hid, sources, by_class, workers, search)
+                stage = row.pop("_stage", stage)
         except Failed as e:
-            row.update({"outcome": "failed", "failed_stage": stage, "error": str(e)[-2000:]})
+            row.update({"outcome": "failed", "failed_stage": row.pop("_stage", stage), "error": str(e)[-2000:]})
         row["measures"] = measures(row, self.d.CLASSES)
         row["seconds"] = round(time.monotonic() - t0)
-        _append(self.REGISTER, row)
+        models.append(self.REGISTER, row)
         (folder / "result.json").write_text(json.dumps(row, indent=1), encoding="utf-8")
-        self.share(row)
+        self.publish(row)
         self.say(f"{hid}: {row['outcome']}" + (f" (gap at {row['measures']['gap']})" if row["measures"].get("gap")
                                                else "") + f", {row['seconds']} s")
         return row
+
+    def _recovery(self, row, folder, hid, sources, by_class, workers, search):
+        d = self.d
+        thrs, cuts, passed, verdicts = {}, {}, {}, {}
+        for c, blocks in by_class.items():
+            row["_stage"] = c
+            if not blocks:
+                if c in d.required:
+                    raise Failed(f"no {c} blocks, and the project requires a gap there")
+                continue
+            st, _ = self.recovery_stage(c, folder, hid, sources, blocks, workers)
+            row["stages"][c] = st
+            thrs[c] = st["threshold"] if st["threshold"] is not None else -math.inf
+            cuts[c] = _cut_of(st)
+            verdicts[c] = st["false_rate"]["verdict"]
+            passed[c] = bool(st["gap"]) and st["gate"]["passes"]
+            if c in d.required and not passed[c]:
+                break
+        no_gap = [c for c in d.required if c in row["stages"] and not row["stages"][c]["gap"]]
+        gated = [c for c in d.required if c not in no_gap and not passed.get(c)]
+        if no_gap:
+            row["outcome"] = "no gap" if no_gap == [d.CLASSES[0]] else f"no gap in {', '.join(no_gap)}"
+            return
+        if gated:
+            row["outcome"] = "gap, but its false rate " + ("failed" if d.FALSE_RATE_GATE == "stop_failed" else
+                                                           "is not yet shown") + f" in {', '.join(gated)}"
+            return
+        row["_stage"] = "independent"
+        ind = folder / "signal_independent.py"
+        if not ind.exists():
+            row["stages"]["independent"] = {"status": "pending: no independent signal.py yet"}
+            counted = None
+        else:
+            alt = dict(sources, signal=ind.read_text(encoding="utf-8"))
+            counted = {}
+            for c in d.replicate:
+                st2 = self.recovery_stage(f"independent_{c}", folder, hid + ":independent", alt, by_class[c], workers,
+                                          thr=thrs[c], cut=cuts[c])[0]
+                counted[c] = [s for s in row["stages"][c]["gap"] if s in st2["gap"]]
+                row["stages"][f"independent_{c}"] = dict(st2, counted_gap=counted[c], signal_sha=_sha(alt["signal"]))
+            row["stages"]["independent"] = {"counted_gap": counted}
+        row["_stage"] = "cross"
+        row["cross"] = self.cross_tests(hid, sources, thrs[d.CLASSES[0]], workers)
+        if counted is None:
+            row["outcome"] = "gap, awaiting an independent version"
+        elif not all(counted.values()):
+            row["outcome"] = "gap not confirmed by the independent version in " + \
+                ", ".join(c for c, v in counted.items() if not v)
+        elif search:
+            row["_stage"] = "search"
+            ok = {c: t for c, t in thrs.items() if self.passes_gate(verdicts[c])
+                  and (d.SEARCH == "all" or row["stages"][c]["gap"])}
+            row["stages"]["search"] = self.search(hid, sources, ok, workers)
+            row["outcome"] = "gap, leads (exploratory)" if row["stages"]["search"]["n_leads"] else \
+                "gap, nothing over the threshold"
+        else:
+            row["outcome"] = "gap, not searched"
+        row.pop("_stage", None)
 
     def search(self, hid, sources, thrs, workers=2):
         """The detector on every block of each class in `thrs`, in the true arrangement, at that class's threshold."""
@@ -449,9 +569,9 @@ class Engine:
         with ThreadPoolExecutor(max_workers=workers) as pool:
             leads = sorted((x for got in pool.map(one, todo) for x in got), key=lambda x: -x["score"])
         self.say(f"  {hid}: searched {len(todo)} blocks, {len(leads)} over the threshold"
-                 + (f"; not searched (no gap shown there): {skipped}" if skipped else ""))
-        self._ledger(hid, "search", blocks=len(todo), thresholds=thrs, not_searched=skipped, leads=len(leads),
-                     exploratory=True)
+                 + (f"; not searched: {skipped}" if skipped else ""))
+        self._ledger(hid, "search", [self.provenance()], blocks=len(todo), thresholds=thrs, not_searched=skipped,
+                     leads=len(leads), exploratory=True)
         if leads:
             self.ask_question("explain-observation", f"leads:{hid}", [hid],
                               f"{hid}'s detector, at its threshold, passed {len(leads)} places in the plain data of "
@@ -468,6 +588,8 @@ class Engine:
         got = {}
         for r in others[-CROSS_MAX:]:
             alt = dict(sources, signal=(Path(r["folder"]) / "signal.py").read_text(encoding="utf-8"))
+            if self.guarded({"signal": alt["signal"]}, "recovery"):
+                continue
             with ThreadPoolExecutor(max_workers=workers) as pool:
                 done = list(pool.map(lambda b: self.block_tests(alt, f"{hid}x{r['id']}", b), blocks))
             cut = _cut_of(r.get("stages", {}).get(self.d.CLASSES[0], {}))
@@ -487,10 +609,10 @@ class Engine:
             matrix.setdefault(hid, {}).update(got)
             self.CROSS.parent.mkdir(parents=True, exist_ok=True)
             self.CROSS.write_text(json.dumps(matrix, indent=1), encoding="utf-8")
-            self._ledger(hid, "cross", blocks=blocks, threshold=_finite(thr), signals=list(got))
+            self._ledger(hid, "cross", [self.provenance()], blocks=blocks, threshold=_finite(thr), signals=list(got))
         return got
 
-    # --- the register, questions and what is shared -------------------------------------
+    # --- the register, questions and what is published -------------------------------------
 
     def register(self):
         """One row a hypothesis: its last test, with the notes added since (critic, lessons) merged in."""
@@ -507,47 +629,65 @@ class Engine:
         return list(rows.values())
 
     def note(self, hid, **fields):
-        _append(self.REGISTER, {"update_of": hid, "utc": _now(), **fields})
-        if fields.get("lessons_checked"):
+        models.append(self.REGISTER, {"update_of": hid, "utc": _now(), **fields})
+        if "lessons" in fields:
             row = next((r for r in self.register() if r["id"] == hid), None)
             if row:
-                self.share(row)
+                self.publish(row)
 
-    def share(self, row):
-        """The hypothesis in words for other projects' proposers: its idea, outcome, measures and checked lessons;
-        never data, blocks or leads, so nothing of this project's data reaches another's."""
-        if not self.d.SHARE or row.get("outcome") == "failed":
+    def _scrub(self, text):
+        """Free text made safe to publish: this project's block names and paths taken out."""
+        text = str(text or "")
+        for c in self.d.CLASSES:
+            for b in self.d.blocks_of(c):
+                for name in {b, self.d.block_key(b)}:
+                    if len(name) > 2:
+                        text = text.replace(name, "[a block]")
+        return re.sub(r"(?:[A-Za-z]:)?[\\/][\w.\-\\/]{6,}", "[a path]", text)
+
+    def publish(self, row):
+        """The hypothesis in words, for other projects' proposers, when the project publishes (PUBLISH): its idea,
+        outcome (a negative one too; not a code failure), measures and its proposer's interpretation, marked as
+        such, with where it came from. Never data, blocks, leads or paths."""
+        if not self.d.PUBLISH or row.get("outcome") in (None, "failed"):
             return
         i, n = row.get("idea", {}), row.get("notes", {})
-        _append(FINDINGS, {"project": self.d.NAME, "id": row["id"], "utc": _now(), "record": row.get("record"),
-                           "name": i.get("name"), "idea": (i.get("idea") or "")[:1200],
-                           "assumption_broken": i.get("assumption_broken"), "outcome": row.get("outcome"),
-                           "measures": {k: v for k, v in row.get("measures", {}).items() if k != "leads"},
-                           "lessons": n.get("lessons") if n.get("lessons_checked") else None})
+        models.append(FINDINGS, {
+            "project": self.d.NAME, "id": row["id"], "utc": _now(), "record": row.get("record"),
+            "name": self._scrub(i.get("name"))[:200], "idea": self._scrub(i.get("idea"))[:1200],
+            "assumption_broken": self._scrub(i.get("assumption_broken"))[:300], "outcome": row.get("outcome"),
+            "measures": {k: v for k, v in row.get("measures", {}).items() if k != "leads"},
+            "evidence": f"outcome and measures: measured on {self.d.NAME}'s own data by its engine; not shown "
+                        "anywhere else",
+            "interpretation": self._scrub(n.get("lessons"))[:800] if n.get("numbers_match") else None,
+            "source": {"register_id": row["id"], "common": (row.get("analysed") or {}).get("common"),
+                       "shas": row.get("shas")}})
 
     def others_text(self, last=12):
-        """Other projects' latest findings, one line each: ideas that may carry over, never results that do."""
+        """Other projects' latest published findings, if this project receives them (RECEIVE)."""
+        if not self.d.RECEIVE:
+            return "(this project does not take other projects' findings)"
         latest = {}
         for f in _jsonl(FINDINGS):
             if f["project"] != self.d.NAME:
                 latest[(f["project"], f["id"])] = f
         rows = list(latest.values())[-last:]
         return "\n".join(f"- {f['project']} {f['id']} [{f.get('record')}] {f.get('name')}: {f.get('idea', '')[:300]} "
-                         f"Outcome: {f.get('outcome')}." + (f" Lessons: {f['lessons'][:300]}" if f.get("lessons")
-                                                            else "") for f in rows) or "(none yet)"
+                         f"Measured on {f['project']}'s data: {f.get('outcome')}."
+                         + (f" Its proposer's interpretation (provisional): {f['interpretation'][:300]}"
+                            if f.get("interpretation") else "") for f in rows) or "(none yet)"
 
     def ask_question(self, kind, qid, parents, text, trigger):
         if any(q["qid"] == qid for q in _jsonl(self.QUESTIONS)):
             return
-        _append(self.QUESTIONS, {"qid": qid, "kind": kind, "parents": parents, "text": text, "trigger": trigger,
-                                 "utc": _now()})
+        models.append(self.QUESTIONS, {"qid": qid, "kind": kind, "parents": parents, "text": text,
+                                       "trigger": trigger, "utc": _now()})
 
     def open_question(self, kind, rows):
         answered = {r.get("idea", {}).get("question") for r in rows}
         return next((q for q in _jsonl(self.QUESTIONS) if q["kind"] == kind and q["qid"] not in answered), None)
 
     def queue_domain_questions(self):
-        """The project's own unexplained observations, queued once each."""
         for q in self.d.questions():
             self.ask_question("explain-observation", q["qid"], [], q["text"], q.get("trigger", {}))
 
@@ -556,13 +696,14 @@ class Engine:
     def brief(self):
         d = self.d
         imports = ", ".join(sorted(d.IMPORTS))
+        own = "".join(f"\n- \"{k}\": {v.get('describe', '')}" for k, v in d.EXPERIMENTS.items())
         return f"""{d.BRIEF_INTRO}
 
 ## The data
 
 {d.BRIEF_DATA}
 
-## Three kinds of proposal
+## Kinds of proposal
 
 - "recovery": code that plants something and code that detects it. The engine plants it at strengths
   {d.STRENGTHS[0]} to {d.STRENGTHS[-1]} (in your units: make 10 roughly 'just detectable to a good detector')
@@ -577,7 +718,7 @@ class Engine:
   worth knowing; the result is that number in the true arrangement less its mean over the control arrangements,
   with an interval.
 - "reasoning": no code: an argument, judged by a critic. It can be argued, never supported: to be supported it
-  must become a recovery or an observation the engine runs.
+  must become a computation the engine runs.{own}
 
 All outcomes are kept, and later proposers read them. A detector that fires everywhere gets a high threshold and
 finds nothing; a signal the project's method finds too shows no gap.
@@ -594,31 +735,37 @@ kept between calls.
 {d.BRIEF_GOOD}
 """
 
-    ANSWER = """
+    def answer_format(self):
+        recs = self.d.records()
+        code = "; ".join(f"for {'a' if k[0] not in 'aeiou' else 'an'} {k}, " +
+                         " and ".join(f"a ```python {r} block" for r in roles) for k, roles in recs.items() if roles)
+        return f"""
 ## Your answer
 
 First a JSON block:
 
 ```json
-{"record": "recovery, observation or reasoning", "name": "a few words",
+{{"record": "{', '.join(recs)}", "name": "a few words",
  "idea": "what it is, precisely enough for someone else to write the code from it",
  "assumption_broken": "which assumption of the project's method it breaks",
  "why_real": "why something might produce it", "prior_art": "what you know of that is close, or 'none known'",
- "strength_unit": "for a recovery: what strength 1 means"}
+ "strength_unit": "for a recovery: what strength 1 means"}}
 ```
 
-then, each whole: for a recovery, a ```python signal block and a ```python detector block; for an observation, a
-```python measure block; for reasoning, the argument in plain text.
+then, each whole: {code}; for reasoning, the argument in plain text.
 """
 
     def plan_request(self, n, rows=None):
-        """(kind, viewpoint, assumption, parents, sees the register, question) for the n-th request, in strict
-        rotation; an explain kind with no open question is a new one. A strategy that learns would replace this
-        function and nothing else: the tests, thresholds and gates are never the models' to change."""
+        """The n-th request, from a balanced design: within each run of 2 x len(PROPOSERS) requests, every proposer is
+        asked once with the register and once without, all for the same kind, viewpoint and assumption, so neither the
+        model nor the kind is tied to the memory. An explain kind with no open question is a new one. A strategy that
+        learns would replace this function and nothing else: the tests, thresholds and gates are never the models'."""
         rows = self.register() if rows is None else rows
+        p = len(self.d.PROPOSERS)
+        cell, n_cells = n // (2 * p), len(KINDS)
         with_gap = [r for r in rows if r.get("measures", {}).get("gap")]
-        failed = [r for r in rows if r.get("outcome") in ("failed", "no gap") or str(r.get("outcome")).startswith("no gap")]
-        kind = KINDS[n % len(KINDS)]
+        failed = [r for r in rows if r.get("outcome") == "failed" or str(r.get("outcome")).startswith("no gap")]
+        kind = KINDS[cell % n_cells]
         question = self.open_question(kind, rows) if kind in ("explain", "explain-observation") else None
         if kind in ("explain", "explain-observation") and question is None:
             kind = "new"
@@ -626,36 +773,41 @@ then, each whole: for a recovery, a ```python signal block and a ```python detec
             kind = "new"
         if kind == "combine" and len(with_gap) < 2:
             kind = "mutate"
-        view = self.d.VIEWPOINTS[n % len(self.d.VIEWPOINTS)]
-        broken = self.d.ASSUMPTIONS[n % len(self.d.ASSUMPTIONS)]
         parents = []
         if kind == "mutate":
-            parents = [with_gap[n % len(with_gap)]]
+            parents = [with_gap[cell % len(with_gap)]]
         elif kind == "combine":
-            a = n % len(with_gap)
+            a = cell % len(with_gap)
             parents = [with_gap[a], with_gap[(a + 1) % len(with_gap)]]
         elif kind == "revisit":
-            parents = [failed[n % len(failed)]]
+            parents = [failed[cell % len(failed)]]
         elif question:
             by_id = {r["id"]: r for r in rows}
             parents = [by_id[h] for h in question["parents"] if h in by_id]
-        return kind, view, broken, parents, n % 2 == 0, question
+        sees = (n // p) % 2 == 0
+        return {"kind": kind, "viewpoint": self.d.VIEWPOINTS[cell % len(self.d.VIEWPOINTS)],
+                "assumption": self.d.ASSUMPTIONS[cell % len(self.d.ASSUMPTIONS)], "parents": parents,
+                "sees": sees, "memory": "full" if sees else ("parents" if parents else "none"),
+                "proposer": self.d.PROPOSERS[n % p], "question": question, "cell": cell}
 
     def _code_block(self, r):
         f = Path(r["folder"])
         return "".join(f"```python {role}\n{(f / (role + '.py')).read_text(encoding='utf-8')}```\n\n"
-                       for role, _ in RECORDS.get(r.get("record", "recovery"), ()) if (f / (role + ".py")).exists())
+                       for role in self.d.records().get(r.get("record", "recovery"), {}) if (f / (role + ".py")).exists())
 
     def request(self, n, rows=None):
         rows = self.register() if rows is None else rows
-        kind, view, broken, parents, sees, question = self.plan_request(n, rows)
+        plan = self.plan_request(n, rows)
+        kind, view, broken, parents, sees, question = (plan[k] for k in ("kind", "viewpoint", "assumption", "parents",
+                                                                         "sees", "question"))
         parts = [self.brief()]
         if sees:
-            parts += ["\n## Every hypothesis tested so far\n\n", register_text(rows),
-                      "\n\n## Lessons the proposers drew from their results (checked against the numbers)\n\n",
-                      lessons_text(rows), "\n\n## The critics' notes\n\n", self._critics(),
-                      "\n\n## From other projects (their ideas and outcomes on their own data: an idea may carry over, "
-                      "a result does not)\n\n", self.others_text(), "\n"]
+            parts += ["\n## Every hypothesis tested so far (measured by the engine)\n\n", register_text(rows),
+                      "\n\n## The proposers' interpretations of their results (provisional: the outcome and gap they "
+                      "state match the measurements; their reasons are untested)\n\n", lessons_text(rows),
+                      "\n\n## The critics' notes (arguments, not evidence)\n\n", self._critics(),
+                      "\n\n## From other projects (measured on their own data: an idea may carry over, a result does "
+                      "not)\n\n", self.others_text(), "\n"]
         for i, p in enumerate(parents):
             parts.append(f"\n## Hypothesis {i + 1}: {p['id']}, {p.get('outcome')}\n\n```json\n"
                          f"{json.dumps(p.get('idea', {}), indent=1)}\n```\n\nMeasured: {register_text([p])}\n\n"
@@ -670,10 +822,11 @@ then, each whole: for a recovery, a ```python signal block and a ```python detec
                            "should have been, or the idea it points to instead.",
                 "explain": (question or {}).get("text", "") + " Your hypothesis is linked to both.",
                 "explain-observation": (question or {}).get("text", "")}[kind]
-        parts.append(f"\n## This request ({kind})\n\n{task}\n{self.ANSWER}")
-        return "".join(parts), {"kind": kind, "viewpoint": view, "assumption_key": broken,
-                                "parents": [p["id"] for p in parents], "saw_register": sees,
-                                **({"question": question["qid"], "trigger": question["trigger"]} if question else {})}
+        parts.append(f"\n## This request ({kind})\n\n{task}\n{self.answer_format()}")
+        meta = {"kind": kind, "viewpoint": view, "assumption_key": broken, "parents": [p["id"] for p in parents],
+                "saw_register": sees, "memory": plan["memory"], "proposer": plan["proposer"], "cell": plan["cell"],
+                **({"question": question["qid"], "trigger": question["trigger"]} if question else {})}
+        return "".join(parts), meta
 
     def independent_request(self, row):
         i = row.get("idea", {})
@@ -690,7 +843,7 @@ then, each whole: for a recovery, a ```python signal block and a ```python detec
                 f"\n\n```json\n{json.dumps(fields, indent=1)[:12000]}\n```\n\nWrite what later proposers should learn "
                 'from it. Answer with one JSON block: {"outcome": "the outcome above, exactly", "gap": [the gap '
                 'strengths above], "lessons": "at most 120 words"}. The first two are checked against the '
-                "measurements.\n")
+                "measurements; the lessons are kept as your interpretation, not as a finding.\n")
 
     def _critics(self):
         notes = sorted(self.NOTES.glob("critic_*.md")) if self.NOTES.exists() else []
@@ -712,21 +865,16 @@ then, each whole: for a recovery, a ```python signal block and a ```python detec
 
     # --- taking answers in -------------------------------------------------------------------
 
-    def guarded(self, files):
-        needs = {role: fn for r in RECORDS.values() for role, fn in r}
-        return [f"{role}: {p}" for role, src in files.items()
-                for p in guard_mod.guard(src, needs[role], set(self.d.IMPORTS))]
-
     def take(self, answer, name, meta, test=True):
         """An answer kept whole, its hypothesis extracted and guarded, written to its folder and tested."""
         folder = self.HYP / name
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "answer.md").write_text(answer, encoding="utf-8")
-        got = extract(answer)
+        got = extract(answer, self.d.records())
         if isinstance(got, str):
             row = {"id": name, "utc": _now(), "idea": meta, "outcome": "failed", "failed_stage": "answer",
                    "error": got, "folder": str(folder)}
-            _append(self.REGISTER, row)
+            models.append(self.REGISTER, row)
             self.say(f"{name}: {got}")
             return row
         idea, files = got
@@ -734,11 +882,11 @@ then, each whole: for a recovery, a ```python signal block and a ```python detec
         (folder / "idea.json").write_text(json.dumps(idea, indent=1), encoding="utf-8")
         for role, src in files.items():
             (folder / f"{role}.py").write_text(src, encoding="utf-8")
-        problems = self.guarded(files)
+        problems = self.guarded(files, idea["record"])
         if problems:
             row = {"id": name, "utc": _now(), "record": idea["record"], "idea": idea, "outcome": "failed",
                    "failed_stage": "guard", "error": "refused: " + "; ".join(problems[:8]), "folder": str(folder)}
-            _append(self.REGISTER, row)
+            models.append(self.REGISTER, row)
             self.say(f"{name}: refused ({'; '.join(problems[:5])})")
             return row
         return self.test(folder) if test else None
@@ -765,8 +913,15 @@ then, each whole: for a recovery, a ```python signal block and a ```python detec
                  f"sent; an answer saved beside it as {name}.answer.md is taken in by `collect`")
 
     def run(self, n_hyp, live=False, generator="claude", model=None, critic_model=None, ask=None):
-        """n_hyp requests. Dry (the default): the first request written to the inbox, nothing sent. `ask`, a
-        function (text, model, tools) -> answer, stands in for the generator (any provider)."""
+        """n_hyp requests, one run a project at a time. Dry (the default): the first request written to the inbox,
+        nothing sent. `ask`, a function (text, model, tools) -> answer, stands in for the generator (any provider).
+        A live run refuses an unsandboxed domain."""
+        if live and self.d.SANDBOX == "none":
+            raise Failed("a live run never executes model code unsandboxed (SANDBOX is 'none')")
+        with models.locked(self.d.out / "run.lock.d", wait_s=1):
+            self._run(n_hyp, live, generator, model, critic_model, ask)
+
+    def _run(self, n_hyp, live, generator, model, critic_model, ask):
         if live and generator != "manual" and ask is None:
             self.d.ready()
             ask = PROVIDERS[generator](self.d.NAME)
@@ -775,7 +930,7 @@ then, each whole: for a recovery, a ```python signal block and a ```python detec
         start = 1 + max(have, default=0)
         for n in range(start, start + n_hyp):
             text, meta = self.request(n)
-            proposer = model or self.d.PROPOSERS[n % len(self.d.PROPOSERS)]
+            proposer = model or meta["proposer"]
             meta = dict(meta, proposer=proposer if live and generator != "manual" else "by hand")
             name = f"x{n:04d}_{meta['kind']}"
             if not live or generator == "manual":
@@ -783,8 +938,8 @@ then, each whole: for a recovery, a ```python signal block and a ```python detec
                 if not live:
                     break
                 continue
-            self.say(f"{name}: asking ({meta['kind']}, {meta['viewpoint']}, register "
-                     f"{'shown' if meta['saw_register'] else 'not shown'})", flush=True)
+            self.say(f"{name}: asking {proposer} ({meta['kind']}, {meta['viewpoint']}, memory {meta['memory']})",
+                     flush=True)
             try:
                 row = self.take(ask(text, proposer, ""), name, meta)
                 if row and row.get("stages", {}).get("independent", {}).get("status", "").startswith("pending"):
@@ -792,7 +947,7 @@ then, each whole: for a recovery, a ```python signal block and a ```python detec
                     row = self.take_independent(row, ask(self.independent_request(row), other, ""), other) or row
                 if row and row.get("outcome") != "failed" and row.get("record") != "reasoning":
                     lessons, ok, why = check_lessons(row, ask(self.lessons_request(row), proposer, ""))
-                    self.note(row["id"], lessons=lessons, lessons_checked=ok, lessons_mismatch=why)
+                    self.note(row["id"], lessons=lessons, numbers_match=ok, numbers_mismatch=why)
                 if row and (row.get("record") == "reasoning" or n % CRITIC_EVERY == 0):
                     who = critic_model or models.other_model(proposer)
                     tools = models.CRITIC_TOOLS if generator == "claude" else ""
@@ -823,7 +978,7 @@ then, each whole: for a recovery, a ```python signal block and a ```python detec
                 self.take_independent(rows[meta["of"]], text, meta.get("model", "by hand"))
             elif what == "lessons" and meta.get("of") in rows:
                 lessons, ok, why = check_lessons(rows[meta["of"]], text)
-                self.note(meta["of"], lessons=lessons, lessons_checked=ok, lessons_mismatch=why)
+                self.note(meta["of"], lessons=lessons, numbers_match=ok, numbers_mismatch=why)
             elif what == "critic" and meta.get("of") in rows:
                 self.note(meta["of"], critic_model=meta.get("model", "by hand"), **parse_critic(text))
             else:
@@ -851,29 +1006,33 @@ then, each whole: for a recovery, a ```python signal block and a ```python detec
 
 
 class Worker:
-    """worker.py on one block, sandboxed as the domain says."""
+    """worker.py on one block, sandboxed as the domain says. The detector's source goes in the first orders; the
+    other roles only once the worker says it is loaded, after its detector server has been forked without them."""
 
-    def __init__(self, engine, sources, block):
+    def __init__(self, engine, sources, block, roles):
         d = engine.d
         cmd, hide, path = engine._command()
         self.op_s = d.OP_S
         d.out.mkdir(parents=True, exist_ok=True)
-        self.err = open(d.out / "worker.err", "a", encoding="utf-8")
+        self.errpath = d.out / "worker.err"
+        self.err = open(self.errpath, "a", encoding="utf-8")
         self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.err, text=True,
                                   encoding="utf-8")
-        self.errpath = d.out / "worker.err"
         try:
-            self._send(dict(sources, adapter=path(d.ADAPTER), project=path(d.PROJECT) if d.PROJECT else None,
-                            block=path(block), imports=sorted(d.IMPORTS), hide=hide, timeout_s=d.CALL_S,
-                            mem_gb=d.MEM_GB))
+            self._send({"adapter": path(d.ADAPTER), "project": path(d.PROJECT) if d.PROJECT else None,
+                        "block": path(block), "imports": sorted(d.IMPORTS), "hide": hide, "timeout_s": d.CALL_S,
+                        "mem_gb": d.MEM_GB, "detector": sources.get("detector")})
             got = self._read(STARTUP_S)
+            if not got.get("loaded"):
+                raise Failed(got.get("error") or "the worker did not start")
+            self.controls = got["controls"]
+            self._send({"roles": {r: [roles.get(r, "plant"), s] for r, s in sources.items() if r != "detector"}})
+            got = self._read(STARTUP_S)
+            if not got.get("ready"):
+                raise Failed(got.get("error") or "the worker did not start")
         except Failed:
             self.close()
             raise
-        if not got.get("ready"):
-            self.close()
-            raise Failed(got.get("error") or "the worker did not start")
-        self.controls = got["controls"]
         if self.controls < 2:
             self.close()
             raise Failed(f"the adapter gives {self.controls} control arrangements: at least two are needed, one to "
@@ -925,6 +1084,14 @@ def _cut_of(stage):
     return -math.inf if c is None else c
 
 
+def _distinct(items):
+    out = []
+    for x in items:
+        if x not in out:
+            out.append(x)
+    return out
+
+
 def _found(best, plain_best, thr):
     """An item counts as found: a score over the threshold on it, and none there on the plain data."""
     return int(best is not None and best > thr and not (plain_best is not None and plain_best > thr))
@@ -937,6 +1104,9 @@ def measures(row, classes):
     for c in classes[1:]:
         if st.get(c, {}).get("gap") is not None:
             m[f"{c}_gap"] = st[c]["gap"]
+    verdicts = {c: st[c]["false_rate"]["verdict"] for c in classes if "false_rate" in st.get(c, {})}
+    if verdicts:
+        m["false_rate"] = verdicts
     if st.get("independent", {}).get("counted_gap") is not None:
         m["independent_gap"] = st["independent"]["counted_gap"]
     if "real_minus_controls" in st.get(classes[0], {}):
@@ -963,12 +1133,13 @@ def register_text(rows):
 
 
 def lessons_text(rows, last=8):
-    got = [(r["id"], r["notes"]["lessons"]) for r in rows if r.get("notes", {}).get("lessons_checked")]
-    return "\n".join(f"- {h}: {t[:600]}" for h, t in got[-last:]) or "(none yet)"
+    got = [(r["id"], r["notes"]["lessons"]) for r in rows if r.get("notes", {}).get("numbers_match")]
+    return "\n".join(f"- {h} (interpretation): {t[:600]}" for h, t in got[-last:]) or "(none yet)"
 
 
-def extract(answer):
+def extract(answer, records=None):
     """(idea dict, {role: source}) from an answer; a str saying what is missing if not."""
+    records = records or RECORDS
     idea = re.findall(r"```json\s*\n(.*?)```", answer, flags=re.S)
     if not idea:
         return "the answer needs a ```json block"
@@ -979,11 +1150,11 @@ def extract(answer):
     if not isinstance(got, dict):
         return "the JSON block is not an object"
     record = str(got.get("record", "recovery")).strip().lower()
-    if record not in RECORDS:
-        return f"unknown record kind {record!r}: recovery, observation or reasoning"
+    if record not in records:
+        return f"unknown record kind {record!r}: {', '.join(records)}"
     got["record"] = record
     files = {}
-    for role, _ in RECORDS[record]:
+    for role in records[record]:
         found = re.findall(rf"```python[ \t]+{role}[^\n]*\n(.*?)```", answer, flags=re.S)
         if not found:
             return f"a {record} needs a ```python {role} block"
@@ -994,7 +1165,8 @@ def extract(answer):
 
 
 def check_lessons(row, answer):
-    """(lessons, checked, why not): the outcome and gap the proposer states must be the measured ones."""
+    """(lessons, numbers match, why not): the outcome and gap the proposer states must be the measured ones. The
+    lessons themselves are its interpretation, never checked: they are kept and shown as that."""
     blocks = re.findall(r"```json\s*\n(.*?)```", answer, flags=re.S) or [answer]
     try:
         got = json.loads(blocks[-1])

@@ -21,7 +21,7 @@ TEST_BLOCKS = 6
 N_BLOCKS = {"quiet": 8, "noisy": 6}
 HELD_OUT = {"quiet": (7,)}      # block 7 of the quiet class is kept for a final test: the engine never sees it
 CALL_S, MEM_GB = 30, 1
-SHARE = False                   # the example's findings are not offered to real projects' proposers
+PUBLISH = False                 # the example's findings are never offered to real projects' proposers
 BASELINE = "this project's method (a sensor far above the rest in any one reading)"
 EPOCHS, SENSORS = 16, 512
 

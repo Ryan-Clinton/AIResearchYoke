@@ -22,6 +22,24 @@ def poisson_upper(k, cl=CL):
     return round(hi, 4)
 
 
+def poisson_lower(k, cl=CL):
+    """The one-sided lower bound on a Poisson mean, k events seen (0 for none)."""
+    if k == 0:
+        return 0.0
+
+    def tail(lam):          # P(X >= k)
+        term = total = math.exp(-lam)
+        for i in range(1, k):
+            term *= lam / i
+            total += term
+        return 1 - total
+    lo, hi = 0.0, float(k)
+    for _ in range(100):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if tail(mid) < 1 - cl else (lo, mid)
+    return round(lo, 4)
+
+
 def runs_needed(rate, cl=CL):
     """Held-out control runs with nothing over the threshold needed before `rate` a run is shown at `cl`:
     about 30 for 0.1. Fewer runs can set a threshold but cannot show the rate."""
@@ -44,15 +62,36 @@ def over(scores, thr):
     return sum(1 for x in scores if _value(x) > thr)
 
 
-def false_rate(held_out, calibration, thr, rate):
-    """The false rate at `thr`: measured on the held-out runs (never used to set it), with the calibration runs'
-    own count beside it for reference. `shown`: the held-out upper bound is at or under `rate`."""
+def rate(k, n):
+    """k events in n runs: the rate a run, with its 95% bounds."""
+    return {"count": k, "runs": n, "per_run": round(k / n, 4) if n else None,
+            "lower95": round(poisson_lower(k) / n, 4) if n else None,
+            "upper95": round(poisson_upper(k) / n, 4) if n else None}
+
+
+def verdict(k, n, target):
+    """"shown": the upper bound is at or under the target; "failed": the lower bound is over it (the data say the
+    rate is higher); "insufficient": neither, more control runs are needed."""
+    if not n:
+        return "insufficient"
+    if poisson_upper(k) / n <= target:
+        return "shown"
+    if poisson_lower(k) / n > target:
+        return "failed"
+    return "insufficient"
+
+
+def false_rate(held_out, calibration, thr, target, held_out_counts=None):
+    """The false rate at `thr`, measured on held-out runs that never set it: runs with anything over it (what the
+    threshold controls, and what the verdict is on) and, given each run's count over it, false candidates in all
+    (what a search would have to look at). The calibration runs' own count is beside it, for reference only."""
     k, n = over(held_out, thr), len(held_out)
-    upper = round(poisson_upper(k) / n, 4) if n else None
-    return {"held_out_runs": n, "held_out_over": k, "per_run": round(k / n, 4) if n else None,
-            "per_run_upper95": upper, "shown": bool(upper is not None and upper <= rate),
-            "runs_needed_to_show": runs_needed(rate), "target": rate,
-            "calibration_runs": len(calibration), "calibration_over": over(calibration, thr)}
+    out = {"runs_over": rate(k, n), "verdict": verdict(k, n, target), "target": target,
+           "runs_needed_to_show": runs_needed(target), "calibration_runs": len(calibration),
+           "calibration_over": over(calibration, thr)}
+    if held_out_counts is not None:
+        out["false_candidates"] = rate(sum(held_out_counts), n)
+    return out
 
 
 def interval(values, seed=0, n=2000):
