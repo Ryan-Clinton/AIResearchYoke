@@ -170,7 +170,7 @@ EXCLUSIVE_BUILT_IN = ("gpu",)          # the adapter's own resources are exclusi
 KINDS = ("finite", "service", "routine", "remote")
 CURRENT = None              # this process's job, once it has one
 SCHEMA = 1                  # the shape of the records; readers accept older ones
-CORE = "2026-11-26.6"       # this core's revision; telescopeyoke's copy names the one it carries
+CORE = "2026-12-05.1"       # this core's revision; telescopeyoke's copy names the one it carries
 
 
 def project():
@@ -187,6 +187,55 @@ def project():
     except (OSError, subprocess.SubprocessError):
         pass
     return Path.cwd()
+
+
+SCRIPT_SUFFIXES = (".py", ".sh", ".bash", ".js", ".mjs", ".ts", ".rb", ".pl", ".ps1")
+SHELLS = ("bash", "sh", "zsh", "dash")
+COMMON = Path(__file__).resolve().parents[1]      # common's checkout: its scripts are kept code too
+
+
+def scratch_code(command, cwd=None):
+    """What in a job's command is code the project does not keep, else None: a script outside its checkout (or
+    common's) or
+    git-ignored inside it (.cache/ and the like), or Python handed in as text (python -c, python - <<EOF).
+    A shell's -c string is looked into. Kept code reports its progress through jobs.job and can be read again
+    later; a scratch script does neither (telescopeyoke, 18 Nov to 2 Dec 2026: four times after being told)."""
+    import shlex
+    root, here = project().resolve(), Path(cwd or os.getcwd())
+    todo, seen = [list(command)], 0
+    while todo and seen < 20:
+        words, seen = todo.pop(), seen + 1
+        for i, word in enumerate(words):
+            name = Path(word).name.lower().removesuffix(".exe")
+            after = words[i + 1:]
+            if name in SHELLS and "-c" in after[:2]:
+                string = after[after.index("-c") + 1:][:1]
+                for line in string:
+                    try:
+                        todo.append(shlex.split(line, comments=False))
+                    except ValueError:
+                        todo.append(line.split())
+            if re.fullmatch(r"python[\d.]*", name):
+                flags = [w for w in after if w.startswith("-")][:3]
+                if "-c" in flags or (after[:1] == ["-"]):
+                    return f"Python given as text ({' '.join(words[i:i + 2])} ...)"
+            if not word.lower().endswith(SCRIPT_SUFFIXES):
+                continue
+            path = Path(word).expanduser()
+            path = path if path.is_absolute() else here / path
+            if not path.is_file():
+                continue
+            home = next((r for r in (root, COMMON) if path.resolve().is_relative_to(r)), None)
+            if home is None:
+                return f"{word} (outside {root})"
+            try:
+                ignored = subprocess.run(["git", "-C", str(home), "check-ignore", "-q", str(path.resolve())],
+                                         capture_output=True, timeout=5).returncode == 0
+            except (OSError, subprocess.SubprocessError):
+                ignored = False
+            if ignored:
+                return f"{word} (git-ignored scratch)"
+    return None
 
 
 def settings():
@@ -2334,6 +2383,11 @@ def main():
                                                                      and int(n[4:]) > 0)]
         if unknown:
             ap.error(f"unknown needs: {', '.join(unknown)} (this project's: {', '.join(resources())})")
+        loose = scratch_code(argv[cut + 1:]) if os.environ.get("CLAUDECODE") else None
+        if loose:
+            # Ryan, 5 Dec 2026, after telescopeyoke's ty bg proved it: a rule alone did not hold, a refusal did.
+            raise SystemExit(f"cj run: {loose} is code the project does not keep. Write it as a script in the "
+                             "project (tracked, reporting its steps through jobs.job), then run that.")
         result = launch(args.name, argv[cut + 1:], args.after, needs, args.kind, args.why, args.wait,
                         quiet_s=args.quiet * 60 if args.quiet else None)
         if args.wait:

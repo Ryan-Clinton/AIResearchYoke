@@ -49,6 +49,12 @@ with jobs.job("stack", steps=["measure", "register", "stack"]) as job:
 Any other language: run it through `cj run`, which writes its output as it comes and
 records how it ended.
 
+A job Claude starts runs code the project keeps: `cj run` refuses a script outside the
+project's checkout (or common's), one git-ignored inside it (`.cache/` and the like), and Python
+handed in as text (`python -c`, `python - <<EOF`). Write it as a tracked script that reports
+through `jobs.job`, then run that. (Ryan, 5 Dec 2026, after telescopeyoke's `ty bg` showed that
+a rule alone did not hold and a refusal did.)
+
 ## Where its records are
 
 Each project's jobs are in its own folder: `JOBS_HOME`, else `"home"` in the project's
