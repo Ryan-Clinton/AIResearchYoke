@@ -2290,6 +2290,10 @@ def attach():
                                                          "last_output": now, "started": now, "expect_end": None}
     j._shown, j._lazy_s, j._buffered, j._ended, j._beating = True, 0, [], False, None
     j._beat()
+    # Keep beating while this process lives: one touch here would leave a script whose single step runs
+    # longer than NOT_RESPONDING_S reported as not responding.
+    j._beating = threading.Thread(target=j._heart, daemon=True)
+    j._beating.start()
     return j
 
 
