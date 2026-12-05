@@ -204,7 +204,10 @@ def call_claude(text, project, model=None, stop=WEEKLY_STOP, tools="", budget_us
 
 
 def _claude_once(text, project, model, tools, budget_usd):
-    cmd = ["claude", "-p", "--tools", tools, "--no-session-persistence", "--output-format", "stream-json", "--verbose"]
+    # --safe-mode: none of the machine's CLAUDE.md, plugins, hooks or output styles reach the answer (Ryan's
+    # explanatory style once put an Insight box in every proposal); the subscription's sign-in is kept.
+    cmd = ["claude", "-p", "--safe-mode", "--tools", tools, "--no-session-persistence", "--output-format",
+           "stream-json", "--verbose"]
     if tools:
         cmd += ["--allowedTools", tools]
     if model:

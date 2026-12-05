@@ -983,6 +983,8 @@ kept between calls.
         recs = self.d.records()
         code = "; ".join(f"for {'a' if k[0] not in 'aeiou' else 'an'} {k}, " +
                          " and ".join(f"a ```python {r} block" for r in roles) for k, roles in recs.items() if roles)
+        example = "\n\n".join(f"```python {r}\n...\n```" for r in recs.get("recovery") or
+                                next(v for v in recs.values() if v))
         return f"""
 ## Your answer
 
@@ -996,7 +998,10 @@ First a JSON block:
  "strength_unit": "for a recovery: what strength 1 means"}}
 ```
 
-then, each whole: {code}; for reasoning, the argument in plain text.
+then, each whole: {code}; for reasoning, the argument in plain text. The role's name goes on the fence line
+itself, after `python`, for a recovery:
+
+{example}
 """
 
     def plan_request(self, n, rows=None):
@@ -1161,6 +1166,23 @@ then, each whole: {code}; for reasoning, the argument in plain text.
             self.say(f"{name}: refused ({'; '.join(problems[:5])})")
             return row
         return self.test(folder) if test else None
+
+    def retake(self, name):
+        """A saved answer (hypotheses/NAME/answer.md) taken in again and tested, without asking anyone: for an
+        answer the engine failed to read or refused, after the engine is fixed. Its request and metadata are the
+        ones it was given; the lessons and critic it was never asked for are not asked here."""
+        with self.busy():
+            row = next((r for r in self.register() if r["id"] == name), None)
+            folder = self.HYP / name
+            if row is None or not (folder / "answer.md").exists():
+                raise Failed(f"{name}: no saved answer of that name")
+            if row.get("outcome") != "failed" or row.get("failed_stage") not in ("answer", "guard"):
+                raise Failed(f"{name}: only an answer that was not read or was refused is taken again "
+                             f"({row.get('outcome')}, {row.get('failed_stage')})")
+            meta = dict(row.get("idea") or {})          # what it was asked with (and, if refused, what it said)
+            req = folder / "request.md"
+            return self.take((folder / "answer.md").read_text(encoding="utf-8"), name, dict(meta, retaken=_now()),
+                             request=req.read_text(encoding="utf-8") if req.exists() else None)
 
     def take_independent(self, row, answer, model):
         folder = Path(row["folder"])
@@ -1490,12 +1512,19 @@ def extract(answer, records=None):
     if record not in records:
         return f"unknown record kind {record!r}: {', '.join(records)}"
     got["record"] = record
-    files = {}
-    for role in records[record]:
-        found = re.findall(rf"```python[ \t]+{role}[^\n]*\n(.*?)```", answer, flags=re.S)
-        if not found:
-            return f"a {record} needs a ```python {role} block"
-        files[role] = found[-1]
+    roles = list(records[record])
+    blocks = [(label.split()[0] if label.split() else "", code)
+              for label, code in re.findall(r"```python([^\n]*)\n(.*?)```", answer, flags=re.S)]
+    files = {r: next(code for label, code in reversed(blocks) if label == r) for r in roles
+             if any(label == r for label, _ in blocks)}
+    missing = [r for r in roles if r not in files]
+    plain = [code for label, code in blocks if label not in roles]
+    if missing and len(plain) == len(missing):        # blocks with no role named, taken in the record's order
+        files.update(zip(missing, plain))
+    elif missing:
+        return (f"a {record} needs a ```python {missing[0]} block (found {len(blocks)} python blocks, "
+                f"{len(plain)} without a role named, for {len(missing)} roles)")
+    files = {r: files[r] for r in roles}
     if record == "reasoning":
         got["argument"] = re.sub(r"```json\s*\n.*?```", "", answer, count=1, flags=re.S).strip()[:20000]
     return got, files
@@ -1564,6 +1593,8 @@ def main(argv=None):
     r.add_argument("--model")
     r.add_argument("--critic-model")
     sub.add_parser("collect")
+    rt = sub.add_parser("retake", help="a saved answer the engine could not read, taken in again (no model asked)")
+    rt.add_argument("name", nargs="+")
     sub.add_parser("register")
     a = ap.parse_args(argv)
     try:
@@ -1576,6 +1607,9 @@ def main(argv=None):
             e.run(a.hypotheses, a.live, a.generator, a.model, a.critic_model)
         elif a.cmd == "collect":
             e.collect()
+        elif a.cmd == "retake":
+            for name in a.name:
+                e.retake(name)
         else:
             print(register_text(e.register()))
     except (models.Refused, Failed) as err:

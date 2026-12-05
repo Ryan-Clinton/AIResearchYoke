@@ -1040,3 +1040,58 @@ def test_a_live_run_first_asks_the_independent_versions_owed(tmp_path):
     asked.clear()
     e.run(0, live=True, ask=ask)
     assert asked == []                                            # nothing owed now
+
+
+def test_an_answer_whose_fences_name_no_role_is_read_in_the_records_order():
+    """Models often fence code as plain ```python: the blocks are then taken in the record's order (the guard
+    still refuses a signal with no plant or a detector with no detect); a block naming its role wins; a count
+    that does not match is refused, saying what was found."""
+    head = '```json\n{"record": "recovery", "name": "n", "idea": "i"}\n```\n\n'
+    sig, det = "def plant(view, strength, rng):\n    return view, []\n", "def detect(view):\n    return []\n"
+    plain = head + f"```python\n{sig}```\n\n```python\n{det}```\n"
+    _, files = engine.extract(plain, engine.RECORDS)
+    assert files == {"signal": sig, "detector": det}
+    named = head + f"```python detector\n{det}```\n\n```python\n{sig}```\n"
+    assert engine.extract(named, engine.RECORDS)[1] == {"signal": sig, "detector": det}
+    three = head + f"```python\n{sig}```\n```python\n{det}```\n```python\nx = 1\n```\n"
+    assert "3 without a role named, for 2 roles" in engine.extract(three, engine.RECORDS)
+
+
+def test_the_answer_format_shows_the_fence_and_calls_run_in_safe_mode(tmp_path, monkeypatch):
+    """The request shows the fence line itself; every claude -p call runs with --safe-mode, so no CLAUDE.md,
+    plugin, hook or output style of the machine reaches the answer."""
+    e = _engine(tmp_path, TEST_BLOCKS=2)
+    assert "```python signal\n...\n```\n\n```python detector\n...\n```" in e.answer_format()
+    seen = []
+
+    def fake(cmd, **k):
+        seen.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, stdout='{"type": "result", "result": "ok"}\n', stderr="")
+    monkeypatch.setattr(models.subprocess, "run", fake)
+    monkeypatch.setattr(models, "BLANK", tmp_path / "blank")
+    try:
+        models._claude_once("hi", "p", "claude-haiku-5-5", "", None)
+    except Exception:
+        pass
+    assert seen and "--safe-mode" in seen[0]
+
+
+def test_a_saved_answer_is_taken_in_again_without_asking(tmp_path, monkeypatch):
+    """retake: an answer the engine could not read is read again from its folder and tested, with the request
+    and metadata it was given; one that was read and tested is not taken again."""
+    e = _engine(tmp_path, TEST_BLOCKS=2)
+    answer = _answer("nothing").replace("```python signal", "```python").replace("```python detector", "```python")
+    real = engine.extract
+    monkeypatch.setattr(engine, "extract", lambda *a: "a recovery needs a ```python signal block")
+    meta = {"kind": "new", "proposer": "claude-opus-5-5", "cell": 0}
+    first = e.take(answer, "x0001_new", meta, request="the request")
+    assert first["outcome"] == "failed" and first["failed_stage"] == "answer"
+    monkeypatch.setattr(engine, "extract", real)
+    again = e.retake("x0001_new")
+    assert again["outcome"] == "no gap" and again["idea"]["proposer"] == "claude-opus-5-5"
+    assert again["idea"]["retaken"]
+    assert {r["id"]: r for r in e.register()}["x0001_new"]["outcome"] == "no gap"
+    with pytest.raises(engine.Failed, match="only an answer"):
+        e.retake("x0001_new")
+    with pytest.raises(engine.Failed, match="no saved answer"):
+        e.retake("x0009_new")

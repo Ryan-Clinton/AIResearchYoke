@@ -23,6 +23,7 @@ python ~/common/research/engine.py --domain DOMAIN.py test DIR  # one hypothesis
 python ~/common/research/engine.py --domain DOMAIN.py run       # dry: writes the next request to the inbox
 python ~/common/research/engine.py --domain DOMAIN.py run --live --hypotheses 4   # asks models (costs usage); one cell is 2 x PROPOSERS
 python ~/common/research/engine.py --domain DOMAIN.py collect   # answers saved by hand in the inbox, taken in
+python ~/common/research/engine.py --domain DOMAIN.py retake x0001_new   # a saved answer it could not read, read again (no call)
 python ~/common/research/engine.py --domain DOMAIN.py register  # the register, one line a hypothesis
 
 cd ~/common/research && /home/facepipe/CTPaperTradingDashboard/venv/bin/python3 -m pytest   # its tests, about 2 min
@@ -33,7 +34,9 @@ than a minute goes through `cj run`, as any long job. One process a project at a
 `collect` hold the project's lock for as long as they work, renewing it, and a second is refused.
 A live run first asks for the independent versions still owed (a seed's with a gap, or one whose call failed),
 then each new hypothesis: its proposal and lessons, an independent version when it shows a gap, and a critic every
-fourth request (so 13 to 19 calls for a cell of six).
+fourth request (so 13 to 19 calls for a cell of six). Each `claude -p` call runs with `--safe-mode`, so no CLAUDE.md,
+plugin, hook or output style of the machine reaches the model. Code fenced as plain ```python, with no role named,
+is taken in the record's order (signal, then detector), and the guard refuses a block in the wrong place.
 
 ## What a project gives
 
@@ -168,7 +171,7 @@ How the three projects it was designed against would fit it (none uses it yet):
 
 ## What has been checked, and what has not
 
-Checked (5 Dec 2026) by the tests, 58 of them, about 2 minutes:
+Checked (5 Dec 2026) by the tests, 61 of them, about 2 minutes:
 - the statistics, the Poisson bounds exact for large counts too, the three verdicts and the false-candidate count;
   the guard on every path;
 - held-out blocks refused, by the domain's list and by the worker itself (a project's own kind passing its own
@@ -206,7 +209,8 @@ Checked (5 Dec 2026) by the tests, 58 of them, about 2 minutes:
 - the example end to end, unsandboxed and sandboxed: its mover shows a gap confirmed by its independent version,
   its two controls show none; the manual workflow (a request written, an answer collected and tested); the live
   workflow with a stand-in model (hypothesis, independent version, lessons, critic), and a seed's owed
-  independent version asked first.
+  independent version asked first; an answer whose fences name no role read in order; a saved answer
+  taken in again; every call in safe mode.
 
 Not yet:
 - **No real project runs on it.** SignalSearchYoke still runs its own copy; `MIGRATING.md` is the plan for
