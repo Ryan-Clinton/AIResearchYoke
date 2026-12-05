@@ -334,12 +334,18 @@ class Engine:
 
     def _command(self):
         python, worker = self.d.PYTHON, str(HERE / "worker.py")
-        box = ["unshare", "--user", "--map-root-user", "--net", "--mount", "--pid", "--fork", "--mount-proc"]
+        # The worker dies with the engine, however the engine ends (cj's SIGTERM, a crash, kill -9): setpriv makes
+        # the kernel kill unshare when the engine thread that started it goes, and --kill-child has unshare's
+        # death kill the namespace's first process, which takes the rest of the namespace with it. A worker is
+        # opened and closed within one engine thread, so the thread outlives it.
+        tie = ["setpriv", "--pdeathsig", "KILL"] if shutil.which("setpriv") else []
+        box = ["unshare", "--user", "--map-root-user", "--net", "--mount", "--pid", "--fork", "--kill-child=KILL",
+               "--mount-proc"]
         sb = self.d.SANDBOX
         if sb == "none":
-            return [python, "-I", worker], False
+            return tie + [python, "-I", worker], False
         if sb == "unshare":
-            return box + [python, "-I", worker], True
+            return tie + box + [python, "-I", worker], True
         raise Failed(f"SANDBOX is {sb!r}: 'unshare' or 'none' (on Windows, run the engine inside WSL with 'unshare')")
 
     def worker(self, sources, block, record="recovery"):

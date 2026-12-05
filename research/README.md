@@ -161,7 +161,8 @@ How the three projects it was designed against would fit it (none uses it yet):
   path and the locale, and a HOME of its own in `OUT/home`, which libraries such as astropy read as they are
   imported), so no key or token of the launching process ever enters its
   memory; a directory kept open would reach under the hiding, and deleting variables inside would not take them
-  out of memory. In the sandbox it has no network, no home folders, drives, `/tmp`,
+  out of memory. It dies with the engine however the engine ends (`setpriv --pdeathsig` on `unshare`, and
+  `unshare --kill-child`), since the sandbox's first process ignores SIGTERM as any namespace's init does. In the sandbox it has no network, no home folders, drives, `/tmp`,
   `/var/tmp` or `/dev/shm`, no environment, and cannot import a module not loaded before the files were hidden.
   The hiding is locked (a nested user and mount namespace, an unprivileged id, no capabilities, no new
   privileges), so code reaching libc past the guard cannot undo it. Each call runs in its own child that cannot
@@ -175,7 +176,7 @@ How the three projects it was designed against would fit it (none uses it yet):
 
 ## What has been checked, and what has not
 
-Checked (5 Dec 2026) by the tests, 63 of them, about 2 minutes:
+Checked (5 Dec 2026) by the tests, 64 of them, about 2 minutes:
 - the statistics, the Poisson bounds exact for large counts too, the three verdicts and the false-candidate count;
   the guard on every path;
 - held-out blocks refused, by the domain's list and by the worker itself (a project's own kind passing its own
@@ -202,7 +203,7 @@ Checked (5 Dec 2026) by the tests, 63 of them, about 2 minutes:
 - a project's own kind of record, end to end, and asking a stream in order (one worker a block, the role once a
   place on the adapter's view of that place and nothing later, no controls when not wanted, each answer's cost); data with no-data values (NaN) planted in, a planting refused if
   it makes a value no-data or fills one; the worker's HOME its own; each trial keeping what was
-  planted;
+  planted; a worker busy in a call killed with its engine when cj stops the engine;
 - the sandbox against code written to get out, the guard bypassed: it sees no home folders or drives; cannot
   unmount the hiding, write to `/var/tmp`, `/dev/shm`, `/tmp`, `/`, `/etc` or `/usr`, fork, or reach the
   network; a detector searching its memory finds no planted truth, no other copy of the data and nothing saying

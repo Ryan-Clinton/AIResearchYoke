@@ -8,6 +8,8 @@ import re
 import shutil
 import subprocess
 import sys
+import signal
+import time
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -1136,3 +1138,43 @@ def test_each_trial_keeps_what_was_planted(tmp_path):
     stored = [json.loads(p.read_text(encoding="utf-8")) for p in (folder / "stages").rglob("*.json")]
     items = [it for s in stored for t in s["result"].get("trials_by", {}).values() for it in t["items"]]
     assert items and all("truth" in it and it["truth"] is not None for it in items)
+
+
+@SANDBOXED
+def test_a_worker_dies_with_its_engine(tmp_path):
+    """An engine stopped by SIGTERM (as cj stops a job) while its worker is busy in a call leaves no worker
+    behind: the sandbox's first process, which ignores SIGTERM as a namespace's init does, is killed with it."""
+    dom = _domain(tmp_path, SANDBOX="unshare", TEST_BLOCKS=2, CALL_S=600)
+    script = tmp_path / "hold.py"
+    busy = "def detect(view):\\n    x = 0\\n    while x >= 0:\\n        x += 1\\n    return []\\n"
+    script.write_text(
+        "import sys, threading, time\n"
+        f"sys.path.insert(0, {str(HERE)!r})\n"
+        "import engine\n"
+        f"e = engine.Engine({str(dom)!r}, say=lambda *a, **k: None)\n"
+        f"w = e.worker({{'detector': '{busy}'}}, e.d.blocks_of('quiet')[0])\n"
+        "threading.Thread(target=lambda: w.ask({'op': 'detect'}), daemon=True).start()\n"
+        "time.sleep(3)\n"
+        "print(w.p.pid, flush=True)\n"
+        "time.sleep(600)\n", encoding="utf-8")
+    p = subprocess.Popen([sys.executable, str(script)], stdout=subprocess.PIPE, text=True)
+    try:
+        top = int(p.stdout.readline())
+        tree, todo = [top], [top]
+        while todo:
+            kids = Path(f"/proc/{todo.pop()}/task").glob("*/children")
+            for k in kids:
+                got = [int(x) for x in k.read_text().split()]
+                tree += got
+                todo += got
+        assert len(tree) >= 3                                    # setpriv's unshare, the worker, its judge
+        p.send_signal(signal.SIGTERM)
+        p.wait(timeout=30)
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline and any(Path(f"/proc/{x}").exists() for x in tree):
+            time.sleep(0.2)
+        left = [x for x in tree if Path(f"/proc/{x}").exists()
+                and "zombie" not in Path(f"/proc/{x}/status").read_text().lower()]
+        assert left == [], left
+    finally:
+        p.kill()
