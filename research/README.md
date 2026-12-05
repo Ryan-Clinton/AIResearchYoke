@@ -32,8 +32,10 @@ cd ~/common/research && /home/facepipe/CTPaperTradingDashboard/venv/bin/python3 
 The engine runs on the project's own Python (numpy needed; `anthropic` only for `--generator api`). A run of more
 than a minute goes through `cj run`, as any long job. One process a project at a time: `run`, `seed`, `test` and
 `collect` hold the project's lock for as long as they work, renewing it, and a second is refused.
-A live run first asks for the independent versions still owed (a seed's with a gap, or one whose call failed),
-then each new hypothesis: its proposal and lessons, an independent version when it shows a gap, and a critic every
+A live run first asks for what earlier hypotheses are still owed (the register's `follow_up_owed`): independent
+versions (a seed's with a gap, or one whose call failed), then the lessons and critic a model's hypothesis never
+got (its answer taken in again by `retake`, or the run stopped), so every hypothesis's workflow is completed before
+a comparison of conditions counts it. Then each new hypothesis: its proposal and lessons, an independent version when it shows a gap, and a critic every
 fourth request (so 13 to 19 calls for a cell of six). Each `claude -p` call runs with `--safe-mode`, so no CLAUDE.md,
 plugin, hook or output style of the machine reaches the model. Code fenced as plain ```python, with no role named,
 is taken in the record's order (signal, then detector), and the guard refuses a block in the wrong place.
@@ -172,7 +174,7 @@ How the three projects it was designed against would fit it (none uses it yet):
 
 ## What has been checked, and what has not
 
-Checked (5 Dec 2026) by the tests, 61 of them, about 2 minutes:
+Checked (5 Dec 2026) by the tests, 62 of them, about 2 minutes:
 - the statistics, the Poisson bounds exact for large counts too, the three verdicts and the false-candidate count;
   the guard on every path;
 - held-out blocks refused, by the domain's list and by the worker itself (a project's own kind passing its own
@@ -211,7 +213,7 @@ Checked (5 Dec 2026) by the tests, 61 of them, about 2 minutes:
   its two controls show none; the manual workflow (a request written, an answer collected and tested); the live
   workflow with a stand-in model (hypothesis, independent version, lessons, critic), and a seed's owed
   independent version asked first; an answer whose fences name no role read in order; a saved answer
-  taken in again; every call in safe mode.
+  taken in again, owed its lessons, which the next live run asks; every call in safe mode.
 
 Not yet:
 - **No real project runs on it.** SignalSearchYoke still runs its own copy; `MIGRATING.md` is the plan for

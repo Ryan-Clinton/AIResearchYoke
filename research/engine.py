@@ -870,6 +870,9 @@ class Engine:
         for r in rows.values():
             if r.get("record") == "reasoning" and r.get("outcome") != "failed" and "plausibility" in r.get("notes", {}):
                 r["outcome"] = "argued" if r["notes"]["plausibility"] >= 3 else "argued against"
+            owed = owed_follow_up(r)
+            if owed:
+                r["follow_up_owed"] = owed
         return list(rows.values())
 
     def note(self, hid, **fields):
@@ -1220,7 +1223,7 @@ itself, after `python`, for a recovery:
             ask = PROVIDERS[generator](self.d.NAME)
         self.queue_domain_questions()
         if live and generator != "manual":
-            self._ask_owed(ask, model)
+            self._ask_owed(ask, model, generator)
         have = [int(p.name[1:5]) for p in self.HYP.glob("x[0-9][0-9][0-9][0-9]_*")] if self.HYP.exists() else []
         start = 1 + max(have, default=0)
         for n in range(start, start + n_hyp):
@@ -1244,23 +1247,31 @@ itself, after `python`, for a recovery:
                     lessons, ok, why = check_lessons(row, ask(self.lessons_request(row), proposer, ""))
                     self.note(row["id"], lessons=lessons, numbers_match=ok, numbers_mismatch=why)
                 if row and (row.get("record") == "reasoning" or n % CRITIC_EVERY == 0):
-                    who = critic_model or models.other_model(proposer)
-                    tools = models.CRITIC_TOOLS if generator == "claude" else ""
-                    crit = ask(self.critic_request(row), who, tools)
-                    self.NOTES.mkdir(parents=True, exist_ok=True)
-                    (self.NOTES / f"critic_{n:04d}.md").write_text(
-                        f"<!-- critic: {who}; proposer: {proposer} ({generator}); web search: "
-                        f"{'yes' if tools else 'no'} -->\n" + crit, encoding="utf-8")
-                    self.note(row["id"], critic_model=who, **parse_critic(crit))
+                    self._critic(row, n, proposer, ask, critic_model, generator)
             except RuntimeError as e:
                 self.say(f"  {name}: a call failed: {str(e)[-300:]}")
 
-    def _ask_owed(self, ask, model):
-        """Independent versions still owed (a seed's with a gap, or one whose call failed), asked before any new
-        hypothesis: each of a model other than its proposer, a seed's of the proposers in turn. Its request in the
-        inbox, if any, is marked taken."""
-        owed = [r for r in self.register() if r.get("outcome") != "failed"
-                and str(r.get("stages", {}).get("independent", {}).get("status", "")).startswith("pending")]
+    def _ask_owed(self, ask, model, generator="claude"):
+        """What earlier hypotheses are still owed, asked before any new one: independent versions (a seed's with a
+        gap, or one whose call failed), each of a model other than its proposer, a seed's of the proposers in turn,
+        its inbox request marked taken; then the lessons and critic a model's hypothesis never got (its answer
+        taken in again by `retake`, or the run stopped), as the live run would have asked them."""
+        owed = [r for r in self.register() if "independent" in r.get("follow_up_owed", ())]
+        self._ask_independents(owed, ask, model)
+        for row in self.register():
+            todo = [x for x in row.get("follow_up_owed", ()) if x != "independent"]
+            proposer = row.get("idea", {}).get("proposer")
+            try:
+                if "lessons" in todo:
+                    self.say(f"{row['id']}: asking {model or proposer} for its lessons", flush=True)
+                    lessons, ok, why = check_lessons(row, ask(self.lessons_request(row), model or proposer, ""))
+                    self.note(row["id"], lessons=lessons, numbers_match=ok, numbers_mismatch=why)
+                if "critic" in todo:
+                    self._critic(row, int(row["id"][1:5]), proposer, ask, None, generator)
+            except RuntimeError as e:
+                self.say(f"  {row['id']}: a call failed: {str(e)[-300:]}")
+
+    def _ask_independents(self, owed, ask, model):
         for i, row in enumerate(owed):
             proposer = row.get("idea", {}).get("proposer")
             who = model or (models.other_model(proposer) if proposer and proposer != "by hand"
@@ -1273,6 +1284,16 @@ itself, after `python`, for a recovery:
                 continue
             if (self.INBOX / f"{row['id']}.independent.md").exists():
                 (self.INBOX / f"{row['id']}.independent.taken").write_text(_now(), encoding="utf-8")
+
+    def _critic(self, row, n, proposer, ask, critic_model, generator):
+        who = critic_model or models.other_model(proposer)
+        tools = models.CRITIC_TOOLS if generator == "claude" else ""
+        crit = ask(self.critic_request(row), who, tools)
+        self.NOTES.mkdir(parents=True, exist_ok=True)
+        (self.NOTES / f"critic_{n:04d}.md").write_text(
+            f"<!-- critic: {who}; proposer: {proposer} ({generator}); web search: "
+            f"{'yes' if tools else 'no'} -->\n" + crit, encoding="utf-8")
+        self.note(row["id"], critic_model=who, **parse_critic(crit))
 
     def collect(self):
         """Answers saved by hand beside their requests in the inbox, taken in by what they answer."""
@@ -1487,7 +1508,8 @@ def register_text(rows):
                      + "".join(f"; {k} {v}" for k, v in r.get("measures", {}).items())
                      + (f"; critic plausibility {n['plausibility']}/5, prior art: {n.get('prior_art')}"
                         if "plausibility" in n else "")
-                     + (f". By strength: {curve}" if curve else ""))
+                     + (f". By strength: {curve}" if curve else "")
+                     + (f". Follow-up not yet asked: {', '.join(r['follow_up_owed'])}" if r.get("follow_up_owed") else ""))
     return "\n".join(lines) or "(nothing tested yet)"
 
 
@@ -1549,6 +1571,24 @@ def check_lessons(row, answer):
     if said != want:
         return lessons, False, f"gap {got.get('gap')} is not {want}"
     return lessons, True, None
+
+
+def owed_follow_up(row):
+    """What a hypothesis is still owed of its workflow: "independent" (its stage pending), and for a model's
+    request (x0001_...), "lessons" (tested, not reasoning, none noted) and "critic" (on a critic's turn, every
+    CRITIC_EVERY-th request or any reasoning, none noted). Hand-written ones are owed only an independent version."""
+    notes, owed = row.get("notes", {}), []
+    if row.get("outcome") != "failed" and \
+            str(row.get("stages", {}).get("independent", {}).get("status", "")).startswith("pending"):
+        owed.append("independent")
+    proposer = (row.get("idea") or {}).get("proposer")
+    m = re.match(r"x(\d{4})_", row.get("id", ""))
+    if m and proposer and proposer != "by hand":
+        if row.get("outcome") != "failed" and row.get("record") != "reasoning" and "lessons" not in notes:
+            owed.append("lessons")
+        if (row.get("record") == "reasoning" or int(m.group(1)) % CRITIC_EVERY == 0) and "critic_model" not in notes:
+            owed.append("critic")
+    return owed
 
 
 def parse_critic(answer):

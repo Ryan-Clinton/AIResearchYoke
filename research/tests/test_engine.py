@@ -1095,3 +1095,33 @@ def test_a_saved_answer_is_taken_in_again_without_asking(tmp_path, monkeypatch):
         e.retake("x0001_new")
     with pytest.raises(engine.Failed, match="no saved answer"):
         e.retake("x0009_new")
+
+
+@SANDBOXED
+def test_a_retaken_answer_is_owed_its_lessons_and_a_live_run_asks_them(tmp_path, monkeypatch):
+    """An answer taken in again by retake never had its lessons asked: the register says what is owed, and the
+    next live run asks for it (the proposer's lessons; a critic only on a critic's turn) before anything new."""
+    e = _engine(tmp_path, SANDBOX="unshare", TEST_BLOCKS=2)
+    real = engine.extract
+    monkeypatch.setattr(engine, "extract", lambda *a: "unreadable")
+    e.take(_answer("nothing"), "x0001_new", {"kind": "new", "proposer": "claude-opus-5-5", "cell": 0},
+           request="the request")
+    monkeypatch.setattr(engine, "extract", real)
+    e.retake("x0001_new")
+    row = {r["id"]: r for r in e.register()}["x0001_new"]
+    assert row["follow_up_owed"] == ["lessons"]
+    assert "Follow-up not yet asked: lessons" in engine.register_text([row])
+    asked = []
+
+    def ask(text, model, tools):
+        asked.append(model)
+        r = {r["id"]: r for r in e.register()}["x0001_new"]
+        return "```json\n" + json.dumps({"outcome": r["outcome"], "gap": r["measures"].get("gap", []),
+                                         "lessons": "l"}) + "\n```"
+    e.run(0, live=True, ask=ask)
+    assert asked == ["claude-opus-5-5"]
+    row = {r["id"]: r for r in e.register()}["x0001_new"]
+    assert "follow_up_owed" not in row and row["notes"]["numbers_match"] is True
+    assert engine.owed_follow_up({"id": "x0004_new", "outcome": "failed", "idea": {"proposer": "claude-opus-5-5"}}) \
+        == ["critic"]
+    assert engine.owed_follow_up({"id": "seed_x", "outcome": "no gap", "idea": {}}) == []
