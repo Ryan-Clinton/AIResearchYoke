@@ -51,7 +51,7 @@ the `VIEWPOINTS` and `ASSUMPTIONS` requests rotate through. Optional, with the e
 |---|---|---|
 | `REQUIRED` | the main class | the classes where a gap must show before anything goes further (never empty) |
 | `FALSE_RATE_GATE` | `"stop_failed"` | what the held-out false-rate verdict blocks: `"record"` (nothing), `"stop_failed"` (a failed one), `"must_show"` (anything not shown) |
-| `accept(cls, stage)` | none | the project's own acceptance of a class's stage (false candidates a day, say): None, or why not; a refusal stops it as the gate does |
+| `accept(cls, stage)` | none | the project's own acceptance of a class's stage (false candidates a day, say): None, or why not; a refusal stops it as the gate does. `stage["tried"]` is how many hypotheses of the kind have been tried, this one included (below) |
 | `SCREEN` | none (off) | `{"strengths": some of STRENGTHS, "blocks": N, "audit_every": K}`: those strengths on the main class's first N blocks first; a hypothesis whose detector finds under `GAP_DETECTOR` at every one is "screened out (not fully tested)", kept in the register with its measures; one in K of those (chosen by its id) is tested in full anyway, so the screen's misses can be counted. The full test reuses the screen's trials (the same seeds) |
 | `CONTROL_SPLIT` | `"arrangement"` | how the false rate is kept apart from the threshold: `"arrangement"` (odd control runs of the same blocks: screening) or `"block"` (one run of each block the threshold was not set on) |
 | `REPLICATE` | the required classes | the classes where the independent version must confirm the gap: within `REQUIRED`; empty for none (then everything is "unreplicated") |
@@ -116,6 +116,13 @@ How the three projects it was designed against would fit it (none uses it yet):
   each with its 95% bounds, and a verdict on the runs: "shown" (the upper bound is within RATE), "failed" (the
   lower bound is over it) or "insufficient". Showing 0.1 a run takes about 30 held-out runs with nothing over;
   ten blocks of two held-out controls cannot, and the ledger says so. No outcome says "validated".
+- **How many were tried is counted, not the project's to remember.** The more hypotheses are tried, the likelier
+  one passes by chance. Each acceptance is given `tried`: `{"kind": n, "class": {cls: n}}`, this hypothesis
+  included, counted from the register: code failures left out, screened-out ones in (a screen is a draw from the
+  same pool), a hypothesis tested again or given an independent version counted once, and a class counting those
+  that looked at its data. The ledger keeps it beside the verdict, and a project's own kind gets it in its
+  `evaluate`'s context. The bar that rises with it is the project's, in `accept`; per kind is the count for a
+  final test on held-out data, which every hypothesis tried was a candidate for.
 - **A result is what ran it.** Each block's runs are kept with a key of everything that could change them (the
   hypothesis's code, the block's file contents by SHA-256, the adapter, worker, the engine's trial and seed code
   and `DEPENDS`, the limits and imports, the interpreter and numpy, the sandbox) and the provenance of each run that
@@ -197,7 +204,7 @@ Checked (5 Dec 2026) by the tests, 64 of them, about 2 minutes:
   cannot test, seed, collect or run it;
 - a cell's task and memory unchanged by results arriving during it, its order shuffled, each request's text kept;
   requests numbered from 1, and the first 2 x PROPOSERS a run writes are exactly the first cell;
-- the project's acceptance stopping a gap; the false rate measured on separate blocks; replication settings
+- the project's acceptance stopping a gap, and told how many of the kind were tried; the false rate measured on separate blocks; replication settings
   checked, and "unreplicated" said in the outcome and on every lead;
 - data contents changed with their times kept are seen, and a touch alone reruns nothing;
 - a project's own kind of record, end to end, and asking a stream in order (one worker a block, the role once a

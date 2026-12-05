@@ -765,6 +765,30 @@ def test_the_project_can_refuse_a_gap(tmp_path):
     assert "independent_quiet" not in r["stages"]
 
 
+def test_the_project_is_told_how_many_were_tried(tmp_path):
+    """R14b: the project's acceptance, and a kind of its own, see how many hypotheses of the kind have been tried,
+    this one included: code failures do not count, a hypothesis tested again counts once, and a class counts the
+    ones that looked at its data."""
+    e = _engine(tmp_path, TEST_BLOCKS=2)
+    first = e.test(_hyp(tmp_path, "drift", "h1"))
+    assert first["stages"]["quiet"]["tried"] == {"kind": 1, "class": {c: 1 for c in e.d.CLASSES}}
+    broken = _hyp(tmp_path, "single", "h2")
+    (broken / "detector.py").write_text("def detect(view):\n    raise ValueError('broken')\n", encoding="utf-8")
+    assert e.test(broken)["outcome"] == "failed"
+    again = e.test(_hyp(tmp_path, "drift", "h1b"))
+    looked = {c: 1 + (c in first["stages"]) for c in e.d.CLASSES}
+    assert again["stages"]["quiet"]["tried"] == {"kind": 2, "class": looked}
+    assert e.test(tmp_path / "h1")["stages"]["quiet"]["tried"]["kind"] == 2       # tested again: still once
+    ledger = [r for r in engine._jsonl(e.LEDGER) if r.get("stage") == "quiet"]
+    assert ledger[-1]["tried"]["kind"] == 2
+    p = _engine(tmp_path / "p", SPREAD, TEST_BLOCKS=2)
+    folder = tmp_path / "s1"
+    folder.mkdir()
+    (folder / "idea.json").write_text(json.dumps({"record": "spread", "name": "s"}), encoding="utf-8")
+    (folder / "stat.py").write_text("def stat(view):\n    return {'value': 1.0}\n", encoding="utf-8")
+    assert p.test(folder)["tried"]["kind"] == 1
+
+
 def test_controls_from_separate_blocks(tmp_path):
     """R15: with CONTROL_SPLIT "block" the threshold is set on some blocks and tested on one run of each other
     block, and the ledger says which way it was measured."""

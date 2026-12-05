@@ -618,12 +618,14 @@ class Engine:
         if screen:
             out["screen"] = True
         elif not given:
+            out["tried"] = self.tried("recovery", hid)
             out["gate"]["project"] = self.d.accept(name, out)
             out["gate"]["passes"] = out["gate"]["passes"] and not out["gate"]["project"]
         self._ledger(hid, f"screen:{name}" if screen else name, ran, blocks=out["blocks"], threshold=out["threshold"],
                      baseline_cut=out["baseline_cut"], strengths=[self.d.STRENGTHS[i] for i in idxs],
                      gap=g, gap_against=self.d.BASELINE, false_rate=fr, baseline_false_rate=out["baseline_false_rate"],
                      gate=out["gate"], project_measures=out.get("project_measures"),
+                     **({"tried": out["tried"]} if "tried" in out else {}),
                      shas={k: _sha(v) for k, v in sources.items()})
         return out, done
 
@@ -692,13 +694,14 @@ class Engine:
                 row["outcome"] = "real differs from controls" if main["differs"] else "no difference from controls"
             elif record in self.d.EXPERIMENTS:
                 stage = record
+                tried = row["tried"] = self.tried(record, hid)
                 got = self.d.EXPERIMENTS[record]["evaluate"](
                     self, {"folder": folder, "hid": hid, "record": record, "sources": sources, "by_class": by_class,
-                           "workers": workers})
+                           "workers": workers, "tried": tried})
                 row["stages"].update(got.get("stages", {}))
                 row["outcome"] = str(got["outcome"])
                 self._ledger(hid, record, None, outcome=row["outcome"], stages=got.get("stages", {}),
-                             shas=row["shas"])
+                             tried=tried, shas=row["shas"])
             else:
                 self._recovery(row, folder, hid, sources, by_class, workers, search)
                 stage = row.pop("_stage", stage)
@@ -861,6 +864,19 @@ class Engine:
             self.CROSS.write_text(json.dumps(matrix, indent=1), encoding="utf-8")
             self._ledger(hid, "cross", [self.provenance()], blocks=blocks, threshold=_finite(thr), signals=list(got))
         return got
+
+    def tried(self, record, hid):
+        """How many hypotheses of a kind have been tried, this one (`hid`) included, for a bar that rises with
+        the number of draws: {"kind": n, "class": {cls: n}}. Every row of the kind counts but code failures (a
+        screened-out one too: a screen is a draw from the same pool); a hypothesis counts once, since its
+        independent version is a stage of its row; it counts in a class when it looked at that class's data
+        (a stage named by the class, or the screen, which runs on the main class)."""
+        hid = hid.split(":")[0]
+        rows = [r for r in self.register() if r.get("record", "recovery") == record and r.get("outcome") != "failed"
+                and r["id"] != hid]
+        c0 = self.d.CLASSES[0]
+        looked = lambda r, c: c in r.get("stages", {}) or (c == c0 and "screen" in r)
+        return {"kind": len(rows) + 1, "class": {c: sum(1 for r in rows if looked(r, c)) + 1 for c in self.d.CLASSES}}
 
     # --- the register, questions and what is published -------------------------------------
 
