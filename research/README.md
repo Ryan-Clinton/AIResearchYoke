@@ -119,7 +119,8 @@ How the three projects it was designed against would fit it (none uses it yet):
 - **A result is what ran it.** Each block's runs are kept with a key of everything that could change them (the
   hypothesis's code, the block's file contents by SHA-256, the adapter, worker, the engine's trial and seed code
   and `DEPENDS`, the limits and imports, the interpreter and numpy, the sandbox) and the provenance of each run that
-  added to it (when, common's commit, the code hashes). Its trials are kept one a strength, so a strength
+  added to it (when, common's commit, the code hashes). Each trial keeps every planted item as the adapter's
+  `truth()` gave it, so where an idea planted can be checked without running it again. Its trials are kept one a strength, so a strength
   added, or one a screen already ran, runs only what is missing. A change reruns only what it touches; an
   interrupted stage resumes at the blocks not yet kept. The baseline's plain runs on a block (the true
   arrangement and every control) do not depend on the hypothesis: they are kept once a block in `OUT/baseline`,
@@ -174,7 +175,7 @@ How the three projects it was designed against would fit it (none uses it yet):
 
 ## What has been checked, and what has not
 
-Checked (5 Dec 2026) by the tests, 62 of them, about 2 minutes:
+Checked (5 Dec 2026) by the tests, 63 of them, about 2 minutes:
 - the statistics, the Poisson bounds exact for large counts too, the three verdicts and the false-candidate count;
   the guard on every path;
 - held-out blocks refused, by the domain's list and by the worker itself (a project's own kind passing its own
@@ -200,7 +201,8 @@ Checked (5 Dec 2026) by the tests, 62 of them, about 2 minutes:
 - data contents changed with their times kept are seen, and a touch alone reruns nothing;
 - a project's own kind of record, end to end, and asking a stream in order (one worker a block, the role once a
   place on the adapter's view of that place and nothing later, no controls when not wanted, each answer's cost); data with no-data values (NaN) planted in, a planting refused if
-  it makes a value no-data or fills one; the worker's HOME its own;
+  it makes a value no-data or fills one; the worker's HOME its own; each trial keeping what was
+  planted;
 - the sandbox against code written to get out, the guard bypassed: it sees no home folders or drives; cannot
   unmount the hiding, write to `/var/tmp`, `/dev/shm`, `/tmp`, `/`, `/etc` or `/usr`, fork, or reach the
   network; a detector searching its memory finds no planted truth, no other copy of the data and nothing saying

@@ -1125,3 +1125,14 @@ def test_a_retaken_answer_is_owed_its_lessons_and_a_live_run_asks_them(tmp_path,
     assert engine.owed_follow_up({"id": "x0004_new", "outcome": "failed", "idea": {"proposer": "claude-opus-5-5"}}) \
         == ["critic"]
     assert engine.owed_follow_up({"id": "seed_x", "outcome": "no gap", "idea": {}}) == []
+
+
+def test_each_trial_keeps_what_was_planted(tmp_path):
+    """A stored trial keeps each item's truth as the adapter gave it, so where an idea planted can be checked
+    afterwards without running its code."""
+    e = _engine(tmp_path, TEST_BLOCKS=2)
+    folder = _hyp(tmp_path, "drift")
+    e.test(folder, search=False)
+    stored = [json.loads(p.read_text(encoding="utf-8")) for p in (folder / "stages").rglob("*.json")]
+    items = [it for s in stored for t in s["result"].get("trials_by", {}).values() for it in t["items"]]
+    assert items and all("truth" in it and it["truth"] is not None for it in items)

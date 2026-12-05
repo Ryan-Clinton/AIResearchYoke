@@ -31,7 +31,8 @@ and answers a line out. It
    - "base_plain": that kept copy given back, so a trial does not run the plain baseline again;
    - "trial": the signal's plant(view, rng, strength) on copies of the plain arrays in the true arrangement; the
      arrays it changed come back as raw bytes of the same shapes and types, and what it says it planted (its
-     truth) as JSON, checked by the adapter's truth() and, if it has one, verify(). Then the baseline on the
+     truth) as JSON, checked by the adapter's truth() and, if it has one, verify() (each item kept with the trial's
+     result as its "truth"). Then the baseline on the
      planted arrays here, and the detector on them in the judge. For each planted item: the best detector and
      baseline scores on it, planted and plain (engine.py does not count an item either already had on the plain
      data);
@@ -77,6 +78,15 @@ CLONE_NEWNS, CLONE_NEWUSER = 0x00020000, 0x10000000
 PR_SET_NO_NEW_PRIVS = 38
 PR_SET_DUMPABLE = 4
 INNER_UID = 1000
+
+
+def _plain_json(x):
+    """What was planted, as the adapter's truth() gave it, kept with the trial so a project can see where an idea
+    planted without running its code again: JSON as is, anything else as text."""
+    try:
+        return json.loads(json.dumps(x))
+    except (TypeError, ValueError):
+        return str(x)[:2000]
 
 
 def _reply(out, obj):
@@ -525,7 +535,8 @@ def main():
                     continue
                 pbase = plain_baseline()
                 _reply(out, {"items": [{"detector": _best(dets, it, ad.hit), "detector_plain": _best(pdets, it, ad.hit),
-                                        "baseline": _best(base, it, ad.hit), "baseline_plain": _best(pbase, it, ad.hit)}
+                                        "baseline": _best(base, it, ad.hit), "baseline_plain": _best(pbase, it, ad.hit),
+                                        "truth": _plain_json(it)}
                                        for it in items],
                              "changed": changed,
                              "cost": {"plant": cost, "detect": dcost, "baseline_s": base_s,
