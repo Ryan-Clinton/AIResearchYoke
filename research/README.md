@@ -119,7 +119,10 @@ How the three projects it was designed against would fit it (none uses it yet):
   "analysed" (now) apart, so reused results are never stamped with code that did not make them. The domain file
   as a whole is not in the key (rewording its brief would rerun hours of trials); the settings that change runs
   are, one by one. Code of the project's that its adapter uses and `DEPENDS` does not name is not seen: naming it
-  is the project's part.
+  is the project's part. A seed's result (`seed`) is kept only while what it rests on is unchanged: the seed's
+  files, the domain file, the engine's code, the adapter and `DEPENDS`, the interpreter, how it was asked and every
+  block's data (its `tested_by`); a seed that failed is tried again. Rerunning one reuses its stored blocks that
+  still match.
 - **The memory's worth can be measured.** Requests come in cells of 2 x len(PROPOSERS): every proposer is asked once
   with the register and once without, for the same task. A cell is fixed at its first request and kept
   (`OUT/cells/`): its kind, viewpoint, assumption, parents, and the memory text and parents' text as they were
@@ -162,8 +165,9 @@ How the three projects it was designed against would fit it (none uses it yet):
 
 ## What has been checked, and what has not
 
-Checked (5 Dec 2026) by the tests, 55 of them, about 2 minutes:
-- the statistics, the three verdicts and the false-candidate count; the guard on every path;
+Checked (5 Dec 2026) by the tests, 57 of them, about 2 minutes:
+- the statistics, the Poisson bounds exact for large counts too, the three verdicts and the false-candidate count;
+  the guard on every path;
 - held-out blocks refused, by the domain's list and by the worker itself (a project's own kind passing its own
   blocks cannot reach one); the gates (`must_show` stops a gap whose false rate is not shown; the noisy class
   required); replication in both classes; a planting that lies refused by the adapter's `verify`;
@@ -171,7 +175,8 @@ Checked (5 Dec 2026) by the tests, 55 of them, about 2 minutes:
   the strengths and blocks the screen did not, with the same results as without a screen; one in `audit_every`
   of the screened-out tested in full; `SCREEN` checked; the baseline run once a block and reused by the next
   hypothesis, run again when the data or the adapter change, two at once leaving one whole copy;
-- stored blocks reused with their own provenance; a lost block, a changed data file and a changed `DEPENDS` file
+- a seed tested again when its code, the settings or how it was asked change, or when it failed, its stored blocks
+  reused; stored blocks reused with their own provenance; a lost block, a changed data file and a changed `DEPENDS` file
   each rerun exactly what they touch;
 - the balanced request design, and "parents" told from "none"; lessons shown as interpretation; publishing off
   by default, scrubbed, with negative outcomes and provenance, receiving optional;

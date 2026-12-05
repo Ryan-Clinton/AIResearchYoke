@@ -63,6 +63,22 @@ def _hyp(tmp_path, seed, name=None):
 
 # --- statistics -------------------------------------------------------------------
 
+def test_poisson_bounds_hold_for_large_counts():
+    """Summed in logs: exp(-mean) alone is 0 past a mean of about 745, which held both bounds there. The exact
+    values (from the chi-square quantiles) for 1000 and 5000; near the normal approximation beyond."""
+    assert stats.poisson_upper(1000) == pytest.approx(1053.60, abs=0.02)
+    assert stats.poisson_lower(1000) == pytest.approx(948.56, abs=0.02)
+    assert stats.poisson_upper(5000) == pytest.approx(5117.89, abs=0.02)
+    assert stats.poisson_lower(5000) == pytest.approx(4884.26, abs=0.02)
+    last = 0.0
+    for k in (600, 740, 750, 800, 2000, 20000):
+        up, lo = stats.poisson_upper(k), stats.poisson_lower(k)
+        z = 1.645 * k ** 0.5
+        assert lo < k < up and abs(up - k - z) < 3 and abs(k - lo - z) < 3 and up > last
+        last = up
+    assert stats.rate(2000, 30)["upper95"] > 2000 / 30
+
+
 def test_poisson_bounds_and_runs_needed():
     assert stats.poisson_upper(0) == pytest.approx(2.9957, abs=1e-3)
     assert stats.poisson_upper(1) == pytest.approx(4.7439, abs=1e-3)
@@ -959,3 +975,40 @@ def test_a_domain_sets_how_many_workers_run_at_once(tmp_path, monkeypatch):
     for bad in (0, -1, 1.5, "6", True):
         with pytest.raises(engine.Failed, match="WORKERS"):
             _engine(tmp_path / "bad", TEST_BLOCKS=2, WORKERS=bad)
+
+
+def test_a_seed_is_tested_again_when_what_it_rests_on_changes(tmp_path, monkeypatch):
+    """A seed's last result is kept only while its files, the domain's settings, the engine, the data and how it
+    was asked are the same, and it did not fail; a rerun keeps the stored blocks that still match."""
+    seeds = tmp_path / "seeds"
+    shutil.copytree(SEEDS / "nothing", seeds / "nothing")
+    shutil.copytree(SEEDS / "nothing", seeds / "broken")
+    (seeds / "broken" / "detector.py").write_text("import os\n", encoding="utf-8")       # refused by the guard
+    tested = []
+    real = engine.Engine.test
+    monkeypatch.setattr(engine.Engine, "test", lambda self, folder, *a, **k: tested.append(Path(folder).name)
+                        or real(self, folder, *a, **k))
+    e = _engine(tmp_path, TEST_BLOCKS=2, SEEDS=str(seeds))
+    e.seed(search=False)
+    assert sorted(tested) == ["seed_broken", "seed_nothing"]
+    rows = {r["id"]: r for r in e.register()}
+    assert rows["seed_broken"]["outcome"] == "failed" and rows["seed_nothing"]["tested_by"]
+    tested.clear()
+    e.seed(search=False)
+    assert tested == ["seed_broken"]                          # unchanged and passed: kept; failed: tried again
+    tested.clear()
+    e.seed(search=True)
+    assert tested == ["seed_broken", "seed_nothing"]          # asked differently
+    tested.clear()
+    with open(seeds / "nothing" / "signal.py", "a", encoding="utf-8") as f:
+        f.write("\n# changed\n")
+    e.seed(search=True)
+    assert tested == ["seed_broken", "seed_nothing"]          # its own code changed
+    tested.clear()
+    e2 = _engine(tmp_path, TEST_BLOCKS=2, SEEDS=str(seeds), GAP_BASELINE=0.25)      # a setting changed
+    reused = []
+    real_tests = engine.Engine.block_tests
+    monkeypatch.setattr(engine.Engine, "block_tests", lambda self, *a, **k: reused.append(1)
+                        or real_tests(self, *a, **k))
+    e2.seed(search=True)
+    assert tested == ["seed_broken", "seed_nothing"] and reused == []          # its blocks still match: reused

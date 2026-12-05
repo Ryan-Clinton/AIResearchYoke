@@ -644,12 +644,12 @@ class Engine:
         return [f"{role}: {p}" for role, src in files.items()
                 for p in guard_mod.guard(src, roles.get(role, "plant"), set(self.d.IMPORTS))]
 
-    def test(self, folder, n_blocks=None, workers=None, search=True):
+    def test(self, folder, n_blocks=None, workers=None, search=True, tested_by=None):
         """A hypothesis folder (idea.json and its code) through its stages; its row added to the register."""
         with self.busy():
-            return self._test(Path(folder), n_blocks, workers or self.d.WORKERS, search)
+            return self._test(Path(folder), n_blocks, workers or self.d.WORKERS, search, tested_by)
 
-    def _test(self, folder, n_blocks, workers, search):
+    def _test(self, folder, n_blocks, workers, search, tested_by=None):
         n_blocks = n_blocks or self.d.TEST_BLOCKS
         idea = json.loads((folder / "idea.json").read_text(encoding="utf-8"))
         record = idea.get("record", "recovery")
@@ -657,7 +657,7 @@ class Engine:
         row = {"id": hid, "utc": _now(), "project": self.d.NAME, "record": record, "idea": idea, "folder": str(folder),
                "stages": {}, "gap_against": self.d.BASELINE, "required": list(self.d.required),
                "replicate": list(self.d.replicate), "false_rate_gate": self.d.FALSE_RATE_GATE, "format": FORMAT,
-               "analysed": self.provenance()}
+               "analysed": self.provenance(), **({"tested_by": tested_by} if tested_by else {})}
         t0 = time.monotonic()
         stage = "start"
         try:
@@ -1263,23 +1263,36 @@ then, each whole: {code}; for reasoning, the argument in plain text.
             done.write_text(_now(), encoding="utf-8")
 
     def seed(self, n_blocks=None, search=True):
-        """The project's hand-made hypotheses (its SEEDS folder), each copied to its folder and tested once; for
+        """The project's hand-made hypotheses (its SEEDS folder), each copied to its folder and tested unless its last
+        result has the same `tested_by` (the seed's files and _seed_basis) and did not fail; for
         each with a gap, the request for its independent version is written to the inbox (not sent)."""
         with self.busy():
             self._seed(n_blocks, search)
+
+    def _seed_basis(self, n_blocks, search):
+        """What a seed's result depends on besides the seed itself: the engine's code (engine, statistics, guard,
+        worker), the domain file (its settings and functions), the adapter and DEPENDS, the interpreter and numpy,
+        the sandbox, how it was asked (blocks, search) and every block's data by content. A seed whose result
+        does not match this is tested again; its stored blocks are reused where their own keys still match."""
+        engine_code = _sha(b"".join((HERE / f).read_bytes() for f in ("engine.py", "stats.py", "guard.py")))
+        data = {c: [[self.d.block_key(b), self.d.fingerprint(b)] for b in self.d.blocks_of(c)] for c in self.d.CLASSES}
+        return [FORMAT, engine_code, self.d.code_shas(), self.runtime(), self.d.SANDBOX, n_blocks, bool(search),
+                _sha(json.dumps(data, sort_keys=True))]
 
     def _seed(self, n_blocks, search):
         self.queue_domain_questions()
         if not self.d.SEEDS:
             raise Failed("the domain names no SEEDS folder")
-        done = {r["id"] for r in self.register() if r.get("format") == FORMAT}
+        kept = {r["id"]: r.get("tested_by") for r in self.register() if r.get("outcome") != "failed"}
+        basis = self._seed_basis(n_blocks, search)
         for src in sorted(p for p in Path(self.d.SEEDS).iterdir() if p.is_dir()):
             hid = f"seed_{src.name}"
-            if hid in done:
+            key = _sha(json.dumps([basis, file_fingerprint(src)]))
+            if kept.get(hid) == key:
                 continue
             folder = self.HYP / hid
-            shutil.copytree(src, folder, dirs_exist_ok=True)
-            row = self.test(folder, n_blocks=n_blocks, search=search)
+            shutil.copytree(src, folder, dirs_exist_ok=True)      # over the old copy: its stored blocks are kept
+            row = self.test(folder, n_blocks=n_blocks, search=search, tested_by=key)
             if row.get("stages", {}).get("independent", {}).get("status", "").startswith("pending"):
                 self._write_request(f"{hid}.independent", self.independent_request(row),
                                     {"request": "independent", "of": hid})

@@ -7,18 +7,28 @@ import numpy as np
 CL = 0.95
 
 
+def _poisson_cdf(k, lam):
+    """P(X <= k) for a Poisson mean lam, summed in logs: exp(-lam) alone underflows to 0 past lam of about 745,
+    which held every bound there."""
+    if k < 0:
+        return 0.0
+    if lam <= 0:
+        return 1.0
+    ll, t = math.log(lam), -lam
+    logs = [t]
+    for i in range(1, k + 1):
+        t += ll - math.log(i)
+        logs.append(t)
+    top = max(logs)
+    return min(1.0, math.exp(top) * math.fsum(math.exp(x - top) for x in logs))
+
+
 def poisson_upper(k, cl=CL):
     """The one-sided upper bound on a Poisson mean, k events seen."""
-    def cdf(lam):
-        term = total = math.exp(-lam)
-        for i in range(1, k + 1):
-            term *= lam / i
-            total += term
-        return total
     lo, hi = 0.0, k + 10 + 10 * math.sqrt(k + 1)
     for _ in range(100):
         mid = (lo + hi) / 2
-        lo, hi = (mid, hi) if cdf(mid) > 1 - cl else (lo, mid)
+        lo, hi = (mid, hi) if _poisson_cdf(k, mid) > 1 - cl else (lo, mid)
     return round(hi, 4)
 
 
@@ -26,17 +36,10 @@ def poisson_lower(k, cl=CL):
     """The one-sided lower bound on a Poisson mean, k events seen (0 for none)."""
     if k == 0:
         return 0.0
-
-    def tail(lam):          # P(X >= k)
-        term = total = math.exp(-lam)
-        for i in range(1, k):
-            term *= lam / i
-            total += term
-        return 1 - total
     lo, hi = 0.0, float(k)
     for _ in range(100):
         mid = (lo + hi) / 2
-        lo, hi = (mid, hi) if tail(mid) < 1 - cl else (lo, mid)
+        lo, hi = (mid, hi) if 1 - _poisson_cdf(k - 1, mid) < 1 - cl else (lo, mid)
     return round(lo, 4)
 
 
