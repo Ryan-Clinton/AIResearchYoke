@@ -939,3 +939,23 @@ def test_a_project_kind_can_ask_a_stream_in_order(tmp_path):
     assert all(len(g["true_costs"]) == 3 and all("wall_s" in c for c in g["true_costs"]) for g in got)
     plain = e.call_blocks("spread", src, blocks[:1], "stat")                   # without `at`, as before
     assert isinstance(plain[0]["true"], dict) and len(plain[0]["controls"]) == 4    # the example's four orders
+
+
+def test_a_domain_sets_how_many_workers_run_at_once(tmp_path, monkeypatch):
+    """WORKERS (2 unless the domain says) is every pool's width unless a caller names one; checked at load."""
+    widths = []
+
+    class Pool(ThreadPoolExecutor):
+        def __init__(self, max_workers=None, **k):
+            widths.append(max_workers)
+            super().__init__(max_workers=max_workers, **k)
+    monkeypatch.setattr(engine, "ThreadPoolExecutor", Pool)
+    e = _engine(tmp_path, SPREAD, TEST_BLOCKS=2, WORKERS=3)
+    src = {"stat": "def stat(view):\n    return {'value': 1}\n"}
+    e.call_blocks("spread", src, e.d.blocks_of("quiet")[:1], "stat", controls=False)
+    e.call_blocks("spread", src, e.d.blocks_of("quiet")[:1], "stat", workers=1, controls=False)
+    assert widths == [3, 1]
+    assert _engine(tmp_path / "plain", TEST_BLOCKS=2).d.WORKERS == 2
+    for bad in (0, -1, 1.5, "6", True):
+        with pytest.raises(engine.Failed, match="WORKERS"):
+            _engine(tmp_path / "bad", TEST_BLOCKS=2, WORKERS=bad)

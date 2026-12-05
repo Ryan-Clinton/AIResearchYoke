@@ -102,7 +102,7 @@ DEFAULTS = {"PROJECT": None, "PYTHON": sys.executable, "SANDBOX": "unshare", "RE
             "STRENGTHS": (0.3, 1.2, 4.8, 19.0, 75.0, 300.0), "RATE": 0.1, "GAP_DETECTOR": 0.5, "GAP_BASELINE": 0.2,
             "TEST_BLOCKS": 10, "CALL_S": 120, "OP_S": 3600, "MEM_GB": 6, "IMPORTS": guard_mod.BASE_IMPORTS,
             "PROPOSERS": ("claude-opus-5-5", "claude-sonnet-5-5"), "SEEDS": None, "PUBLISH": False, "RECEIVE": True,
-            "DEPENDS": (), "EXPERIMENTS": {}, "CONTROL_SPLIT": "arrangement", "SCREEN": None}
+            "DEPENDS": (), "EXPERIMENTS": {}, "CONTROL_SPLIT": "arrangement", "SCREEN": None, "WORKERS": 2}
 SPLITS = ("arrangement", "block")
 
 
@@ -198,6 +198,8 @@ class Domain:
         if taken:
             raise Failed(f"EXPERIMENTS uses the engine's own role names {taken}: the worker plants a 'signal', and "
                          "answers a 'detector' or 'measure' its own way; give the role another name")
+        if not isinstance(self.WORKERS, int) or isinstance(self.WORKERS, bool) or self.WORKERS < 1:
+            raise Failed(f"WORKERS is {self.WORKERS!r}: a whole number of workers run at once, 1 or more")
         if self.SANDBOX == "none" and os.environ.get("RESEARCH_UNSANDBOXED") != "1":
             raise Failed("SANDBOX 'none' runs model code unsandboxed: only for trusted code in tests, with "
                          "RESEARCH_UNSANDBOXED=1")
@@ -434,7 +436,7 @@ class Engine:
         self.say(f"  {block}: measured", flush=True)
         return {"block": block, "real": real, "controls": controls}
 
-    def call_blocks(self, record, sources, blocks, role, workers=2, at=None, controls=True):
+    def call_blocks(self, record, sources, blocks, role, workers=None, at=None, controls=True):
         """For a project's own kind: `role` on each block, in the true arrangement and every control:
         [{"block", "true", "controls": [...], "true_costs": [...]}], each value as the role returned it (numbers,
         lists, dicts), in block order. With `at`, a function block -> [JSON value, ...], the role is asked once a
@@ -458,7 +460,7 @@ class Engine:
                         "controls": [series(w, b, i)[0] for i in range(w.controls)] if controls else []}
             finally:
                 w.close()
-        with ThreadPoolExecutor(max_workers=workers) as pool:
+        with ThreadPoolExecutor(max_workers=workers or self.d.WORKERS) as pool:
             return list(pool.map(one, blocks))
 
     # --- the measures -------------------------------------------------------------------------
@@ -642,10 +644,10 @@ class Engine:
         return [f"{role}: {p}" for role, src in files.items()
                 for p in guard_mod.guard(src, roles.get(role, "plant"), set(self.d.IMPORTS))]
 
-    def test(self, folder, n_blocks=None, workers=2, search=True):
+    def test(self, folder, n_blocks=None, workers=None, search=True):
         """A hypothesis folder (idea.json and its code) through its stages; its row added to the register."""
         with self.busy():
-            return self._test(Path(folder), n_blocks, workers, search)
+            return self._test(Path(folder), n_blocks, workers or self.d.WORKERS, search)
 
     def _test(self, folder, n_blocks, workers, search):
         n_blocks = n_blocks or self.d.TEST_BLOCKS
@@ -791,7 +793,7 @@ class Engine:
             row["outcome"] = "gap, not searched"
         row.pop("_stage", None)
 
-    def search(self, hid, sources, thrs, workers=2, replicated=()):
+    def search(self, hid, sources, thrs, workers=None, replicated=()):
         """The detector on every block of each class in `thrs`, in the true arrangement, at that class's threshold.
         Each lead says its class and whether the gap was replicated there (a class searched but not in REPLICATE
         is not)."""
@@ -807,7 +809,7 @@ class Engine:
                 w.close()
             return [{"block": b, "class": cls, "replicated": cls in replicated, "exploratory": True, **x}
                     for x in dets if x["score"] > thr]
-        with ThreadPoolExecutor(max_workers=workers) as pool:
+        with ThreadPoolExecutor(max_workers=workers or self.d.WORKERS) as pool:
             leads = sorted((x for got in pool.map(one, todo) for x in got), key=lambda x: -x["score"])
         self.say(f"  {hid}: searched {len(todo)} blocks, {len(leads)} over the threshold"
                  + (f"; not searched: {skipped}" if skipped else ""))
@@ -822,7 +824,7 @@ class Engine:
                 "replicated_in": sorted(replicated), "unreplicated_searched": sorted(set(thrs) - set(replicated)),
                 "leads": leads[:MAX_LEADS], "exploratory": True}
 
-    def cross_tests(self, hid, sources, thr, workers=2):
+    def cross_tests(self, hid, sources, thr, workers=None):
         """This detector on the planted signals of up to CROSS_MAX earlier recoveries: {other: {strength: shares}}."""
         others = [r for r in self.register() if r.get("record") == "recovery" and r["id"] != hid
                   and r.get("outcome") != "failed" and Path(r.get("folder", "")).joinpath("signal.py").exists()]
@@ -832,7 +834,7 @@ class Engine:
             alt = dict(sources, signal=(Path(r["folder"]) / "signal.py").read_text(encoding="utf-8"))
             if self.guarded({"signal": alt["signal"]}, "recovery"):
                 continue
-            with ThreadPoolExecutor(max_workers=workers) as pool:
+            with ThreadPoolExecutor(max_workers=workers or self.d.WORKERS) as pool:
                 done = list(pool.map(lambda b: self.block_tests(alt, f"{hid}x{r['id']}", b), blocks))
             cut = _cut_of(r.get("stages", {}).get(self.d.CLASSES[0], {}))
             got[r["id"]] = {str(s): {"baseline": b, "detector": d_}

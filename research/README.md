@@ -59,6 +59,7 @@ the `VIEWPOINTS` and `ASSUMPTIONS` requests rotate through. Optional, with the e
 | `PYTHON`, `PROJECT` | the engine's Python, none | the worker's interpreter; a folder put on its path for the adapter |
 | `IMPORTS` | math, numpy and the like | what hypothesis code may import (the project's own modules may be added) |
 | `CALL_S`, `MEM_GB`, `OP_S` | 120, 6, 3600 | the limits on each call of a hypothesis's code, and on one trial |
+| `WORKERS` | 2 | how many workers run at once (each may use up to `MEM_GB`); it changes how long a test takes, never its result |
 | `SEEDS` | none | a folder of hand-made hypotheses, each a folder like the ones models write |
 | `questions()`, `ready()`, `block_key(block)` | none | its own unexplained observations; a check before a live run; a block's name for seeds |
 | `PROPOSERS` | Opus and Sonnet | the models asked, balanced against the memory treatment |
@@ -161,7 +162,7 @@ How the three projects it was designed against would fit it (none uses it yet):
 
 ## What has been checked, and what has not
 
-Checked (4 Dec 2026) by the tests, 54 of them, about 2 minutes:
+Checked (5 Dec 2026) by the tests, 55 of them, about 2 minutes:
 - the statistics, the three verdicts and the false-candidate count; the guard on every path;
 - held-out blocks refused, by the domain's list and by the worker itself (a project's own kind passing its own
   blocks cannot reach one); the gates (`must_show` stops a gap whose false rate is not shown; the noisy class
