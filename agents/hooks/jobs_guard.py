@@ -10,6 +10,13 @@ they are). Elsewhere it does nothing: another project's dev server is not
 this hook's business. A project that keeps its own guard (telescopeyoke:
 .claude/hooks/guard.py, rule tracked-jobs) is left to it.
 
+In the same projects, a job started with `cj run` must not send its output
+to a file or through a filter (`> out.txt`, `| tail`, `| grep`): cj's log then
+stays empty and the job shows as stalled until it ends. Tradingbots, 5 Dec
+2026: two signal replays run as `cj run ... -- bash -c "... > file"` showed
+nothing for twenty minutes. Let the job write to cj's log, and read it with
+`cj tail NAME`; `2>&1` and `| tee` (with nothing after the tee) are fine.
+
 Exit 2 refuses the call, with the reason on stderr; anything this cannot
 read lets the call through (it guards a habit, not a safety limit).
 """
@@ -22,6 +29,16 @@ from pathlib import Path
 BACKGROUND = re.compile(r"(^|[^&>|])&\s*($|[;\n)])|\b(nohup|setsid|disown)\b")
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n.*?\n\s*\2\s*(\n|$)", re.S)
 FINE = ("cj ", "sleep ", "tail ", "until ", "while ")
+CJ_RUN = re.compile(r"\bcj\s+run\b.*?\s--\s+(?:\S*/)?(?:ba|z)?sh\s+-l?c\s+(?P<q>[\"'])(?P<job>.*?)(?<!\\)(?P=q)", re.S)
+HIDDEN = re.compile(r"(?<![0-9&<>])>>?\s*(?!&)\S|\b[0-9]>>?\s*(?!&)\S|&>\s*\S"
+                    r"|\|\s*(tail|head|grep|egrep|rg|sed|awk|cut|sort|uniq|wc|less|more)\b|\|\s*tee\b[^|]*\|")
+
+
+def hides_output(command):
+    """A cj run whose job, a shell string (bash -c "..."), sends its output to a file or through a filter.
+    Outside such a string a redirect or pipe takes only cj's own launch line: the job still writes to its log."""
+    found = CJ_RUN.search(command)
+    return bool(found and HIDDEN.search(found.group("job")))
 
 
 def main():
@@ -37,6 +54,11 @@ def main():
             return 0
         data = payload.get("tool_input") or {}
         command = HEREDOC.sub(r"<< HEREDOC\3\n", data.get("command", ""))
+        if hides_output(command):
+            print("This cj run sends its job's output to a file or through a filter, so cj's log stays empty and "
+                  "the job looks stalled until it ends. Let it write to cj's log (2>&1 and | tee are fine) and read "
+                  "it with cj tail NAME.", file=sys.stderr)
+            return 2
         if not (data.get("run_in_background") or BACKGROUND.search(command)):
             return 0
         bare = command.strip().removeprefix("cd ").split("&&")[-1].strip() if command.strip().startswith("cd ") else command.strip()
