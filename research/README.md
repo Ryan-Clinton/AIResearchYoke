@@ -61,6 +61,7 @@ the `VIEWPOINTS` and `ASSUMPTIONS` requests rotate through. Optional, with the e
 | `EXPERIMENTS` | none | kinds of record of the project's own: `{kind: {"roles": {role: function}, "evaluate": f, "describe": words}}`; `evaluate` asks its roles through `engine.call_blocks` (with `at`, once a place in order, on the adapter's `view(state, plain, key, at)`); its roles may not be named `signal`, `detector` or `measure`, which the worker treats its own way |
 | `PUBLISH`, `RECEIVE` | False, True | whether its findings go to other projects; whether it is shown theirs |
 | `STRENGTHS`, `RATE`, `GAP_DETECTOR`, `GAP_BASELINE`, `TEST_BLOCKS` | (0.3 ... 300), 0.1, 0.5, 0.2, 10 | the test itself |
+| | | `RATE` is a share of control runs (one run is one control arrangement of one block, searched as a real one would be): the threshold lets `floor(RATE x calibration runs)` of them over, so with several arrangements a block it is looser than a rate a block. Runs of one block are not independent, which is why the held-out verdict on them is screening |
 | `SANDBOX` | `"unshare"` | `"unshare"` (Linux; a Windows project runs the engine inside WSL); `"none"` only with `RESEARCH_UNSANDBOXED=1`, never live |
 | `PYTHON`, `PROJECT` | the engine's Python, none | the worker's interpreter; a folder put on its path for the adapter |
 | `IMPORTS` | math, numpy and the like | what hypothesis code may import (the project's own modules may be added) |
