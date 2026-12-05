@@ -31,6 +31,9 @@ cd ~/common/research && /home/facepipe/CTPaperTradingDashboard/venv/bin/python3 
 The engine runs on the project's own Python (numpy needed; `anthropic` only for `--generator api`). A run of more
 than a minute goes through `cj run`, as any long job. One process a project at a time: `run`, `seed`, `test` and
 `collect` hold the project's lock for as long as they work, renewing it, and a second is refused.
+A live run first asks for the independent versions still owed (a seed's with a gap, or one whose call failed),
+then each new hypothesis: its proposal and lessons, an independent version when it shows a gap, and a critic every
+fourth request (so 13 to 19 calls for a cell of six).
 
 ## What a project gives
 
@@ -101,7 +104,7 @@ How the three projects it was designed against would fit it (none uses it yet):
   split: the even ones set the detector's threshold and the baseline's cut, the odd ones measure the false rate.
   Those are arrangements of the same blocks, so not independent: that is screening, and the ledger says so
   (`unit`). With `CONTROL_SPLIT = "block"` the threshold is set on half the blocks and tested on one run of each
-  of the others, which needs more blocks (about 30 held-out blocks to show 0.1). A project's `accept` can stop a
+  of the others, which needs more blocks (about 30 held-out blocks to show 0.1 with none over, so about 60 a class in all). A project's `accept` can stop a
   class on its own measure (false candidates a run or a day), as the gate does. The ledger
   gives runs with anything over the threshold and false candidates in all (what a search would have to look at),
   each with its 95% bounds, and a verdict on the runs: "shown" (the upper bound is within RATE), "failed" (the
@@ -165,7 +168,7 @@ How the three projects it was designed against would fit it (none uses it yet):
 
 ## What has been checked, and what has not
 
-Checked (5 Dec 2026) by the tests, 57 of them, about 2 minutes:
+Checked (5 Dec 2026) by the tests, 58 of them, about 2 minutes:
 - the statistics, the Poisson bounds exact for large counts too, the three verdicts and the false-candidate count;
   the guard on every path;
 - held-out blocks refused, by the domain's list and by the worker itself (a project's own kind passing its own
@@ -202,7 +205,8 @@ Checked (5 Dec 2026) by the tests, 57 of them, about 2 minutes:
   and the writes to `/var/tmp` and `/dev/shm` were all reachable;
 - the example end to end, unsandboxed and sandboxed: its mover shows a gap confirmed by its independent version,
   its two controls show none; the manual workflow (a request written, an answer collected and tested); the live
-  workflow with a stand-in model (hypothesis, independent version, lessons, critic).
+  workflow with a stand-in model (hypothesis, independent version, lessons, critic), and a seed's owed
+  independent version asked first.
 
 Not yet:
 - **No real project runs on it.** SignalSearchYoke still runs its own copy; `MIGRATING.md` is the plan for

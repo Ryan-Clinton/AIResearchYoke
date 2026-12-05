@@ -1197,6 +1197,8 @@ then, each whole: {code}; for reasoning, the argument in plain text.
             self.d.ready()
             ask = PROVIDERS[generator](self.d.NAME)
         self.queue_domain_questions()
+        if live and generator != "manual":
+            self._ask_owed(ask, model)
         have = [int(p.name[1:5]) for p in self.HYP.glob("x[0-9][0-9][0-9][0-9]_*")] if self.HYP.exists() else []
         start = 1 + max(have, default=0)
         for n in range(start, start + n_hyp):
@@ -1230,6 +1232,25 @@ then, each whole: {code}; for reasoning, the argument in plain text.
                     self.note(row["id"], critic_model=who, **parse_critic(crit))
             except RuntimeError as e:
                 self.say(f"  {name}: a call failed: {str(e)[-300:]}")
+
+    def _ask_owed(self, ask, model):
+        """Independent versions still owed (a seed's with a gap, or one whose call failed), asked before any new
+        hypothesis: each of a model other than its proposer, a seed's of the proposers in turn. Its request in the
+        inbox, if any, is marked taken."""
+        owed = [r for r in self.register() if r.get("outcome") != "failed"
+                and str(r.get("stages", {}).get("independent", {}).get("status", "")).startswith("pending")]
+        for i, row in enumerate(owed):
+            proposer = row.get("idea", {}).get("proposer")
+            who = model or (models.other_model(proposer) if proposer and proposer != "by hand"
+                            else self.d.PROPOSERS[i % len(self.d.PROPOSERS)])
+            self.say(f"{row['id']}: asking {who} for its independent version", flush=True)
+            try:
+                self.take_independent(row, ask(self.independent_request(row), who, ""), who)
+            except RuntimeError as e:
+                self.say(f"  {row['id']}: a call failed: {str(e)[-300:]}")
+                continue
+            if (self.INBOX / f"{row['id']}.independent.md").exists():
+                (self.INBOX / f"{row['id']}.independent.taken").write_text(_now(), encoding="utf-8")
 
     def collect(self):
         """Answers saved by hand beside their requests in the inbox, taken in by what they answer."""

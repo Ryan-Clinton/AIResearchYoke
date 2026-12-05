@@ -1012,3 +1012,31 @@ def test_a_seed_is_tested_again_when_what_it_rests_on_changes(tmp_path, monkeypa
                         or real_tests(self, *a, **k))
     e2.seed(search=True)
     assert tested == ["seed_broken", "seed_nothing"] and reused == []          # its blocks still match: reused
+
+
+@SANDBOXED
+def test_a_live_run_first_asks_the_independent_versions_owed(tmp_path):
+    """A seed with a gap is owed an independent version; a live run asks for it before any new hypothesis (a
+    seed's of a proposer), tests it, and marks its request in the inbox taken."""
+    seeds = tmp_path / "seeds"
+    shutil.copytree(SEEDS / "drift", seeds / "drift", ignore=shutil.ignore_patterns("signal_independent.py"))
+    e = _engine(tmp_path, SANDBOX="unshare", TEST_BLOCKS=6, SEEDS=str(seeds))
+    e.seed(search=False)
+    row = {r["id"]: r for r in e.register()}["seed_drift"]
+    assert row["stages"]["independent"]["status"].startswith("pending")
+    assert (e.INBOX / "seed_drift.independent.md").exists()
+    indep = (SEEDS / "drift" / "signal_independent.py").read_text(encoding="utf-8")
+    asked = []
+
+    def ask(text, model, tools):
+        asked.append((model, "Write your own signal.py" in text))
+        return f"```python signal\n{indep}```\n"
+    e.run(0, live=True, ask=ask)
+    assert asked == [(e.d.PROPOSERS[0], True)]
+    row = {r["id"]: r for r in e.register()}["seed_drift"]
+    assert not row["stages"]["independent"].get("status", "").startswith("pending")
+    assert row["notes"]["independent_model"] == e.d.PROPOSERS[0]
+    assert (e.INBOX / "seed_drift.independent.taken").exists()
+    asked.clear()
+    e.run(0, live=True, ask=ask)
+    assert asked == []                                            # nothing owed now
