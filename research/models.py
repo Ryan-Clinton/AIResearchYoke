@@ -5,7 +5,8 @@
   stream, so the newest one from any project is the one that counts. Calls go one at a time on the computer,
   every project's (a queue: the lock QUEUE), and each is checked inside it, after the one before brought its
   reading: the stop can be passed only by the one call that crosses it (and by Ryan's own use, which no engine
-  sees; 0.75 leaves a quarter of the week for that).
+  sees; 0.75 leaves a quarter of the week for that). Ryan may raise it for the rest of one week (`python
+  models.py raise-stop 0.9`): kept in STOP_FILE with the week's reset, after which WEEKLY_STOP holds again.
 - the Anthropic API: a call's most possible cost is reserved under a lock before it is sent, and settled with
   its real cost after; no reservation is made that could take this calendar month's spend, every project's,
   settled and reserved, past the cap. A reservation never settled (a crash) stays counted at its full amount.
@@ -52,6 +53,7 @@ BLANK = STATE / "blank"     # `claude -p` runs here, away from any project's mem
 LEASE_S = 120           # a lock whose holder has not renewed it for this long is taken as abandoned
 RENEW_S = 20
 WEEKLY_STOP = 0.75
+STOP_FILE = STATE / "weekly-stop.json"     # a stop Ryan set for the rest of one week: {"stop", "until", "set"}
 MONTHLY_CAP_USD = 100.0
 PRICES = {     # $ a million tokens: input, output, cache read, cache write (5 minutes); November 2026
     "claude-opus-5-5": (4.0, 20.0, 0.20, 5.0),
@@ -167,9 +169,36 @@ def weekly_reading(rows=None):
     return None
 
 
-def weekly_ok(stop=WEEKLY_STOP):
-    """Refused when the newest reading is at or over `stop`, or the newest claude call brought none (then the stop
-    cannot be kept). The first call of all may go: it brings the first reading."""
+def weekly_stop(now=None):
+    """The stop in force: one Ryan set for this week (until the week's reset), else WEEKLY_STOP."""
+    try:
+        got = json.loads(STOP_FILE.read_text(encoding="utf-8"))
+        if (now or time.time()) < float(got["until"]):
+            return float(got["stop"])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return WEEKLY_STOP
+
+
+def raise_stop(stop):
+    """Ryan's word only: the stop for the rest of the current week, back to WEEKLY_STOP at its reset."""
+    if not WEEKLY_STOP <= stop < 1:
+        raise ValueError(f"a stop from {WEEKLY_STOP} to under 1, not {stop}")
+    with locked():
+        last = weekly_reading(_rows())
+    if not last:
+        raise Refused("no reading of this week yet, so its reset is not known: make one call first")
+    STATE.mkdir(parents=True, exist_ok=True)
+    STOP_FILE.write_text(json.dumps({"stop": stop, "until": last[1], "set": time.strftime("%Y-%m-%dT%H:%M:%SZ",
+                                                                                          time.gmtime())}),
+                         encoding="utf-8")
+    return last[1]
+
+
+def weekly_ok(stop=None):
+    """Refused when the newest reading is at or over `stop` (the one in force by default), or the newest claude
+    call brought none (then the stop cannot be kept). The first call of all may go: it brings the first reading."""
+    stop = weekly_stop() if stop is None else stop
     with locked():
         rows = _rows()
     last_call = next((c for c in reversed(rows) if c.get("generator") == "claude"), None)
@@ -185,7 +214,7 @@ def _last_window(name):
     return next((c[name] for c in reversed(_rows()) if c.get("generator") == "claude" and c.get(name)), None)
 
 
-def call_claude(text, project, model=None, stop=WEEKLY_STOP, tools="", budget_usd=None, sleep=time.sleep):
+def call_claude(text, project, model=None, stop=None, tools="", budget_usd=None, sleep=time.sleep):
     """One request through `claude -p`, in the computer's queue, checked against the stop inside it before it is
     sent and before each retry. A failure with the five-hour window used up waits (out of the queue) for it to
     reset, up to three tries."""
@@ -301,3 +330,15 @@ def call_api(fixed, varying, project, model=None, cap=MONTHLY_CAP_USD, effort="h
 def other_model(model):
     """The model that is not this one, for an independent version or a critic."""
     return "claude-sonnet-5-5" if "opus" in (model or DEFAULT_MODEL) else "claude-opus-5-5"
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    if len(_sys.argv) == 3 and _sys.argv[1] == "raise-stop":
+        until = raise_stop(float(_sys.argv[2]))
+        print(f"weekly stop {float(_sys.argv[2]):.0%} until {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(until))}, "
+              f"then {WEEKLY_STOP:.0%}")
+    else:
+        r = weekly_reading()
+        print(f"week {r[0]:.0%} used, resets {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(r[1]))}" if r
+              else "no reading this week", f"; stop in force {weekly_stop():.0%}")

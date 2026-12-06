@@ -1202,3 +1202,26 @@ def test_a_worker_dies_with_its_engine(tmp_path):
         assert left == [], left
     finally:
         p.kill()
+
+
+def test_a_raised_weekly_stop_lasts_until_the_week_resets(tmp_path, monkeypatch):
+    """Ryan can raise the stop for the rest of one week; at the reset WEEKLY_STOP holds again. A stop under the
+    default or at 100% is refused, and so is one set before the week's reset is known."""
+    monkeypatch.setattr(models, "STATE", tmp_path)
+    monkeypatch.setattr(models, "STOP_FILE", tmp_path / "weekly-stop.json")
+    monkeypatch.setattr(models, "CALLS", tmp_path / "calls.jsonl")
+    with pytest.raises(models.Refused, match="no reading"):
+        models.raise_stop(0.9)
+    reset = time.time() + 3600
+    (tmp_path / "calls.jsonl").write_text(json.dumps({"generator": "claude", "seven_day":
+                                                      {"utilization": 0.8, "resetsAt": reset}}) + "\n")
+    assert models.weekly_stop() == 0.75
+    with pytest.raises(models.Refused, match="80% used"):
+        models.weekly_ok()
+    for bad in (0.5, 1.0):
+        with pytest.raises(ValueError):
+            models.raise_stop(bad)
+    assert models.raise_stop(0.9) == reset
+    assert models.weekly_stop() == 0.9
+    models.weekly_ok()                                            # 80% is under 90%
+    assert models.weekly_stop(now=reset + 1) == 0.75              # the week has reset
