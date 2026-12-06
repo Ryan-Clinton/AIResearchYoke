@@ -767,20 +767,23 @@ def test_the_project_can_refuse_a_gap(tmp_path):
 
 def test_the_project_is_told_how_many_were_tried(tmp_path):
     """R14b: the project's acceptance, and a kind of its own, see how many hypotheses of the kind have been tried,
-    this one included: code failures do not count, a hypothesis tested again counts once, and a class counts the
-    ones that looked at its data."""
+    this one included: one refused before it ran does not count, one that failed on the data does (in the class
+    it failed in), a hypothesis tested again counts once, and a class counts the ones that looked at its data."""
     e = _engine(tmp_path, TEST_BLOCKS=2)
     first = e.test(_hyp(tmp_path, "drift", "h1"))
     assert first["stages"]["quiet"]["tried"] == {"kind": 1, "class": {c: 1 for c in e.d.CLASSES}}
-    broken = _hyp(tmp_path, "single", "h2")
+    refused = _hyp(tmp_path, "single", "h2")
+    (refused / "detector.py").write_text("import os\n\ndef detect(view):\n    return []\n", encoding="utf-8")
+    assert e.test(refused)["failed_stage"] == "guard"
+    broken = _hyp(tmp_path, "single", "h3")
     (broken / "detector.py").write_text("def detect(view):\n    raise ValueError('broken')\n", encoding="utf-8")
-    assert e.test(broken)["outcome"] == "failed"
+    assert e.test(broken)["failed_stage"] == "quiet"
     again = e.test(_hyp(tmp_path, "drift", "h1b"))
-    looked = {c: 1 + (c in first["stages"]) for c in e.d.CLASSES}
-    assert again["stages"]["quiet"]["tried"] == {"kind": 2, "class": looked}
-    assert e.test(tmp_path / "h1")["stages"]["quiet"]["tried"]["kind"] == 2       # tested again: still once
+    looked = {c: 1 + (c in first["stages"]) + (c == "quiet") for c in e.d.CLASSES}
+    assert again["stages"]["quiet"]["tried"] == {"kind": 3, "class": looked}
+    assert e.test(tmp_path / "h1")["stages"]["quiet"]["tried"]["kind"] == 3       # tested again: still once
     ledger = [r for r in engine._jsonl(e.LEDGER) if r.get("stage") == "quiet"]
-    assert ledger[-1]["tried"]["kind"] == 2
+    assert ledger[-1]["tried"]["kind"] == 3
     p = _engine(tmp_path / "p", SPREAD, TEST_BLOCKS=2)
     folder = tmp_path / "s1"
     folder.mkdir()

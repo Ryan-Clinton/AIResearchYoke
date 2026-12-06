@@ -867,15 +867,19 @@ class Engine:
 
     def tried(self, record, hid):
         """How many hypotheses of a kind have been tried, this one (`hid`) included, for a bar that rises with
-        the number of draws: {"kind": n, "class": {cls: n}}. Every row of the kind counts but code failures (a
-        screened-out one too: a screen is a draw from the same pool); a hypothesis counts once, since its
-        independent version is a stage of its row; it counts in a class when it looked at that class's data
-        (a stage named by the class, or the screen, which runs on the main class)."""
+        the number of draws: {"kind": n, "class": {cls: n}}. Every row of the kind counts that reached the data (a
+        screened-out one too, since a screen is a draw from the same pool, and one that failed after it had run on
+        any block, since what it showed before failing may have shaped what came next); only one refused before
+        it ran (an unreadable answer, the guard) is left out. A hypothesis counts once, since its independent
+        version is a stage of its row; it counts in a class when it looked at that class's data (a stage named by
+        the class, the screen, which runs on the main class, or the class it failed in)."""
         hid = hid.split(":")[0]
-        rows = [r for r in self.register() if r.get("record", "recovery") == record and r.get("outcome") != "failed"
-                and r["id"] != hid]
+        before = {"start", "answer", "guard"}
+        rows = [r for r in self.register() if r.get("record", "recovery") == record and r["id"] != hid
+                and not (r.get("outcome") == "failed" and r.get("failed_stage") in before)]
         c0 = self.d.CLASSES[0]
-        looked = lambda r, c: c in r.get("stages", {}) or (c == c0 and "screen" in r)
+        looked = lambda r, c: (c in r.get("stages", {}) or (c == c0 and ("screen" in r or r.get("failed_stage") ==
+                                                                          "screen")) or r.get("failed_stage") == c)
         return {"kind": len(rows) + 1, "class": {c: sum(1 for r in rows if looked(r, c)) + 1 for c in self.d.CLASSES}}
 
     # --- the register, questions and what is published -------------------------------------

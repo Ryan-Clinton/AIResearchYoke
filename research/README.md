@@ -118,9 +118,10 @@ How the three projects it was designed against would fit it (none uses it yet):
   ten blocks of two held-out controls cannot, and the ledger says so. No outcome says "validated".
 - **How many were tried is counted, not the project's to remember.** The more hypotheses are tried, the likelier
   one passes by chance. Each acceptance is given `tried`: `{"kind": n, "class": {cls: n}}`, this hypothesis
-  included, counted from the register: code failures left out, screened-out ones in (a screen is a draw from the
-  same pool), a hypothesis tested again or given an independent version counted once, and a class counting those
-  that looked at its data. The ledger keeps it beside the verdict, and a project's own kind gets it in its
+  included, counted from the register: screened-out ones in (a screen is a draw from the same pool), and one that
+  failed after it ran on any block (what it showed first may have shaped what came next); only one refused before
+  it ran (an unreadable answer, the guard) left out; a hypothesis tested again or given an independent version counted once, and a class counting those
+  that looked at its data or failed in it. The ledger keeps it beside the verdict, and a project's own kind gets it in its
   `evaluate`'s context. The bar that rises with it is the project's, in `accept`; per kind is the count for a
   final test on held-out data, which every hypothesis tried was a candidate for.
 - **A result is what ran it.** Each block's runs are kept with a key of everything that could change them (the
