@@ -1619,8 +1619,17 @@ def stop(word, force=False):
         return f"{j['name']} taken off the queue"
     if j["phase"] not in ("running", "waiting", "stalled") or not j.get("pid"):
         return f"{j['name']} is {j['phase']}: nothing to stop"
-    os.kill(int(j["pid"]), signal.SIGTERM)
-    return f"{j['name']} told to stop (PID {j['pid']}); its own ending runs"
+    # The whole process group, the command and every worker it started: a
+    # job's command leads its own session, and a pool's workers left running
+    # after their parent had gone held 11 GB until killed by hand (6 Dec 2026).
+    if host.WINDOWS:
+        os.kill(int(j["pid"]), signal.SIGTERM)
+    else:
+        try:
+            os.killpg(int(j["pid"]), signal.SIGTERM)
+        except OSError:
+            os.kill(int(j["pid"]), signal.SIGTERM)
+    return f"{j['name']} told to stop (PID {j['pid']} and its workers); its own ending runs"
 
 
 def prune(now=None):
