@@ -10,6 +10,7 @@
     cj watch                    one line for each event that needs the agent, nothing else
     cj ack EVENT WORDS          what was done about an event ("all" for every open one)
     cj busy-until 08:00 WORDS   the owner asked for work until then: an idle event when none is done
+                                (--standing: for every session of the project, until `off --standing`)
     cj stop JOB | cj requeue JOB | cj state JOB
 
 A job is one run of a command, kept in the project's jobs folder (JOBS_HOME,
@@ -1758,13 +1759,18 @@ def wake_events(j, now=None):
     return out
 
 
+STANDING = "standing"     # busy_file's name for the project's own commitment, held for every session in it
+
+
 def busy_file(sid):
     return home() / f"busy-{sid or 'owner'}.json"
 
 
 def busy(sid=None):
-    """The owner's ask for work until a time, as this session recorded it."""
-    return _read(busy_file(sid))
+    """The owner's ask for work until a time: as this session recorded it, else the project's standing one
+    (`cj busy-until done WORDS --standing`), which outlives sessions so a new one is held to it too."""
+    own = _read(busy_file(sid))
+    return own if committed(own) else (_read(busy_file(STANDING)) or own)
 
 
 def productive(listing):
@@ -2419,6 +2425,8 @@ def main():
                          "so its ending wakes the session")
     ap.add_argument("--ack", nargs=2, metavar=("EVENT", "WORDS"))
     ap.add_argument("--busy-until", nargs=2, metavar=("TIME", "WORDS"))
+    ap.add_argument("--standing", action="store_true",
+                    help="with busy-until: the project's own commitment, held for every session of it")
     ap.add_argument("--stop", metavar="JOB")
     ap.add_argument("--state", metavar="JOB", help="one job's phase and last line, as JSON")
     ap.add_argument("--requeue", metavar="JOB", help="queue a job lost with a restart again, as it was asked")
@@ -2451,6 +2459,8 @@ def main():
         n = ack(*args.ack, sid=session())       # an ack is always this session's, --all or not
         print(f"{n} event{'s' if n != 1 else ''} marked dealt with")
         return
+    if args.busy_until and args.standing:
+        sid = STANDING
     if args.busy_until and args.busy_until[0] == "off":
         busy_file(sid).unlink(missing_ok=True)
         print("the commitment is ended: " + args.busy_until[1])

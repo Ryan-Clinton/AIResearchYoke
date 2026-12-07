@@ -20,6 +20,8 @@ cj wait-event                                 # blocks until an event needs this
 cj ack EVENT "what was done"                  # each event, once acted on
 cj busy-until 08:00 "the person's words"      # asked to keep going: the Stop hook holds the agent to it
 cj busy-until done "the person's words"       # until it is all done; ended by cj busy-until off WORDS
+cj busy-until done "words" --standing         # the project's own: held for every session of it, new ones too,
+                                              # until cj busy-until off WORDS --standing
 cj tail NAME 20 | cj stop NAME | cj requeue NAME | cj state NAME   # another session's: --force
                                               # stop: SIGTERM to the job's whole process group, so a pool's
                                               # workers end with their command (Linux; Windows: the command)
