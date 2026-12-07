@@ -40,6 +40,9 @@ def _state():
         return Path.home() / ".local" / "state" / "common-jobs" / "research"
 
 
+ONLY_RESEARCH = "This stops research calls only: the project's own work goes on from its own plan."
+
+
 class Refused(Exception):
     """A call not made: a stop or cap would be passed, or the reading needed to keep one is missing."""
 
@@ -207,7 +210,7 @@ def weekly_ok(stop=None):
     last = weekly_reading(rows)
     if last and last[0] >= stop:
         raise Refused(f"the subscription's week is {last[0]:.0%} used (stop at {stop:.0%}); it resets "
-                      f"{time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(last[1]))}")
+                      f"{time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(last[1]))}. {ONLY_RESEARCH}")
 
 
 def _last_window(name):
@@ -287,7 +290,7 @@ def reserve(project, amount, cap=MONTHLY_CAP_USD):
         spent = spent_this_month()
         if spent + amount > cap:
             raise Refused(f"${spent:.2f} spent or reserved this month and this request could cost ${amount:.2f}; "
-                          f"the cap is ${cap:.2f}")
+                          f"the cap is ${cap:.2f}. {ONLY_RESEARCH}")
         rid = secrets.token_hex(8)
         _log({"utc": _now(), "project": project, "generator": "api", "id": rid, "reserve_usd": round(amount, 4)})
         return rid

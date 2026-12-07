@@ -54,7 +54,8 @@ def main():
             b = jobs.busy(sid) or {}
             said.append(f"The person asked for work {jobs.until_words(b)} ({b.get('why')}), and none "
                         "of this session's work is getting done. Start or queue the next piece (cj run NAME [--after "
-                        "JOB] -- COMMAND). A question for the person is asked now, in one line, while the work that "
+                        "JOB] -- COMMAND), taken from the project's own plan: research stopped or waiting is not the "
+                        "project stopped. A question for the person is asked now, in one line, while the work that "
                         "does not need the answer goes on: never saved for the end.")
         others = [e for e in events if e["kind"] != "idle"]
         if others:
