@@ -33,20 +33,24 @@ wsl.exe -d Ubuntu-26.04 -e bash -lc "~/.claude/projects/common/claude-link send 
 
 ## How it is delivered
 
-To the desktop's WSL and to the laptop, `send` writes one line into the target
-session's inbox socket, as Claude Code documents for scripts
-(code.claude.com/docs/en/cross-session-messaging, "The session's inbox socket"):
-over ssh when the session is on the other machine. No model is involved; it
-takes well under a second and uses no quota. It sends no auth line, so the
-target treats it as a message from another session: its own inbound settings
-decide whether it is shown at once, held for the user, or refused, and an idle
-session starts a turn with it. `Posted` means the socket took the message; the
-socket gives no other answer.
+`send` writes the message straight into the target session's inbox, as Claude
+Code documents for scripts (code.claude.com/docs/en/cross-session-messaging,
+"The session's inbox socket"). No model is involved: it takes under a second
+on the same machine and about two seconds across ssh or into Windows, and uses
+no quota.
 
-To the Windows side, `send` still starts a one-shot Claude there that calls
-`SendMessage`, which takes up to a minute and uses a little quota. Windows
-sessions listen on a named pipe that requires an auth line, and which
-credential it accepts is not yet tested.
+- **WSL and the laptop**: one line into the session's Unix socket, over ssh
+  when it is on the other machine, with no auth line.
+- **Windows**: the session's named pipe, which takes a message only after an
+  auth line carrying the target's peer token from its `.key` file (tested
+  8 Dec 2026: without it, or with the key under another field, nothing is
+  delivered). That token is the credential one session uses to message
+  another.
+
+Either way the target is told the message came from another session, and its
+own inbound settings decide whether it is shown at once, held for the user, or
+refused; an idle session starts a turn with it. `Posted` means the socket or
+pipe took the message; neither gives any other answer.
 
 ## Replying
 
@@ -74,6 +78,7 @@ can't reply.**
   permission mode can hold it for its user, or refuse it.
 - Sessions are the user's own. Message only the ones the user has asked you
   to work with.
-- The script reads each session's `.json` file and never its `.key` file, and
-  never sends a session's token, which would make a message pass as that
+- The script reads each session's `.json` file, and a Windows target's `.key`
+  file for its peer token. It never sends a session's
+  `CLAUDE_CODE_MESSAGING_TOKEN`, which would make a message pass as that
   session's own child and skip its inbound settings.
