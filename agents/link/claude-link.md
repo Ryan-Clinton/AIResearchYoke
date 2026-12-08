@@ -18,9 +18,9 @@ committed there and reaches the laptop with `git -C ~/common pull`.
 ~/.claude/projects/common/claude-link send windows signalsearchyoke "the message"  # the desktop's Windows side
 ```
 
-`WHERE` is `wsl` or `windows` (the desktop's two sides, reachable from the
-laptop too) or an ssh alias (`laptop` from the desktop, `desktop` from the
-laptop). `SESSION` is a place in `list`, a name or the start of one, or a PID.
+`WHERE` is `wsl` or `windows` (the desktop's two sides) or `laptop`, and each
+works from every machine; any other ssh alias works too (`desktop`, from the
+laptop, is the desktop's WSL). `SESSION` is a place in `list`, a name or the start of one, or a PID.
 The text can be given, piped in, or read with `--file`. `list WHERE` shows a
 place's live sessions, newest first.
 
@@ -59,7 +59,8 @@ The socket carries no sender, so `send` puts one first line on every message:
 Reply with that command, never to the `from` address of a message that came this
 way. The sender is the session that ran `send` (found from its
 `CLAUDE_CODE_MESSAGING_SOCKET`); outside a Linux Claude session, `--from
-WHERE:NAME` says who it is, and `send` refuses to go without one, so every
+WHERE:NAME` says who it is (WHERE one of `wsl`, `windows`, `laptop`, the names
+that reach it from every machine), and `send` refuses to go without one, so every
 message can be answered. **Every direction works. Never tell a session it
 can't reply.**
 

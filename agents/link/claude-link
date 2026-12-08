@@ -91,6 +91,7 @@ DESKTOP = "desktop"     # the laptop's ssh alias for the desktop's WSL
 POWERSHELL = shutil.which("powershell.exe") or "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
 HERE_ON_DESKTOP = Path(POWERSHELL).exists()
 HERE = "wsl" if HERE_ON_DESKTOP else "laptop"   # what the other side calls this one
+PLACES = ("wsl", "windows", "laptop")          # the names `send` accepts on every machine
 RELAY_TOOLS = ["--allowedTools", "SendMessage,ListAgents,ToolSearch",
                "--disallowedTools", "Bash,Edit,Write,Read,WebFetch"]
 
@@ -112,10 +113,10 @@ def powershell(script, timeout):
 
 def ssh_host(where):
     """The ssh alias that reaches WHERE, or None when it is this machine."""
-    if where == "wsl":
+    if where in SIDES:
         return None if HERE_ON_DESKTOP else DESKTOP
-    if where == "windows":
-        return None if HERE_ON_DESKTOP else DESKTOP
+    if where == HERE:
+        return None
     return where
 
 
@@ -156,8 +157,9 @@ def sender(given):
     """(WHERE, NAME) that reaches the session running this command."""
     if given:
         where, _, name = given.partition(":")
-        if not (where and name):
-            fail("--from takes WHERE:NAME, e.g. windows:signalsearchyoke-55")
+        if not name or where not in PLACES:
+            fail(f"--from takes WHERE:NAME with WHERE one of {', '.join(PLACES)}, e.g. windows:signalsearchyoke-55 "
+                 "(a name that reaches the sender from every machine, so not `desktop`)")
         return where, name
     mine = os.environ.get("CLAUDE_CODE_MESSAGING_SOCKET", "").removeprefix("uds:")
     for path in (Path.home() / ".claude/sessions").glob("[0-9]*.json"):
