@@ -27,6 +27,8 @@ python ~/common/research/engine.py --domain DOMAIN.py run       # dry: writes th
 python ~/common/research/engine.py --domain DOMAIN.py run --live --hypotheses 4   # asks models (costs usage); one cell is 2 x PROPOSERS
 python ~/common/research/engine.py --domain DOMAIN.py collect   # answers saved by hand in the inbox, taken in
 python ~/common/research/engine.py --domain DOMAIN.py retake x0001_new   # a saved answer it could not read, read again (no call)
+# a saved hypothesis that failed on the project's own code is tested again with `test DIR` under its own id: the
+# register keeps its last row, so it counts once in tried
 python ~/common/research/engine.py --domain DOMAIN.py register  # the register, one line a hypothesis
 
 cd ~/common/research && /home/facepipe/CTPaperTradingDashboard/venv/bin/python3 -m pytest   # its tests, about 2 min
@@ -86,7 +88,8 @@ same rule. The adapter and its `IMPORTS` must start no thread: the sandbox's use
 a process with one thread, and pandas starts one (Tradingbots, 11 Dec 2026), so keep the worker side to numpy and
 the standard library; the worker names the cause if one does.
 
-How the three projects it was designed against would fit it (none uses it yet):
+How the projects it was designed against fit it (telescopeyoke is left out for now; Tradingbots, which came
+later, tests strategies as a kind of its own, `strategy`, and is in its `docs/30-research-engine-plan.md`):
 
 | | SignalSearchYoke | SungrazerYoke | telescopeyoke (archive light curves) |
 |---|---|---|---|
@@ -248,9 +251,10 @@ Checked (5 Dec 2026) by the tests, 77 of them, about 2 minutes:
   taken in again, owed its lessons, which the next live run asks; every call in safe mode.
 
 Not yet:
-- **No real project runs on it.** SignalSearchYoke still runs its own copy; `MIGRATING.md` is the plan for
-  moving it.
-- **No real model has been asked through it.**
+- **Three projects run on it** (11 Dec 2026): SungrazerYoke (live cells since 5 Dec), SignalSearchYoke (its
+  first cell on 11 Dec, its old copy kept until Ryan agrees to retire it, `MIGRATING.md` step 7) and Tradingbots
+  (built 11 Dec; its first live run waits on Ryan's go). Where each stands is in `COORDINATION.md`.
+- **Few results yet.** SungrazerYoke's first cell (7 hypotheses) passed none; nothing has yet passed a final test.
 - **The weekly stop is a reading of the past**: the one call that crosses it goes through, and Ryan's own use
   between calls is not seen until the next reading. The queue covers engines using `models.py`, not other tools.
 - **The sandbox is a set of tested walls, not a proof.** It hides a list of folders rather than building a
