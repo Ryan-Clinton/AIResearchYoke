@@ -109,6 +109,7 @@ def _lock():
     unprivileged id there, no capabilities and no way to gain any. Code run after this cannot undo the hiding
     even if it reaches libc."""
     import ctypes
+    _one_thread()
     libc = ctypes.CDLL(None, use_errno=True)
     uid, gid = os.getuid(), os.getgid()
     if libc.unshare(CLONE_NEWUSER | CLONE_NEWNS) != 0:
@@ -127,6 +128,16 @@ def _lock():
     if libc.prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0:
         raise OSError(ctypes.get_errno(), "PR_SET_NO_NEW_PRIVS failed")
     _not_dumpable()
+
+
+def _one_thread():
+    """A new user namespace can be entered only by a process with one thread. Something the adapter imports may
+    start one (pandas did, in Tradingbots, 11 Dec 2026), and unshare then fails with a bare EINVAL: say why."""
+    n = len(os.listdir("/proc/self/task"))
+    if n > 1:
+        raise OSError(f"the worker has {n} threads before the sandbox, and a new user namespace needs one: something "
+                      "the adapter or its IMPORTS loads started a thread (pandas does); keep the adapter's worker "
+                      "side to numpy and the standard library")
 
 
 def _not_dumpable():

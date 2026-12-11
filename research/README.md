@@ -82,7 +82,9 @@ the `VIEWPOINTS` and `ASSUMPTIONS` requests rotate through. Optional, with the e
 (worker.py's docstring says what each takes and returns). What `view` returns must pickle (it is sent to the
 judge) and must not say what the code should not know (whether it is a control, for one). The baseline is the project's own method, trusted, run
 in the worker; it returns scored candidates, so it is compared with the detector at the same false rate by the
-same rule.
+same rule. The adapter and its `IMPORTS` must start no thread: the sandbox's user namespace can be entered only by
+a process with one thread, and pandas starts one (Tradingbots, 11 Dec 2026), so keep the worker side to numpy and
+the standard library; the worker names the cause if one does.
 
 How the three projects it was designed against would fit it (none uses it yet):
 
@@ -191,7 +193,7 @@ How the three projects it was designed against would fit it (none uses it yet):
 
 ## What has been checked, and what has not
 
-Checked (5 Dec 2026) by the tests, 68 of them, about 2 minutes:
+Checked (5 Dec 2026) by the tests, 69 of them, about 2 minutes:
 - the statistics, the Poisson bounds exact for large counts too, the three verdicts and the false-candidate count;
   the guard on every path;
 - held-out blocks refused, by the domain's list and by the worker itself (a project's own kind passing its own

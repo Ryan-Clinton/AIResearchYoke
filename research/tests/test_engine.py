@@ -706,6 +706,20 @@ def test_every_writing_operation_takes_the_project_lock(tmp_path):
     other.test(folder)
 
 
+def test_a_thread_before_the_sandbox_is_named():
+    """A thread started before the sandbox (pandas starts one) makes unshare fail; the worker says why."""
+    import worker as w
+    stop = threading.Event()
+    t = threading.Thread(target=stop.wait)
+    t.start()
+    try:
+        with pytest.raises(OSError, match="pandas"):
+            w._one_thread()
+    finally:
+        stop.set()
+        t.join()
+
+
 def test_a_claude_call_keeps_every_window_the_account_reports(tmp_path, monkeypatch):
     """The call log keeps the stop's two windows where they were, and every window reported beside them."""
     monkeypatch.setattr(models, "CALLS", tmp_path / "calls.jsonl")
