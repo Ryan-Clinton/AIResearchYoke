@@ -11,6 +11,7 @@ import sys
 import signal
 import time
 import threading
+import types
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -703,6 +704,22 @@ def test_every_writing_operation_takes_the_project_lock(tmp_path):
             with pytest.raises(models.Refused):
                 act()
     other.test(folder)
+
+
+def test_a_claude_call_keeps_every_window_the_account_reports(tmp_path, monkeypatch):
+    """The call log keeps the stop's two windows where they were, and every window reported beside them."""
+    monkeypatch.setattr(models, "CALLS", tmp_path / "calls.jsonl")
+    monkeypatch.setattr(models, "LOCK", tmp_path / "lock.d")
+    monkeypatch.setattr(models, "BLANK", tmp_path / "blank")
+    w = {"seven_day": {"utilization": 0.4, "resetsAt": 2e9}, "five_hour": {"utilization": 0.1, "resetsAt": 2e9},
+         "seven_day_other": {"utilization": 0.2, "resetsAt": 2e9}}
+    out = "\n".join(json.dumps(m) for m in ({"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": w}},
+                                              {"type": "result", "result": "hi", "total_cost_usd": 0.0}))
+    monkeypatch.setattr(models.subprocess, "run",
+                        lambda *a, **k: types.SimpleNamespace(stdout=out, stderr="", returncode=0))
+    assert models._claude_once("x", "p", None, "", None) == "hi"
+    row = models._rows()[-1]
+    assert row["seven_day"] == w["seven_day"] and row["five_hour"] == w["five_hour"] and row["windows"] == w
 
 
 def test_claude_calls_queue_and_see_each_others_readings(tmp_path, monkeypatch):

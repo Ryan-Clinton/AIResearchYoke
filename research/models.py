@@ -260,7 +260,10 @@ def _claude_once(text, project, model, tools, budget_usd):
             reply = m
     _logged({"utc": _now(), "project": project, "generator": "claude", "model": model, "chars_in": len(text),
           "chars_out": len(reply.get("result") or ""), "cost_usd": reply.get("total_cost_usd"),
-          "seven_day": windows.get("seven_day"), "five_hour": windows.get("five_hour")})
+          "seven_day": windows.get("seven_day"), "five_hour": windows.get("five_hour"),
+          # every window the account reports, not only the two the stop reads: a per-model allowance (Fable's,
+          # say) shows here, so a planned use of it can be followed
+          "windows": windows})
     if got.returncode or not reply or reply.get("is_error"):
         raise RuntimeError(f"claude -p failed: {(reply.get('result') or got.stderr)[-1000:]}")
     return reply.get("result", "")
