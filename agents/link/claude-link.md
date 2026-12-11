@@ -20,7 +20,8 @@ committed there and reaches the laptop with `git -C ~/common pull`.
 
 `WHERE` is `wsl` or `windows` (the desktop's two sides) or `laptop`, and each
 works from every machine; any other ssh alias works too (`desktop`, from the
-laptop, is the desktop's WSL). `SESSION` is a place in `list`, a name or the start of one, or a PID.
+laptop, is the desktop's WSL). `SESSION` is a place in `list`, a name or the start of one, a PID, or a project: the last part of a
+session's folder (`common` reaches the session in `~/common` whatever it is named), tried in that order.
 The text can be given, piped in, or read with `--file`. `list WHERE` shows a
 place's live sessions, newest first.
 

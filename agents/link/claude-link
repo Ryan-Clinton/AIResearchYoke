@@ -23,6 +23,7 @@ WINDOWS_POSTER).
 import argparse
 import base64
 import json
+import re
 import os
 import shlex
 import shutil
@@ -166,11 +167,16 @@ def choose(found, wanted):
             return found[number - 1]
         match = [s for s in found if s["pid"] == number]
     else:
+        # a name, else the start of one, else the project: the last part of the session's folder (Ryan names
+        # sessions freely: on 11 Dec 2026 "common" reached none, the one in ~/common being "Tradingbots research
+        # sessions")
+        folder = lambda s: re.split(r"[\\/]", (s.get("cwd") or "").rstrip("\\/"))[-1].lower()
         match = [s for s in found if s.get("name") == wanted] or \
-                [s for s in found if (s.get("name") or "").startswith(wanted)]
+                [s for s in found if (s.get("name") or "").startswith(wanted)] or \
+                [s for s in found if folder(s) == wanted.lower()]
     if len(match) != 1:
-        names = ", ".join(s.get("name") or str(s["pid"]) for s in match) or "none"
-        fail(f"'{wanted}' must match one session; it matches: {names}")
+        names = ", ".join(f"{s.get('name') or '-'} (pid {s['pid']}, {s.get('cwd')})" for s in match) or "none"
+        fail(f"'{wanted}' must match one session; it matches: {names}. Give one's PID")
     return match[0]
 
 
