@@ -5,6 +5,9 @@ data, against controls, against the project's own method, and kept in a register
 proposers read what came before. It began as SignalSearchYoke's exploration engine (`tools/explore.py`, 4 Dec
 2026) and was made general here the same day, so that any project can use it, astronomy or not (Ryan, 4 Dec 2026).
 
+Where each project using it stands, which sessions common's coordinator is talking to, and each week's log:
+`COORDINATION.md`.
+
 The engine knows nothing of what the data are. It deals in arrays, arrangements of them, scores and "does this
 detection lie on what was planted". A project says what those mean in two files of its own.
 
