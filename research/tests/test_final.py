@@ -87,3 +87,31 @@ def test_prospective_units_are_reported_never_tested(tmp_path):
     led = json.loads((tmp_path / "ledger.json").read_text())
     assert led["families"]["a"]["test"] is None
     assert "prospective n 2" in final.status(tmp_path / "ledger.json")
+
+
+def test_the_projects_conditions_must_all_hold(tmp_path):
+    ft = final.FinalTest(tmp_path / "ledger.json", families=5, alpha=0.05)
+    units = [(f"m{i}", 0.05 + 0.01 * (i % 3)) for i in range(10)]
+    ft.freeze("a", {"f": "1"})
+    r = ft.test("a", {"f": "1"}, units, "monthly excess", conditions={"return above zero": False, "cap": True})
+    assert r["t_passes"] and not r["passes"] and r["conditions"] == {"return above zero": False, "cap": True}
+    assert "return above zero NO" in final.status(tmp_path / "ledger.json")
+    ft.freeze("b", {"f": "2"})
+    with pytest.raises(final.Refused, match="True or False"):
+        ft.test("b", {"f": "2"}, units, "x", conditions={"cap": 1})
+    assert ft.test("b", {"f": "2"}, units, "x", conditions={"cap": True})["passes"]
+
+
+def test_begin_spends_the_test_before_any_data_are_read(tmp_path):
+    ft = final.FinalTest(tmp_path / "ledger.json", families=5, alpha=0.05)
+    ft.freeze("a", CAND)
+    with pytest.raises(final.Refused, match="changed"):
+        ft.begin("a", {"strategy.py": "tuned"})
+    ft.begin("a", CAND)
+    with pytest.raises(final.Refused, match="spent"):
+        ft.begin("a", CAND)                       # a run that died after reading the data cannot start again
+    assert "began" in final.status(tmp_path / "ledger.json") and "spent" in final.status(tmp_path / "ledger.json")
+    r = ft.test("a", CAND, [("m1", 1.0), ("m2", 2.0), ("m3", 1.5)], "x")     # the run that began finishes once
+    assert r["n"] == 3
+    with pytest.raises(final.Refused, match="tested once"):
+        ft.test("a", CAND, [("m1", 1.0), ("m2", 2.0)], "x")

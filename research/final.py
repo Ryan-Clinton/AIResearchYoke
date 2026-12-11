@@ -14,6 +14,11 @@ The rules it keeps, whatever the project:
   spends one of the budget's families, tested or not, so many cannot be frozen and the best picked. A candidate
   whose files have changed since freezing is refused.
 - **Once.** A family is tested once; a second test is refused, pass or fail. A failed family has spent its test.
+  `begin(family, files)`, called before any sealed data are read, spends the test at once: a run that dies after
+  reading them cannot start again (the family stays "began, no result", which counts as failed).
+- **The project's own conditions.** `test(..., conditions={name: bool})` adds the project's other requirements
+  (its own return above zero, no unit past a loss cap): the family passes only if the t test and every condition
+  pass, and the ledger records each.
 - **One-sided.** The test is a one-sided Student t on the units' mean, above zero (the project's excess over its
   own comparison, a unit). Units are taken as independent: a project whose units are not says so in `what`.
 - **Prospective units** may be added to a frozen family at any time (`monitor`), as data arrive. They are
@@ -171,7 +176,29 @@ class FinalTest:
             self._write(led)
             return fam
 
-    def test(self, family, files, units, what):
+    def begin(self, family, files):
+        """Spend the family's test before any sealed data are read: a second begin, or a test after a begin that
+        left no result, is refused."""
+        with self._locked() as led:
+            fam = self._ready(led, family, files)
+            fam["began"] = _now()
+            self._write(led)
+            return fam["began"]
+
+    def _ready(self, led, family, files):
+        fam = led["families"].get(family)
+        if fam is None:
+            raise Refused(f"{family} is not frozen: freeze it before its test")
+        if fam["test"] is not None:
+            raise Refused(f"{family} was tested {fam['test']['utc']} ({'passed' if fam['test']['passes'] else 'failed'}): "
+                          "a family is tested once")
+        if fam.get("began"):
+            raise Refused(f"{family}'s test began {fam['began']} and left no result: the test is spent")
+        if shas(files) != fam["frozen"]:
+            raise Refused(f"{family}'s files have changed since it was frozen {fam['frozen_utc']}")
+        return fam
+
+    def test(self, family, files, units, what, conditions=None):
         """The family's one test: `units` is [(label, value), ...] from sealed data only, `what` says what a value
         is and how the units were chosen. Returns the recorded result."""
         if not what or not str(what).strip():
@@ -182,17 +209,20 @@ class FinalTest:
         values = [float(u[1]) for u in units]
         if not all(math.isfinite(v) for v in values):
             raise Refused("a unit's value is not a finite number")
+        conditions = dict(conditions or {})
+        if not all(isinstance(v, bool) for v in conditions.values()):
+            raise Refused("each condition is True or False")
         with self._locked() as led:
             fam = led["families"].get(family)
-            if fam is None:
-                raise Refused(f"{family} is not frozen: freeze it before its test")
-            if fam["test"] is not None:
-                raise Refused(f"{family} was tested {fam['test']['utc']} ({'passed' if fam['test']['passes'] else 'failed'}): "
-                              "a family is tested once")
-            if shas(files) != fam["frozen"]:
-                raise Refused(f"{family}'s files have changed since it was frozen {fam['frozen_utc']}")
+            began = fam.pop("began", None) if fam is not None else None
+            try:
+                self._ready(led, family, files)
+            finally:
+                if began:
+                    fam["began"] = began
             res = one_sided_t(values)
-            fam["test"] = dict(res, passes=res["p"] < led["declared"]["per_family"],
+            fam["test"] = dict(res, passes=res["p"] < led["declared"]["per_family"] and all(conditions.values()),
+                               t_passes=res["p"] < led["declared"]["per_family"], conditions=conditions,
                                level=led["declared"]["per_family"], units=[list(u) for u in zip(labels, values)],
                                what=str(what), utc=_now(), common=common_commit())
             self._write(led)
@@ -222,9 +252,10 @@ def status(path):
              f"{len(led['families'])} frozen"]
     for name, f in led["families"].items():
         t = f["test"]
-        res = ("untested" if t is None else
+        res = (f"began {f['began']}, no result: spent" if t is None and f.get("began") else "untested" if t is None else
                f"{'PASSED' if t['passes'] else 'failed'} {t['utc']}: n {t['n']}, mean {t['mean']:.4g}, t {t['t']:.3f}, "
-               f"p {t['p']:.4g} against {t['level']:.4g}")
+               f"p {t['p']:.4g} against {t['level']:.4g}"
+               + "".join(f", {k} {'yes' if v else 'NO'}" for k, v in t.get("conditions", {}).items()))
         pro = f["prospective"]
         more = f"; prospective n {len(pro)}, mean {sum(u[1] for u in pro) / len(pro):.4g}" if pro else ""
         lines.append(f"- {name} (frozen {f['frozen_utc']}): {res}{more}")
