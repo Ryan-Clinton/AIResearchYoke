@@ -765,6 +765,20 @@ def test_the_project_can_refuse_a_gap(tmp_path):
     assert "independent_quiet" not in r["stages"]
 
 
+def test_a_project_offers_only_its_own_kinds(tmp_path):
+    """R08b: OFFERED limits the kinds models are asked for and may write; one of another kind is refused at its
+    test, and a setting naming no kind, or one the project lacks, stops the engine."""
+    e = _engine(tmp_path, SPREAD + '\nOFFERED = ("spread", "reasoning")\n', TEST_BLOCKS=2)
+    assert set(e.d.records()) == {"spread", "reasoning"}
+    fmt = e.answer_format()
+    assert '"record": "reasoning, spread"' in fmt and "recovery" not in fmt and "```python stat" in fmt
+    r = e.test(_hyp(tmp_path, "drift"))
+    assert r["outcome"] == "failed" and "unknown record kind 'recovery'" in r["error"]
+    for bad, why in (("()", "empty"), ('("spread", "telepathy")', "telepathy")):
+        with pytest.raises(engine.Failed, match=why):
+            _engine(tmp_path / why, SPREAD + f"\nOFFERED = {bad}\n")
+
+
 def test_the_project_is_told_how_many_were_tried(tmp_path):
     """R14b: the project's acceptance, and a kind of its own, see how many hypotheses of the kind have been tried,
     this one included: one refused before it ran does not count, one that failed on the data does (in the class

@@ -61,6 +61,7 @@ the `VIEWPOINTS` and `ASSUMPTIONS` requests rotate through. Optional, with the e
 | `fingerprint(block)` | names and SHA-256 of the block's files | what says a block's data changed |
 | `measures(stage, done)` | none | the project's own measures of a stage (alerts a day, say), recorded beside the engine's |
 | `EXPERIMENTS` | none | kinds of record of the project's own: `{kind: {"roles": {role: function}, "evaluate": f, "describe": words}}`; `evaluate` asks its roles through `engine.call_blocks` (with `at`, once a place in order, on the adapter's `view(state, plain, key, at)`); its roles may not be named `signal`, `detector` or `measure`, which the worker treats its own way |
+| `OFFERED` | all | the kinds of record models may write here; a project whose adapter has no planting (no `planted`, `truth`, `hit` or `baseline`) offers only its own kinds and `reasoning`; one of another kind is refused at its test |
 | `PUBLISH`, `RECEIVE` | False, True | whether its findings go to other projects; whether it is shown theirs |
 | `STRENGTHS`, `RATE`, `GAP_DETECTOR`, `GAP_BASELINE`, `TEST_BLOCKS` | (0.3 ... 300), 0.1, 0.5, 0.2, 10 | the test itself |
 | | | `RATE` is a share of control runs (one run is one control arrangement of one block, searched as a real one would be): the threshold lets `floor(RATE x calibration runs)` of them over, so with several arrangements a block it is looser than a rate a block. Runs of one block are not independent, which is why the held-out verdict on them is screening |
@@ -95,6 +96,9 @@ How the three projects it was designed against would fit it (none uses it yet):
 
 ## Design decisions
 
+- **Strict about evidence, open about questions.** What a project lets its models investigate is wide: an idea is
+  not ruled out because an earlier version of it failed or was removed. What it accepts as evidence is narrow:
+  controls, held-out data, a bar that rises with the number tried, and a person's decision before anything is used.
 - **The models write hypotheses, never the test.** Thresholds, controls, gates, baselines and evaluators are the
   project's code and the engine's; a model's code runs only in the roles a kind names, guarded (on every path, a
   folder put in by hand too) and sandboxed. A strategy that learns which requests pay would replace
@@ -184,7 +188,7 @@ How the three projects it was designed against would fit it (none uses it yet):
 
 ## What has been checked, and what has not
 
-Checked (5 Dec 2026) by the tests, 64 of them, about 2 minutes:
+Checked (5 Dec 2026) by the tests, 67 of them, about 2 minutes:
 - the statistics, the Poisson bounds exact for large counts too, the three verdicts and the false-candidate count;
   the guard on every path;
 - held-out blocks refused, by the domain's list and by the worker itself (a project's own kind passing its own
@@ -205,7 +209,7 @@ Checked (5 Dec 2026) by the tests, 64 of them, about 2 minutes:
   cannot test, seed, collect or run it;
 - a cell's task and memory unchanged by results arriving during it, its order shuffled, each request's text kept;
   requests numbered from 1, and the first 2 x PROPOSERS a run writes are exactly the first cell;
-- the project's acceptance stopping a gap, and told how many of the kind were tried; the false rate measured on separate blocks; replication settings
+- the project's acceptance stopping a gap, and told how many of the kind were tried; a project offering only its own kinds; the false rate measured on separate blocks; replication settings
   checked, and "unreplicated" said in the outcome and on every lead;
 - data contents changed with their times kept are seen, and a touch alone reruns nothing;
 - a project's own kind of record, end to end, and asking a stream in order (one worker a block, the role once a

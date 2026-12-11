@@ -102,7 +102,7 @@ DEFAULTS = {"PROJECT": None, "PYTHON": sys.executable, "SANDBOX": "unshare", "RE
             "STRENGTHS": (0.3, 1.2, 4.8, 19.0, 75.0, 300.0), "RATE": 0.1, "GAP_DETECTOR": 0.5, "GAP_BASELINE": 0.2,
             "TEST_BLOCKS": 10, "CALL_S": 120, "OP_S": 3600, "MEM_GB": 6, "IMPORTS": guard_mod.BASE_IMPORTS,
             "PROPOSERS": ("claude-opus-5-5", "claude-sonnet-5-5"), "SEEDS": None, "PUBLISH": False, "RECEIVE": True,
-            "DEPENDS": (), "EXPERIMENTS": {}, "CONTROL_SPLIT": "arrangement", "SCREEN": None, "WORKERS": 2}
+            "DEPENDS": (), "EXPERIMENTS": {}, "CONTROL_SPLIT": "arrangement", "SCREEN": None, "WORKERS": 2, "OFFERED": None}
 SPLITS = ("arrangement", "block")
 
 
@@ -198,6 +198,12 @@ class Domain:
         if taken:
             raise Failed(f"EXPERIMENTS uses the engine's own role names {taken}: the worker plants a 'signal', and "
                          "answers a 'detector' or 'measure' its own way; give the role another name")
+        every = {**RECORDS, **self.EXPERIMENTS}
+        if self.OFFERED is not None:
+            odd = [k for k in self.OFFERED if k not in every]
+            if odd or not self.OFFERED:
+                raise Failed(f"OFFERED names kinds the project does not have: {odd}" if odd else
+                             "OFFERED is empty: models would have no kind of record to write")
         if not isinstance(self.WORKERS, int) or isinstance(self.WORKERS, bool) or self.WORKERS < 1:
             raise Failed(f"WORKERS is {self.WORKERS!r}: a whole number of workers run at once, 1 or more")
         if self.SANDBOX == "none" and os.environ.get("RESEARCH_UNSANDBOXED") != "1":
@@ -222,8 +228,11 @@ class Domain:
         return tuple(self.REPLICATE) if self.REPLICATE is not None else self.required
 
     def records(self):
-        """Every kind of record, the engine's and the project's: {kind: {role: function}}."""
-        return {**RECORDS, **{k: dict(v["roles"]) for k, v in self.EXPERIMENTS.items()}}
+        """The kinds of record models may write here, the engine's and the project's: {kind: {role: function}}.
+        OFFERED, when set, keeps only those it names: a project whose adapter has no planting (no `planted`,
+        `truth`, `hit` or `baseline`) offers only its own kinds, and one of another kind is refused at its test."""
+        every = {**RECORDS, **{k: dict(v["roles"]) for k, v in self.EXPERIMENTS.items()}}
+        return every if self.OFFERED is None else {k: v for k, v in every.items() if k in self.OFFERED}
 
     def held_out(self, block):
         f = getattr(self.mod, "held_out", None)
@@ -1012,8 +1021,12 @@ kept between calls.
         recs = self.d.records()
         code = "; ".join(f"for {'a' if k[0] not in 'aeiou' else 'an'} {k}, " +
                          " and ".join(f"a ```python {r} block" for r in roles) for k, roles in recs.items() if roles)
-        example = "\n\n".join(f"```python {r}\n...\n```" for r in recs.get("recovery") or
-                                next(v for v in recs.values() if v))
+        shown = "recovery" if recs.get("recovery") else next((k for k, v in recs.items() if v), None)
+        example = "\n\n".join(f"```python {r}\n...\n```" for r in recs.get(shown) or ())
+        unit = ',\n "strength_unit": "for a recovery: what strength 1 means"' if "recovery" in recs else ""
+        article = "an" if shown and shown[0] in "aeiou" else "a"
+        fence = (f" The role's name goes on the fence line\nitself, after `python`, for {article} {shown}:\n\n"
+                 f"{example}\n") if shown else "\n"
         return f"""
 ## Your answer
 
@@ -1023,15 +1036,10 @@ First a JSON block:
 {{"record": "{', '.join(recs)}", "name": "a few words",
  "idea": "what it is, precisely enough for someone else to write the code from it",
  "assumption_broken": "which assumption of the project's method it breaks",
- "why_real": "why something might produce it", "prior_art": "what you know of that is close, or 'none known'",
- "strength_unit": "for a recovery: what strength 1 means"}}
+ "why_real": "why something might produce it", "prior_art": "what you know of that is close, or 'none known'"{unit}}}
 ```
 
-then, each whole: {code}; for reasoning, the argument in plain text. The role's name goes on the fence line
-itself, after `python`, for a recovery:
-
-{example}
-"""
+then, each whole: {code}; for reasoning, the argument in plain text.{fence}"""
 
     def plan_request(self, n, rows=None):
         """The n-th request (numbered from 1, as x0001 is), from a balanced design: within each cell of
