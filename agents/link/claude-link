@@ -175,29 +175,37 @@ def choose(found, wanted):
 
 
 def sender(given):
-    """(WHERE, NAME) that reaches the session running this command."""
+    """(WHERE, NAME, PID) of the session running this command. The reply line gives the PID, because names are not
+    unique (four laptop sessions all starting "telescopeyoke" on 11 Dec 2026 sent a reply to the wrong one, or none)."""
     if given:
         where, _, name = given.partition(":")
         if not name or where not in PLACES:
             fail(f"--from takes WHERE:NAME with WHERE one of {', '.join(PLACES)}, e.g. windows:signalsearchyoke-55 "
                  "(a name that reaches the sender from every machine, so not `desktop`)")
-        return where, name
+        found = sessions(where)
+        match = [s for s in found if s.get("name") == name or str(s["pid"]) == name] or \
+                [s for s in found if (s.get("name") or "").startswith(name)]
+        if len(match) != 1:
+            names = ", ".join(f"{s.get('name') or '-'} (pid {s['pid']})" for s in match) or "none"
+            fail(f"--from {where}:{name} must name exactly one live session there, so the reply reaches you; it "
+                 f"matches: {names}. Give your own name or PID from `claude-link list {where}`")
+        return where, match[0].get("name") or str(match[0]["pid"]), match[0]["pid"]
     mine = os.environ.get("CLAUDE_CODE_MESSAGING_SOCKET", "").removeprefix("uds:")
     for path in (Path.home() / ".claude/sessions").glob("[0-9]*.json"):
         try:
             s = json.loads(path.read_text())
         except (OSError, ValueError):
             continue
-        if mine and s.get("messagingSocketPath") == mine and s.get("name"):
-            return HERE, s["name"]
+        if mine and s.get("messagingSocketPath") == mine and s.get("pid"):
+            return HERE, s.get("name") or str(s["pid"]), s["pid"]
     fail("cannot tell which session is sending (no CLAUDE_CODE_MESSAGING_SOCKET here): "
          "give --from WHERE:NAME so the receiver can reply")
 
 
 def headed(text, frm):
-    where, name = frm
-    return (f"[claude-link] From {name} on {where}. Reply with: "
-            f"{SCRIPT} send {where} {name} \"...\"\n\n{text}")
+    where, name, pid = frm
+    return (f"[claude-link] From {name} (pid {pid}) on {where}. Reply with: "
+            f"{SCRIPT} send {where} {pid} \"...\"\n\n{text}")
 
 
 def show(args):

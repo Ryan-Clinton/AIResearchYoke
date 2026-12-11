@@ -57,8 +57,13 @@ pipe took the message; neither gives any other answer.
 The socket carries no sender, so `send` puts one first line on every message:
 
 ```
-[claude-link] From common-da on wsl. Reply with: ~/.claude/projects/common/claude-link send wsl common-da "..."
+[claude-link] From common-da (pid 12345) on wsl. Reply with: ~/.claude/projects/common/claude-link send wsl 12345 "..."
 ```
+
+The reply goes to the sender's PID, never its name: names are not unique (on 11 Dec 2026 four laptop sessions all
+started "telescopeyoke", and a reply to "telescopeyoke" reached none of them, while the user had had that very
+session write so it could be answered). A `--from` name must match exactly one live session at its place, or
+`send` refuses before anything goes, so a message never carries an address that does not reach its sender.
 
 Reply with that command, never to the `from` address of a message that came this
 way. The sender is the session that ran `send` (found from its
