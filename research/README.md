@@ -99,6 +99,16 @@ How the three projects it was designed against would fit it (none uses it yet):
 | Classes | clean, crowded (HIP 17147) | per camera, per season | quiet stars, active stars |
 | Its own measures | | unexplained alerts a day, from false candidates | |
 
+## The final test (`final.py`)
+
+Discovery is a screen: a pass there is not evidence. A candidate's one confirmation is `final.py`'s test, on sealed
+data that played no part in choosing it, under a budget declared before the first candidate reaches it (most
+families ever, each tested once at alpha divided by that number). Freezing a family records its files' SHA-256 and
+spends one of the budget; a changed candidate, a second test, a sixth family of five, or a changed budget are
+refused. The project computes one number a unit (a month's excess, say) from its own sealed data and hands them in;
+`final.py` reads no data. Prospective units are recorded beside a family and never tested. `python final.py status
+LEDGER` shows the ledger. Its tests (`tests/test_final.py`) check the t distribution against scipy.
+
 ## Design decisions
 
 - **Strict about evidence, open about questions.** What a project lets its models investigate is wide: an idea is
@@ -193,7 +203,7 @@ How the three projects it was designed against would fit it (none uses it yet):
 
 ## What has been checked, and what has not
 
-Checked (5 Dec 2026) by the tests, 69 of them, about 2 minutes:
+Checked (5 Dec 2026) by the tests, 75 of them, about 2 minutes:
 - the statistics, the Poisson bounds exact for large counts too, the three verdicts and the false-candidate count;
   the guard on every path;
 - held-out blocks refused, by the domain's list and by the worker itself (a project's own kind passing its own

@@ -1,0 +1,238 @@
+"""The final test: the one confirmation a candidate gets, on data that played no part in choosing it.
+
+Discovery (the engine's stages) is a screen: a pass there is not evidence, since the bar was crossed by one of many
+hypotheses on the data they were chosen on. What controls error is a test on sealed data, kept apart from
+selection, under a budget declared before the first candidate reaches it. This module holds that budget and its
+ledger for any project; the project computes the numbers it tests from its own sealed data (this module reads no
+data), one a unit (a calendar month, a session, a block), and hands them in.
+
+The rules it keeps, whatever the project:
+- **A declared budget.** At most `families` families are ever frozen, each tested once at `alpha / families`. The
+  budget is written when the ledger is made and cannot change afterwards: a ledger opened with another budget is
+  refused.
+- **Frozen before tested.** A family is frozen with the SHA-256 of every file that defines its candidate. Freezing
+  spends one of the budget's families, tested or not, so many cannot be frozen and the best picked. A candidate
+  whose files have changed since freezing is refused.
+- **Once.** A family is tested once; a second test is refused, pass or fail. A failed family has spent its test.
+- **One-sided.** The test is a one-sided Student t on the units' mean, above zero (the project's excess over its
+  own comparison, a unit). Units are taken as independent: a project whose units are not says so in `what`.
+- **Prospective units** may be added to a frozen family at any time (`monitor`), as data arrive. They are
+  reported, never tested: a running mean cannot be tested again and again without spending the budget.
+- **Provenance.** Every test records common's commit, the time, the units and what they are.
+
+    python final.py status LEDGER      the budget, each family's state and result
+
+Used by Tradingbots' final test (docs/30), and offered to SignalSearchYoke and SungrazerYoke for theirs.
+"""
+
+import contextlib
+import fcntl
+import hashlib
+import json
+import math
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+
+class Refused(Exception):
+    """A step the ledger's rules do not allow."""
+
+
+def common_commit():
+    try:
+        return subprocess.run(["git", "-C", str(HERE), "rev-parse", "--short=12", "HEAD"], capture_output=True,
+                              text=True, timeout=10).stdout.strip() or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _now():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _betacf(a, b, x):
+    """The continued fraction of the incomplete beta function (modified Lentz)."""
+    tiny, qab, qap, qam = 1e-300, a + b, a + 1.0, a - 1.0
+    c, d = 1.0, 1.0 - qab * x / qap
+    d = 1.0 / (d if abs(d) > tiny else tiny)
+    h = d
+    for m in range(1, 1000):
+        m2 = 2 * m
+        aa = m * (b - m) * x / ((qam + m2) * (a + m2))
+        d = 1.0 + aa * d
+        d = 1.0 / (d if abs(d) > tiny else tiny)
+        c = 1.0 + aa / c
+        c = c if abs(c) > tiny else tiny
+        h *= d * c
+        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))
+        d = 1.0 + aa * d
+        d = 1.0 / (d if abs(d) > tiny else tiny)
+        c = 1.0 + aa / c
+        c = c if abs(c) > tiny else tiny
+        delta = d * c
+        h *= delta
+        if abs(delta - 1.0) < 1e-15:
+            return h
+    raise ArithmeticError("the incomplete beta did not converge")
+
+
+def betainc(a, b, x):
+    """The regularized incomplete beta function I_x(a, b)."""
+    if not 0.0 <= x <= 1.0:
+        raise ValueError(f"x is {x}, not in [0, 1]")
+    if x in (0.0, 1.0):
+        return x
+    front = math.exp(math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log1p(-x))
+    if x < (a + 1.0) / (a + b + 2.0):
+        return front * _betacf(a, b, x) / a
+    return 1.0 - front * _betacf(b, a, 1.0 - x) / b
+
+
+def t_upper(t, df):
+    """P(T > t) for Student's t with df degrees of freedom."""
+    tail = 0.5 * betainc(df / 2.0, 0.5, df / (df + t * t))
+    return tail if t > 0 else 1.0 - tail
+
+
+def one_sided_t(values):
+    """The one-sided t test of a mean above zero: {n, mean, sd, t, p}. A sample with no spread is refused."""
+    n = len(values)
+    if n < 2:
+        raise Refused(f"{n} unit{'s' if n != 1 else ''}: the test needs at least 2")
+    mean = sum(values) / n
+    sd = math.sqrt(sum((v - mean) ** 2 for v in values) / (n - 1))
+    if sd == 0:
+        raise Refused("every unit has the same value: a t test has no spread to measure")
+    t = mean / (sd / math.sqrt(n))
+    return {"n": n, "mean": mean, "sd": sd, "t": t, "p": t_upper(t, n - 1)}
+
+
+def shas(files):
+    """{name: SHA-256} of a candidate's files: {name: text or bytes}, or {name: path}."""
+    out = {}
+    for name, v in files.items():
+        data = Path(v).read_bytes() if isinstance(v, Path) else v.encode("utf-8") if isinstance(v, str) else v
+        out[name] = hashlib.sha256(data).hexdigest()
+    return out
+
+
+class FinalTest:
+    def __init__(self, ledger, families, alpha):
+        if not isinstance(families, int) or isinstance(families, bool) or families < 1:
+            raise ValueError(f"families is {families!r}: a whole number, 1 or more")
+        if not 0 < alpha < 1:
+            raise ValueError(f"alpha is {alpha!r}: between 0 and 1")
+        self.path = Path(ledger)
+        self.declared = {"families": families, "alpha": alpha, "per_family": alpha / families}
+        with self._locked() as led:
+            if led is None:
+                self._write({"declared": dict(self.declared, utc=_now(), common=common_commit()), "families": {}})
+            elif {k: led["declared"][k] for k in ("families", "alpha")} != {"families": families, "alpha": alpha}:
+                raise Refused(f"the ledger's budget is {led['declared']['families']} families at "
+                              f"{led['declared']['alpha']}, declared {led['declared']['utc']}; it cannot be changed "
+                              f"to {families} at {alpha}")
+
+    @contextlib.contextmanager
+    def _locked(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.path.with_name(self.path.name + ".lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else None
+
+    def _write(self, led):
+        tmp = self.path.with_name(self.path.name + ".part")
+        tmp.write_text(json.dumps(led, indent=1), encoding="utf-8")
+        os.replace(tmp, self.path)
+
+    def state(self):
+        with self._locked() as led:
+            return led
+
+    def freeze(self, family, files, note=""):
+        """Freeze a family's candidate (its files' SHA-256), spending one of the budget's families."""
+        got = shas(files)
+        with self._locked() as led:
+            fam = led["families"].get(family)
+            if fam is not None:
+                if fam["frozen"] != got:
+                    raise Refused(f"{family} was frozen {fam['frozen_utc']} with other files: a changed candidate "
+                                  "is a new family")
+                return fam
+            if len(led["families"]) >= led["declared"]["families"]:
+                raise Refused(f"the budget of {led['declared']['families']} families is spent "
+                              f"({', '.join(led['families'])})")
+            fam = led["families"][family] = {"frozen": got, "frozen_utc": _now(), "note": note,
+                                             "common": common_commit(), "test": None, "prospective": []}
+            self._write(led)
+            return fam
+
+    def test(self, family, files, units, what):
+        """The family's one test: `units` is [(label, value), ...] from sealed data only, `what` says what a value
+        is and how the units were chosen. Returns the recorded result."""
+        if not what or not str(what).strip():
+            raise Refused("say what the units are (`what`): the record must say what was tested")
+        labels = [str(u[0]) for u in units]
+        if len(set(labels)) != len(labels):
+            raise Refused("a unit is given twice")
+        values = [float(u[1]) for u in units]
+        if not all(math.isfinite(v) for v in values):
+            raise Refused("a unit's value is not a finite number")
+        with self._locked() as led:
+            fam = led["families"].get(family)
+            if fam is None:
+                raise Refused(f"{family} is not frozen: freeze it before its test")
+            if fam["test"] is not None:
+                raise Refused(f"{family} was tested {fam['test']['utc']} ({'passed' if fam['test']['passes'] else 'failed'}): "
+                              "a family is tested once")
+            if shas(files) != fam["frozen"]:
+                raise Refused(f"{family}'s files have changed since it was frozen {fam['frozen_utc']}")
+            res = one_sided_t(values)
+            fam["test"] = dict(res, passes=res["p"] < led["declared"]["per_family"],
+                               level=led["declared"]["per_family"], units=[list(u) for u in zip(labels, values)],
+                               what=str(what), utc=_now(), common=common_commit())
+            self._write(led)
+            return fam["test"]
+
+    def monitor(self, family, label, value):
+        """A prospective unit for a frozen family, reported beside its test and never tested."""
+        value = float(value)
+        if not math.isfinite(value):
+            raise Refused("a unit's value is not a finite number")
+        with self._locked() as led:
+            fam = led["families"].get(family)
+            if fam is None:
+                raise Refused(f"{family} is not frozen")
+            if any(u[0] == str(label) for u in fam["prospective"]):
+                raise Refused(f"{family} already has prospective unit {label}")
+            fam["prospective"].append([str(label), value, _now()])
+            self._write(led)
+            vals = [u[1] for u in fam["prospective"]]
+            return {"n": len(vals), "mean": sum(vals) / len(vals)}
+
+
+def status(path):
+    led = json.loads(Path(path).read_text(encoding="utf-8"))
+    d = led["declared"]
+    lines = [f"budget: {d['families']} families at {d['alpha']} ({d['per_family']:.4g} each), declared {d['utc']}; "
+             f"{len(led['families'])} frozen"]
+    for name, f in led["families"].items():
+        t = f["test"]
+        res = ("untested" if t is None else
+               f"{'PASSED' if t['passes'] else 'failed'} {t['utc']}: n {t['n']}, mean {t['mean']:.4g}, t {t['t']:.3f}, "
+               f"p {t['p']:.4g} against {t['level']:.4g}")
+        pro = f["prospective"]
+        more = f"; prospective n {len(pro)}, mean {sum(u[1] for u in pro) / len(pro):.4g}" if pro else ""
+        lines.append(f"- {name} (frozen {f['frozen_utc']}): {res}{more}")
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "status":
+        print(status(sys.argv[2]))
+    else:
+        sys.exit(__doc__)
