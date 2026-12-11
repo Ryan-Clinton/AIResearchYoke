@@ -512,7 +512,16 @@ class Engine:
         return out
 
     def gap(self, sh):
-        return [s for s, (b, d_, n) in sh.items() if n and d_ >= self.d.GAP_DETECTOR and b <= self.d.GAP_BASELINE]
+        """The strengths where the detector finds at least GAP_DETECTOR and the baseline at most GAP_BASELINE, and
+        the detector's share pooled over that strength and every higher one tested is at least GAP_DETECTOR too. A
+        real detector finds no less as a planting grows stronger, so the pooling costs it nothing; one strength's
+        trials (10, say) crossing the line by luck, at a detector that finds the same at every strength, no longer
+        makes a gap (SignalSearchYoke's x0002, 11 Dec 2026: 0.6, 0.1 and 0.4 at 19, 75 and 300; 11 of 30 pooled)."""
+        def pooled(s):
+            up = [(d_, n) for t, (_, d_, n) in sh.items() if t >= s and n]
+            return sum(d_ * n for d_, n in up) / sum(n for _, n in up)
+        return [s for s, (b, d_, n) in sh.items()
+                if n and d_ >= self.d.GAP_DETECTOR and b <= self.d.GAP_BASELINE and pooled(s) >= self.d.GAP_DETECTOR]
 
     def passes_gate(self, verdict):
         g = self.d.FALSE_RATE_GATE
