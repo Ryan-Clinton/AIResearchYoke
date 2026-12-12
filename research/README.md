@@ -86,7 +86,10 @@ judge) and must not say what the code should not know (whether it is a control, 
 in the worker; it returns scored candidates, so it is compared with the detector at the same false rate by the
 same rule. The adapter and its `IMPORTS` must start no thread: the sandbox's user namespace can be entered only by
 a process with one thread, and pandas starts one (Tradingbots, 11 Dec 2026), so keep the worker side to numpy and
-the standard library; the worker names the cause if one does.
+the standard library; the worker names the cause if one does. A hypothesis's own code runs with no thread or
+process allowed (`RLIMIT_NPROC` 0, which counts threads), so a library call that starts a thread fails with
+"Resource temporarily unavailable": `scipy.fft` does (SungrazerYoke, 12 Dec 2026), while `numpy.fft`,
+`scipy.ndimage` filters and matrix products do not. Tell the proposers to use `numpy.fft`.
 
 How the projects it was designed against fit it (telescopeyoke is left out for now; Tradingbots, which came
 later, tests strategies as a kind of its own, `strategy`, and is in its `docs/30-research-engine-plan.md`):
