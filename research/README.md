@@ -256,7 +256,7 @@ Checked (5 Dec 2026) by the tests, 77 of them, about 2 minutes:
 Not yet:
 - **Three projects run on it** (11 Dec 2026): SungrazerYoke (live cells since 5 Dec), SignalSearchYoke (its
   first cell on 11 Dec, its old copy kept until Ryan agrees to retire it, `MIGRATING.md` step 7) and Tradingbots
-  (built 11 Dec; its first live run waits on Ryan's go). Where each stands is in `COORDINATION.md`.
+  (built 11 Dec; its first live run follows once its `ready()` passes, on common's go). Where each stands is in `COORDINATION.md`.
 - **Few results yet.** SungrazerYoke's first cell (7 hypotheses) passed none; nothing has yet passed a final test.
 - **The weekly stop is a reading of the past**: the one call that crosses it goes through, and Ryan's own use
   between calls is not seen until the next reading. The queue covers engines using `models.py`, not other tools.
