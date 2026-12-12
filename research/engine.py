@@ -1659,7 +1659,11 @@ def owed_follow_up(row):
     proposer = (row.get("idea") or {}).get("proposer")
     m = re.match(r"x(\d{4})_", row.get("id", ""))
     if m and proposer and proposer != "by hand":
-        if row.get("outcome") != "failed" and row.get("record") != "reasoning" and "lessons" not in notes:
+        # Asked again when a person or session withdrew them (the note's numbers_mismatch says "withdrawn: ..."), not
+        # when an answer could not be read: that would ask, and spend, at every run.
+        withdrawn = str(notes.get("numbers_mismatch") or "").startswith("withdrawn")
+        if row.get("outcome") != "failed" and row.get("record") != "reasoning" and \
+                ("lessons" not in notes or withdrawn):
             owed.append("lessons")
         if (row.get("record") == "reasoning" or int(m.group(1)) % CRITIC_EVERY == 0) and "critic_model" not in notes:
             owed.append("critic")

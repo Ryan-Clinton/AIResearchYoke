@@ -1221,6 +1221,10 @@ def test_a_retaken_answer_is_owed_its_lessons_and_a_live_run_asks_them(tmp_path,
     assert engine.owed_follow_up({"id": "x0004_new", "outcome": "failed", "idea": {"proposer": "claude-opus-5-5"}}) \
         == ["critic"]
     assert engine.owed_follow_up({"id": "seed_x", "outcome": "no gap", "idea": {}}) == []
+    told = {"id": "x0001_new", "outcome": "no gap", "idea": {"proposer": "claude-opus-5-5"}}
+    unread = {"lessons": None, "numbers_match": False, "numbers_mismatch": "no JSON"}
+    assert engine.owed_follow_up(dict(told, notes=unread)) == []
+    assert engine.owed_follow_up(dict(told, notes=dict(unread, numbers_mismatch="withdrawn: cut off"))) == ["lessons"]
 
 
 def test_each_trial_keeps_what_was_planted(tmp_path):
