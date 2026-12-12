@@ -146,6 +146,18 @@ def test_an_answer_that_only_pretends_to_work_is_named_as_that():
     assert got[0]["record"] == "strategy" and "pass" in got[1]["entries"]
 
 
+def test_lessons_are_asked_from_every_stages_verdict():
+    blocks = {f"b{i}": {"runs": [{"trades": list(range(50)), "n": i}] * 8} for i in range(16)}
+    stages = {"blocks": blocks, "up": {"mean_excess": 0.0417, "p": 0.092, "passed": False, "returns": [0.1] * 4}}
+    row = {"id": "x0001_new", "outcome": "no class passes", "stages": stages}
+    text = engine.Engine.lessons_request(row)
+    shown = json.loads(re.search(r"```json\n(.*?)\n```", text, flags=re.S).group(1))
+    assert shown["outcome"] == "no class passes" and shown["stages"]["up"]["p"] == 0.092
+    assert len(json.dumps(shown)) <= 12000 and set(shown["stages"]["blocks"]) == set(blocks)
+    small = {"a": [1, {"b": 2}]}
+    assert json.loads(engine.fitted(small, 12000)) == small
+
+
 def test_extract_and_lessons():
     answer = ('```json\n{"record": "recovery", "name": "n"}\n```\n```python signal\ndef plant(v, r, s): return []\n```\n'
               '```python detector\ndef detect(v): return []\n```\n')

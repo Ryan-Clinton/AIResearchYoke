@@ -1150,7 +1150,7 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
     def lessons_request(row):
         fields = {k: row.get(k) for k in ("outcome", "measures", "stages", "failed_stage", "error")}
         return (f"Your hypothesis {row['id']} ({row.get('idea', {}).get('name', '')}) was tested. The measurements:"
-                f"\n\n```json\n{json.dumps(fields, indent=1)[:12000]}\n```\n\nWrite what later proposers should learn "
+                f"\n\n```json\n{fitted(fields, 12000)}\n```\n\nWrite what later proposers should learn "
                 'from it. Answer with one JSON block: {"outcome": "the outcome above, exactly", "gap": [the gap '
                 'strengths above], "lessons": "at most 120 words"}. The first two are checked against the '
                 "measurements; the lessons are kept as your interpretation, not as a finding.\n" + ONE_REPLY)
@@ -1558,6 +1558,29 @@ def lessons_text(rows, last=8):
 ONE_REPLY = ("\n\nYou have no tools here and cannot run code. Do not write tool calls or shell commands, and do not "
              "report test results: nothing you write is executed before your answer is read. You reply once, with no "
              "second turn, so this one reply must hold the complete answer.\n")
+
+
+def fitted(value, limit):
+    """value as JSON of at most `limit` characters, whole: what lies deepest is left out first, said as how many
+    entries, so every stage keeps its verdict and figures. (Cut off at a length, a strategy's result showed 3 of its
+    16 blocks and no class's verdict, and the lessons written from that went to later proposers: 12 December 2026.)"""
+    def cut(x, depth):
+        if isinstance(x, (dict, list)) and x:
+            if depth <= 0:
+                return f"({len(x)} entries, left out)"
+            return {k: cut(v, depth - 1) for k, v in x.items()} if isinstance(x, dict) else \
+                [cut(v, depth - 1) for v in x]
+        return x if not isinstance(x, str) or len(x) <= 1500 else x[:1500] + " (cut)"
+
+    def deep(x):
+        return 1 + max(map(deep, x.values() if isinstance(x, dict) else x), default=0) \
+            if isinstance(x, (dict, list)) else 0
+    for depth in range(deep(value), -1, -1):
+        for indent in (1, None):
+            text = json.dumps(cut(value, depth), indent=indent)
+            if len(text) <= limit:
+                return text
+    return json.dumps(f"(too long to show: {len(json.dumps(value))} characters)")
 
 
 def extract(answer, records=None):
