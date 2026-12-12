@@ -136,6 +136,16 @@ def test_every_path_is_guarded(tmp_path):
 
 # --- bookkeeping ----------------------------------------------------------------------
 
+def test_an_answer_that_only_pretends_to_work_is_named_as_that():
+    """Opus, told nothing of its tools being off, wrote tool calls as text and a json block of their status."""
+    kinds = {"reasoning": {}, "strategy": {"entries": "entries"}}
+    said = engine.extract('```bash\npython3 t.py\n```\n```json\n{"status": "testing"}\n```\n', kinds)
+    assert isinstance(said, str) and "states a record" in said
+    got = engine.extract('```json\n{"status": "draft"}\n```\n```json\n{"record": "strategy", "idea": "x"}\n```\n'
+                         "```python entries\npass\n```\n", kinds)
+    assert got[0]["record"] == "strategy" and "pass" in got[1]["entries"]
+
+
 def test_extract_and_lessons():
     answer = ('```json\n{"record": "recovery", "name": "n"}\n```\n```python signal\ndef plant(v, r, s): return []\n```\n'
               '```python detector\ndef detect(v): return []\n```\n')

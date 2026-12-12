@@ -1039,7 +1039,7 @@ First a JSON block:
  "why_real": "why something might produce it", "prior_art": "what you know of that is close, or 'none known'"{unit}}}
 ```
 
-then, each whole: {code}; for reasoning, the argument in plain text.{fence}"""
+then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_REPLY}"""
 
     def plan_request(self, n, rows=None):
         """The n-th request (numbered from 1, as x0001 is), from a balanced design: within each cell of
@@ -1144,7 +1144,7 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}"""
         return (f"{self.brief()}\n## Your task\n\nAnother proposer described the signal below. Write your own "
                 "signal.py for it, from this description alone: plant(view, rng, strength), as above, at a random "
                 f"place, saying where. Do not write a detector.\n\n```json\n{json.dumps(words, indent=1)}\n```\n\n"
-                "Answer with one ```python signal block.\n")
+                "Answer with one ```python signal block.\n" + ONE_REPLY)
 
     @staticmethod
     def lessons_request(row):
@@ -1153,7 +1153,7 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}"""
                 f"\n\n```json\n{json.dumps(fields, indent=1)[:12000]}\n```\n\nWrite what later proposers should learn "
                 'from it. Answer with one JSON block: {"outcome": "the outcome above, exactly", "gap": [the gap '
                 'strengths above], "lessons": "at most 120 words"}. The first two are checked against the '
-                "measurements; the lessons are kept as your interpretation, not as a finding.\n")
+                "measurements; the lessons are kept as your interpretation, not as a finding.\n" + ONE_REPLY)
 
     def _critics(self):
         notes = sorted(self.NOTES.glob("critic_*.md")) if self.NOTES.exists() else []
@@ -1171,7 +1171,8 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}"""
                 "in fact cover it, and the gap come from how the planting or the detector was written? Is the "
                 "detector finding its own planting's artefact rather than the thing itself? Then say what would make "
                 "it convincing. No code. At most 400 words, then one JSON block: "
-                '{"plausibility": 1 to 5, "prior_art": "published", "close" or "none found", "references": [...]}.\n')
+                '{"plausibility": 1 to 5, "prior_art": "published", "close" or "none found", "references": [...]}.\n'
+                "\nYou cannot run code, and you reply once: that reply must hold the whole answer.\n")
 
     # --- taking answers in -------------------------------------------------------------------
 
@@ -1552,18 +1553,35 @@ def lessons_text(rows, last=8):
     return "\n".join(f"- {h} (interpretation): {t[:600]}" for h, t in got[-last:]) or "(none yet)"
 
 
+# Said in every request: `claude -p` is run with tools off, and a model not told so has twice written its tool calls
+# out as text, made up what they printed, and stopped without an answer (12 December 2026).
+ONE_REPLY = ("\n\nYou have no tools here and cannot run code. Do not write tool calls or shell commands, and do not "
+             "report test results: nothing you write is executed before your answer is read. You reply once, with no "
+             "second turn, so this one reply must hold the complete answer.\n")
+
+
 def extract(answer, records=None):
     """(idea dict, {role: source}) from an answer; a str saying what is missing if not."""
     records = records or RECORDS
     idea = re.findall(r"```json\s*\n(.*?)```", answer, flags=re.S)
     if not idea:
         return "the answer needs a ```json block"
-    try:
-        got = json.loads(idea[0])
-    except ValueError as e:
-        return f"the JSON block does not parse: {e}"
-    if not isinstance(got, dict):
-        return "the JSON block is not an object"
+    stated = []
+    for block in idea:                              # the one that states a record, where there are several
+        try:
+            stated.append(json.loads(block))
+        except ValueError:
+            continue
+    got = next((x for x in stated if isinstance(x, dict) and "record" in x), None)
+    if got is None:
+        try:
+            got = json.loads(idea[0])
+        except ValueError as e:
+            return f"the JSON block does not parse: {e}"
+        if not isinstance(got, dict):
+            return "the JSON block is not an object"
+        if "idea" not in got or "recovery" not in records:
+            return f"no JSON block states a record ({', '.join(records)}): not an answer"
     record = str(got.get("record", "recovery")).strip().lower()
     if record not in records:
         return f"unknown record kind {record!r}: {', '.join(records)}"
