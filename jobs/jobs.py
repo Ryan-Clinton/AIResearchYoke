@@ -491,7 +491,9 @@ def machine_lock(wait_s=60):
         try:
             os.mkdir(lock)
             break
-        except FileExistsError:
+        except (FileExistsError, PermissionError):
+            # PermissionError: Windows, for a folder another process is just removing (WinError 5). It probably
+            # ended a queued job's launcher (12 December 2026); a real refusal still ends at wait_s.
             try:
                 if time.time() - lock.stat().st_mtime > LOCK_STALE_S:
                     os.rmdir(lock)
@@ -504,10 +506,14 @@ def machine_lock(wait_s=60):
     try:
         yield
     finally:
-        try:
-            os.rmdir(lock)
-        except OSError:
-            pass
+        for _ in range(10):
+            try:
+                os.rmdir(lock)
+                break
+            except FileNotFoundError:
+                break
+            except OSError:                      # Windows: another process is looking at it
+                time.sleep(0.05)
 
 
 def _held_file(job_id):
@@ -1293,59 +1299,73 @@ def supervise(job_id, name, kind, after, needs, why, wait, command, log_path=Non
     log_path.parent.mkdir(parents=True, exist_ok=True)
     log = open(log_path, "ab", buffering=0)
     child = None
+    told = None
     while child is None:
         # Deciding and starting under one lock, the job running before the
         # lock is let go: two queued jobs never take one camera at once.
         # This computer's lock, not the project's: two projects never take
         # the one GPU at once.
-        with machine_lock(wait_s=300):
-            verdict = ready(job_id, after, needs, record["queued"])
-            if isinstance(verdict, str):
-                put(phase="blocked", blocked=verdict, ended=time.time())
-                return 1
-            if verdict is True:
-                exclusive_needs = [n for n in needs if n in exclusive()]
-                cpus = cpu_threads(needs)
-                try:
-                    # Reserved before it starts, under the lock, in the name of
-                    # this launcher (alive as long as the workload): if the
-                    # reservation cannot be kept, the job does not start.
-                    reserve(job_id, name, exclusive_needs, os.getpid(), cpus)
-                    if cpus:
-                        _touch(machine() / "cpu_last_start")
-                except OSError as problem:
-                    put(phase="blocked", blocked=f"could not reserve {', '.join(exclusive_needs)}: {problem}",
-                        ended=time.time())
+        try:
+            with machine_lock(wait_s=300):
+                verdict = ready(job_id, after, needs, record["queued"])
+                if isinstance(verdict, str):
+                    put(phase="blocked", blocked=verdict, ended=time.time())
                     return 1
-                try:
-                    # The output always comes through here: this process is
-                    # the log's one writer, so it can cap it safely. Its own
-                    # process group (POSIX), so its workers are seen to the end.
-                    if cpus:
-                        # Its threads capped to what it reserved: numpy and the
-                        # like take every core otherwise (26 November 2026: six
-                        # jobs, each 40 s a window where one alone took 14).
-                        env["JOBS_CPUS"] = str(cpus)
-                        for var in THREAD_VARS:
-                            if var not in os.environ:
-                                env[var] = str(cpus)
-                    # No window of its own on Windows: the launcher has no console,
-                    # so a console command (powershell, cmd, python) would open one
-                    # on the desktop for as long as it ran (26 November 2026).
-                    child = subprocess.Popen(command, stdin=subprocess.DEVNULL, env=env,
-                                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                             start_new_session=not host.WINDOWS,
-                                             creationflags=0x08000000 if host.WINDOWS else 0)   # CREATE_NO_WINDOW
-                except OSError as problem:
-                    log.write(f"could not start: {problem}\n".encode())
-                    put(phase="exited", exit_code=127, started=time.time(), ended=time.time())
-                    unreserve(job_id)
-                    return 127
-                put(phase="running", pid=child.pid, pid_start=started_at(child.pid), started=time.time())
-                try:
-                    signal.signal(signal.SIGTERM, signal.SIG_DFL)
-                except (OSError, ValueError):
-                    pass
+                if verdict is True:
+                    exclusive_needs = [n for n in needs if n in exclusive()]
+                    cpus = cpu_threads(needs)
+                    try:
+                        # Reserved before it starts, under the lock, in the name of
+                        # this launcher (alive as long as the workload): if the
+                        # reservation cannot be kept, the job does not start.
+                        reserve(job_id, name, exclusive_needs, os.getpid(), cpus)
+                        if cpus:
+                            _touch(machine() / "cpu_last_start")
+                    except OSError as problem:
+                        put(phase="blocked", blocked=f"could not reserve {', '.join(exclusive_needs)}: {problem}",
+                            ended=time.time())
+                        return 1
+                    try:
+                        # The output always comes through here: this process is
+                        # the log's one writer, so it can cap it safely. Its own
+                        # process group (POSIX), so its workers are seen to the end.
+                        if cpus:
+                            # Its threads capped to what it reserved: numpy and the
+                            # like take every core otherwise (26 November 2026: six
+                            # jobs, each 40 s a window where one alone took 14).
+                            env["JOBS_CPUS"] = str(cpus)
+                            for var in THREAD_VARS:
+                                if var not in os.environ:
+                                    env[var] = str(cpus)
+                        # No window of its own on Windows: the launcher has no console,
+                        # so a console command (powershell, cmd, python) would open one
+                        # on the desktop for as long as it ran (26 November 2026).
+                        child = subprocess.Popen(command, stdin=subprocess.DEVNULL, env=env,
+                                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                                 start_new_session=not host.WINDOWS,
+                                                 creationflags=0x08000000 if host.WINDOWS else 0)   # CREATE_NO_WINDOW
+                    except OSError as problem:
+                        log.write(f"could not start: {problem}\n".encode())
+                        put(phase="exited", exit_code=127, started=time.time(), ended=time.time())
+                        unreserve(job_id)
+                        return 127
+                    put(phase="running", pid=child.pid, pid_start=started_at(child.pid), started=time.time())
+                    try:
+                        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+                    except (OSError, ValueError):
+                        pass
+        except OSError as problem:
+            # The register busy, or a file of it read as it changed: asked again at the next poll. A launcher
+            # that died here read as a job vanished, and blocked all that was queued behind it.
+            if child is None and str(problem) != told:
+                told = str(problem)
+                log.write(f"still queued: {type(problem).__name__}: {problem}\n".encode())
+        except Exception:
+            if child is None:
+                log.write(("the launcher failed while queued:\n" + traceback.format_exc()).encode())
+                put(phase="exited", exit_code=70, ended=time.time())
+                unreserve(job_id)
+                return 70
         if child is None:
             time.sleep(QUEUE_EVERY_S)
     beating = threading.Event()
