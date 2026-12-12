@@ -195,6 +195,31 @@ SHELLS = ("bash", "sh", "zsh", "dash")
 COMMON = Path(__file__).resolve().parents[1]      # common's checkout: its scripts are kept code too
 
 
+def python_given_text(args):
+    """Whether Python's own options hand it code as text (-c, also joined as in -Ic, or - for stdin). They end at
+    the script's name or -m: a -c after that is the script's own."""
+    args = iter(args)
+    for word in args:
+        if word == "-":
+            return True
+        if not word.startswith("-"):
+            return False
+        if word.startswith("--"):
+            if word == "--check-hash-based-pycs":
+                next(args, None)
+            continue
+        for at, letter in enumerate(word[1:], 1):
+            if letter == "c":
+                return True
+            if letter == "m":
+                return False
+            if letter in "WX":                   # takes a value: the rest of this word, or the next one
+                if at == len(word) - 1:
+                    next(args, None)
+                break
+    return False
+
+
 def scratch_code(command, cwd=None):
     """What in a job's command is code the project does not keep, else None: a script outside its checkout (or
     common's) or
@@ -217,8 +242,7 @@ def scratch_code(command, cwd=None):
                     except ValueError:
                         todo.append(line.split())
             if re.fullmatch(r"python[\d.]*", name):
-                flags = [w for w in after if w.startswith("-")][:3]
-                if "-c" in flags or (after[:1] == ["-"]):
+                if python_given_text(after):
                     return f"Python given as text ({' '.join(words[i:i + 2])} ...)"
             if not word.lower().endswith(SCRIPT_SUFFIXES):
                 continue
