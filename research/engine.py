@@ -603,6 +603,9 @@ class Engine:
         the project's acceptance is not asked of it."""
         idxs = list(range(len(self.d.STRENGTHS))) if idxs is None else list(idxs)
         done, ran = self._recovery_blocks(folder, name, sources, hid, blocks, idxs, workers)
+        copies = once_each(done)[1]            # flagged and recorded; the statistics still count every run (13 Dec)
+        if any(copies.values()):
+            self.say(f"  {hid} {name}: control runs repeating an earlier run of their block: {copies}")
         cal, held = self.split(done, "controls")
         bcal, bheld = self.split(done, "baseline_controls")
         given = thr is not None
@@ -619,6 +622,7 @@ class Engine:
                "gap": g, "false_rate": fr, "baseline_false_rate": stats.false_rate(bheld, bcal, c, self.d.RATE, bcounts),
                "gate": {"rule": self.d.FALSE_RATE_GATE, "passes": self.passes_gate(fr["verdict"])},
                "true_arrangement_over": sum(1 for b in done for x in b["plain"] if x["score"] > t),
+               "copied_control_runs": copies,
                "cost": {"block_seconds": [b["seconds"] for b in done],
                         "baseline_reused": sum(1 for b in done if b.get("baseline_reused"))}}
         extra = self.d.project_measures(out, done)
@@ -633,7 +637,7 @@ class Engine:
         self._ledger(hid, f"screen:{name}" if screen else name, ran, blocks=out["blocks"], threshold=out["threshold"],
                      baseline_cut=out["baseline_cut"], strengths=[self.d.STRENGTHS[i] for i in idxs],
                      gap=g, gap_against=self.d.BASELINE, false_rate=fr, baseline_false_rate=out["baseline_false_rate"],
-                     gate=out["gate"], project_measures=out.get("project_measures"),
+                     gate=out["gate"], project_measures=out.get("project_measures"), copied_control_runs=copies,
                      **({"tried": out["tried"]} if "tried" in out else {}),
                      shas={k: _sha(v) for k, v in sources.items()})
         return out, done
@@ -1590,6 +1594,31 @@ def _distinct(items):
 def _found(best, plain_best, thr):
     """An item counts as found: a score over the threshold on it, and none there on the plain data."""
     return int(best is not None and best > thr and not (plain_best is not None and plain_best > thr))
+
+
+def once_each(done):
+    """(blocks, copies): each block with any control run whose score list (non-empty) repeats an earlier run's
+    removed, for the detector and the baseline apart, and how many were removed. A detector blind to the difference
+    between two arrangements (|ON-OFF| squared under an ON/OFF swap, SignalSearchYoke x0007, 12 Dec 2026) gives the
+    same run twice; counted twice, a copy tests the threshold it set. For now only the count is used, recorded with
+    each stage: removing them would move thresholds in every project whose controls repeat (the engine's own example
+    gives identical runs throughout), so that waits on each project seeing its count."""
+    out, copies = [], {"detector": 0, "baseline": 0}
+    for b in done:
+        b = dict(b)
+        for who, maxes, lists in (("detector", "controls", "control_scores"),
+                                  ("baseline", "baseline_controls", "baseline_control_scores")):
+            runs = b.get(lists)
+            if not runs:
+                continue
+            keep = [i for i, r in enumerate(runs) if not (r and any(runs[j] == r for j in range(i)))]
+            if len(keep) < len(runs):
+                copies[who] += len(runs) - len(keep)
+                b[lists] = [runs[i] for i in keep]
+                if isinstance(b.get(maxes), list) and len(b[maxes]) == len(runs):
+                    b[maxes] = [b[maxes][i] for i in keep]
+        out.append(b)
+    return out, copies
 
 
 def measures(row, classes):

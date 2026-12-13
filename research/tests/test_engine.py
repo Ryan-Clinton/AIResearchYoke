@@ -1260,6 +1260,18 @@ def test_a_search_counts_every_block_beyond_the_leads_it_keeps(tmp_path, monkeyp
     assert out["by_block"]["blk1"]["best"]["score"] == 18.0
 
 
+def test_copied_control_runs_are_counted_and_recorded(tmp_path):
+    """A control run repeating an earlier one of its block (non-empty) is counted, for detector and baseline apart."""
+    done = [{"controls": [3, 3, 1], "control_scores": [[3, 2], [3, 2], [1]],
+             "baseline_controls": [1, 2], "baseline_control_scores": [[1], [2]]},
+            {"controls": [0, 0], "control_scores": [[], []]}]
+    kept, copies = engine.once_each(done)
+    assert copies == {"detector": 1, "baseline": 0}
+    assert kept[0]["control_scores"] == [[3, 2], [1]] and kept[0]["controls"] == [3, 1]
+    r = _engine(tmp_path, TEST_BLOCKS=2).test(_hyp(tmp_path, "single"))
+    assert "copied_control_runs" in r["stages"]["quiet"]
+
+
 def test_an_answer_whose_fences_name_no_role_is_read_in_the_records_order():
     """Models often fence code as plain ```python: the blocks are then taken in the record's order (the guard
     still refuses a signal with no plant or a detector with no detect); a block naming its role wins; a count
