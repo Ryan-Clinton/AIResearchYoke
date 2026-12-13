@@ -1228,6 +1228,31 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
             return row
         return self.test(folder) if test else None
 
+    def _answer_problems(self, answer):
+        """Why take() would not test an answer (unreadable, or refused by the guard), [] when it would."""
+        got = extract(answer, self.d.records())
+        if isinstance(got, str):
+            return [got]
+        idea, files = got
+        return self.guarded(files, idea["record"])
+
+    def _ask_proposal(self, text, proposer, ask, name, meta):
+        """A proposal the engine cannot read or the guard refuses is asked once more, told why; the first answer is
+        kept beside it (answer_first.md) and the reason recorded in its idea (first_refused). A third ask never
+        happens: the second answer is taken as it comes (Tradingbots x0001 and x0011, 12 and 13 Dec 2026)."""
+        answer = ask(text, proposer, "")
+        problems = self._answer_problems(answer)
+        if not problems:
+            return answer, meta
+        folder = self.HYP / name
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "answer_first.md").write_text(answer, encoding="utf-8")
+        why = "; ".join(problems[:8])
+        self.say(f"{name}: the answer was not taken ({why[:200]}); asking once more", flush=True)
+        again = ask(text + f"\n\n## Your first answer could not be taken\n\nWhy: {why}. Answer the request above "
+                    "again, whole, in the format it gives.\n" + ONE_REPLY, proposer, "")
+        return again, dict(meta, first_refused=why)
+
     def retake(self, name):
         """A saved answer (hypotheses/NAME/answer.md) taken in again and tested, without asking anyone: for an
         answer the engine failed to read or refused, after the engine is fixed. Its request and metadata are the
@@ -1318,7 +1343,8 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
             self.say(f"{name}: asking {proposer} ({meta['kind']}, {meta['viewpoint']}, memory {meta['memory']})",
                      flush=True)
             try:
-                row = self.take(ask(text, proposer, ""), name, meta, request=text)
+                answer, meta = self._ask_proposal(text, proposer, ask, name, meta)
+                row = self.take(answer, name, meta, request=text)
                 if row and row.get("stages", {}).get("independent", {}).get("status", "").startswith("pending"):
                     other = models.other_model(proposer)
                     row = self.ask_independent(row, ask, other) or row

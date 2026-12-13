@@ -1206,6 +1206,22 @@ def test_a_refused_independent_version_is_asked_once_more(tmp_path):
     assert len(asked) == 2                                        # asked twice, never a third time
 
 
+def test_an_unreadable_proposal_is_asked_once_more(tmp_path):
+    """A proposal with no JSON record is asked once more, told why; the first answer is kept and the reason
+    recorded; a second bad answer is taken as it comes (failed), never asked a third time."""
+    e = _engine(tmp_path, SANDBOX="unshare", TEST_BLOCKS=2)
+    asked = []
+
+    def ask(text, model, tools):
+        asked.append("Your first answer could not be taken" in text)
+        return "I would look for drifting tones."
+    e.run(1, live=True, ask=ask)
+    assert asked[:2] == [False, True] and asked.count(True) == 1
+    row = next(r for r in e.register() if r["id"].startswith("x0001"))
+    assert row["outcome"] == "failed" and row["idea"]["first_refused"]
+    assert (Path(row["folder"]) / "answer_first.md").exists()
+
+
 def test_an_answer_whose_fences_name_no_role_is_read_in_the_records_order():
     """Models often fence code as plain ```python: the blocks are then taken in the record's order (the guard
     still refuses a signal with no plant or a detector with no detect); a block naming its role wins; a count
