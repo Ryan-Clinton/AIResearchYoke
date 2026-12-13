@@ -843,7 +843,14 @@ class Engine:
                               f"{hid}'s detector, at its threshold, passed {len(leads)} places in the plain data of "
                               f"{len(todo)} blocks (exploratory). The strongest: " + json.dumps(leads[:20])
                               + ". What could they be? Propose hypotheses that would tell.", {"leads": len(leads)})
+        by_block = {}                     # every block's count and best, whatever MAX_LEADS keeps (x0011: 263 leads)
+        for x in leads:
+            k = str(x["block"])
+            if k not in by_block:
+                by_block[k] = {"class": x["class"], "count": 0, "best": x}
+            by_block[k]["count"] += 1
         return {"blocks": len(todo), "thresholds": thrs, "not_searched": skipped, "n_leads": len(leads),
+                "by_block": by_block,
                 "replicated_in": sorted(replicated), "unreplicated_searched": sorted(set(thrs) - set(replicated)),
                 "leads": leads[:MAX_LEADS], "exploratory": True}
 

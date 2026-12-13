@@ -1235,6 +1235,31 @@ def test_an_observation_with_one_value_throughout_has_nothing_to_measure(tmp_pat
     assert not e.observation_stage("clean", tmp_path, "h", {}, [], 1)["nothing_to_measure"]
 
 
+def test_a_search_counts_every_block_beyond_the_leads_it_keeps(tmp_path, monkeypatch):
+    """Past MAX_LEADS the search still gives each block's count and its best lead."""
+    e = _engine(tmp_path)
+    monkeypatch.setattr(engine, "MAX_LEADS", 3)
+
+    class W:
+        def __init__(self, b):
+            self.b = b
+
+        def ask(self, op):
+            return {"detections": [{"score": 10.0 + i + (5 if self.b.endswith("1") else 0)} for i in range(4)]}
+
+        def close(self):
+            pass
+    monkeypatch.setattr(e, "worker", lambda src, b: W(str(b)))
+    monkeypatch.setattr(e, "_ledger", lambda *a, **k: None)
+    monkeypatch.setattr(e, "ask_question", lambda *a, **k: None)
+    c = e.d.CLASSES[0]
+    monkeypatch.setattr(e.d, "blocks_of", lambda cls: ["blk0", "blk1"] if cls == c else [])
+    out = e.search("h", {"detector": ""}, {c: 5.0}, workers=1)
+    assert out["n_leads"] == 8 and len(out["leads"]) == 3
+    assert out["by_block"]["blk0"]["count"] == 4 and out["by_block"]["blk0"]["best"]["score"] == 13.0
+    assert out["by_block"]["blk1"]["best"]["score"] == 18.0
+
+
 def test_an_answer_whose_fences_name_no_role_is_read_in_the_records_order():
     """Models often fence code as plain ```python: the blocks are then taken in the record's order (the guard
     still refuses a signal with no plant or a detector with no detect); a block naming its role wins; a count
