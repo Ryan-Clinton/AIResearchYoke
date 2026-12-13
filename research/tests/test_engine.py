@@ -824,6 +824,16 @@ def test_a_cell_shows_its_earlier_proposals_without_results(tmp_path):
         assert "no gap" not in text.split("Already proposed in this cell")[1].split("## This request")[0]
 
 
+def test_the_answer_format_shows_one_record_kind(tmp_path):
+    """The example's "record" is one kind, not the list of them, which a model copied as its value (Tradingbots
+    x0001 and x0011: 'reasoning, strategy'); the kinds offered are named in a sentence instead."""
+    e = _engine(tmp_path)
+    fmt = e.answer_format()
+    kinds = list(e.d.records())
+    shown = fmt.split('"record": "')[1].split('"')[0]
+    assert shown in kinds and "exactly one word, one of: " + ", ".join(kinds) in fmt
+
+
 def test_the_project_can_refuse_a_gap(tmp_path):
     """R14: the project's own acceptance (here: false candidates a run) stops a gap the engine's gate passes."""
     code = ('def accept(cls, stage):\n    fc = stage["false_rate"].get("false_candidates", {})\n'
@@ -841,7 +851,7 @@ def test_a_project_offers_only_its_own_kinds(tmp_path):
     e = _engine(tmp_path, SPREAD + '\nOFFERED = ("spread", "reasoning")\n', TEST_BLOCKS=2)
     assert set(e.d.records()) == {"spread", "reasoning"}
     fmt = e.answer_format()
-    assert '"record": "reasoning, spread"' in fmt and "recovery" not in fmt and "```python stat" in fmt
+    assert '"record": "reasoning, spread"' not in fmt and "one of: reasoning, spread" in fmt and "recovery" not in fmt and "```python stat" in fmt
     r = e.test(_hyp(tmp_path, "drift"))
     assert r["outcome"] == "failed" and "unknown record kind 'recovery'" in r["error"]
     for bad, why in (("()", "empty"), ('("spread", "telepathy")', "telepathy")):

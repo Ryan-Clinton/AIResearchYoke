@@ -1033,11 +1033,13 @@ kept between calls.
 First a JSON block:
 
 ```json
-{{"record": "{', '.join(recs)}", "name": "a few words",
+{{"record": "{shown or next(iter(recs), '')}", "name": "a few words",
  "idea": "what it is, precisely enough for someone else to write the code from it",
  "assumption_broken": "which assumption of the project's method it breaks",
  "why_real": "why something might produce it", "prior_art": "what you know of that is close, or 'none known'"{unit}}}
 ```
+
+The "record" is exactly one word, one of: {', '.join(recs)}.
 
 then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_REPLY}"""
 
