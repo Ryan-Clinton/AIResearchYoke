@@ -834,6 +834,18 @@ def test_the_answer_format_shows_one_record_kind(tmp_path):
     assert shown in kinds and "exactly one word, one of: " + ", ".join(kinds) in fmt
 
 
+def test_lessons_ask_for_a_gap_only_where_one_is_measured(tmp_path):
+    """A record with no gap measure is asked and checked for its outcome only; one with a gap, for both."""
+    none = {"id": "x0001_new", "outcome": "no class passes", "measures": {}, "idea": {"name": "s"}}
+    text = engine.Engine.lessons_request(none)
+    assert '"gap"' not in text.split("Answer with one JSON block")[1]
+    ans = '```json\n{"outcome": "no class passes", "gap": [0.3, 1.2], "lessons": "l"}\n```'
+    assert engine.check_lessons(none, ans) == ("l", True, None)
+    gap = {"id": "x0002_new", "outcome": "gap", "measures": {"gap": [2.0]}, "idea": {"name": "g"}}
+    assert '"gap": [the gap strengths above]' in engine.Engine.lessons_request(gap)
+    assert engine.check_lessons(gap, ans.replace("no class passes", "gap"))[1] is False
+
+
 def test_the_project_can_refuse_a_gap(tmp_path):
     """R14: the project's own acceptance (here: false candidates a run) stops a gap the engine's gate passes."""
     code = ('def accept(cls, stage):\n    fc = stage["false_rate"].get("false_candidates", {})\n'

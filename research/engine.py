@@ -1169,11 +1169,14 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
     @staticmethod
     def lessons_request(row):
         fields = {k: row.get(k) for k in ("outcome", "measures", "stages", "failed_stage", "error")}
+        has_gap = "gap" in (row.get("measures") or {})
+        ask = ('{"outcome": "the outcome above, exactly", "gap": [the gap strengths above], "lessons": "at most 120 '
+               'words"}. The first two are checked' if has_gap else
+               '{"outcome": "the outcome above, exactly", "lessons": "at most 120 words"}. The outcome is checked')
         return (f"Your hypothesis {row['id']} ({row.get('idea', {}).get('name', '')}) was tested. The measurements:"
                 f"\n\n```json\n{fitted(fields, 12000)}\n```\n\nWrite what later proposers should learn "
-                'from it. Answer with one JSON block: {"outcome": "the outcome above, exactly", "gap": [the gap '
-                'strengths above], "lessons": "at most 120 words"}. The first two are checked against the '
-                "measurements; the lessons are kept as your interpretation, not as a finding.\n" + ONE_REPLY)
+                f"from it. Answer with one JSON block: {ask} against the measurements; the lessons are kept as your "
+                "interpretation, not as a finding.\n" + ONE_REPLY)
 
     def _critics(self):
         notes = sorted(self.NOTES.glob("critic_*.md")) if self.NOTES.exists() else []
@@ -1648,7 +1651,9 @@ def extract(answer, records=None):
 
 
 def check_lessons(row, answer):
-    """(lessons, numbers match, why not): the outcome and gap the proposer states must be the measured ones. The
+    """(lessons, numbers match, why not): the outcome and gap the proposer states must be the measured ones (the gap
+    only when the record has one: Tradingbots' strategies and observations have none, and a gap they stated was
+    refused against an empty list, 13 Dec 2026). The
     lessons themselves are its interpretation, never checked: they are kept and shown as that."""
     blocks = re.findall(r"```json\s*\n(.*?)```", answer, flags=re.S) or [answer]
     try:
@@ -1658,6 +1663,8 @@ def check_lessons(row, answer):
     lessons = str(got.get("lessons", ""))[:2000]
     if got.get("outcome") != row.get("outcome"):
         return lessons, False, f"outcome {got.get('outcome')!r} is not {row.get('outcome')!r}"
+    if "gap" not in (row.get("measures") or {}):
+        return lessons, True, None             # a record with no gap measure (a strategy, an observation)
     want = sorted(row.get("measures", {}).get("gap") or [])
     try:
         said = sorted(float(x) for x in got.get("gap") or [])
