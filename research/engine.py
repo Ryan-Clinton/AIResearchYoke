@@ -1120,7 +1120,8 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
                                f"{json.dumps(q.get('idea', {}), indent=1)}\n```\n\nMeasured: {register_text([q])}\n\n"
                                + self._code_block(q) for i, q in enumerate(parents))
         return {"kind": kind, "viewpoint": self.d.VIEWPOINTS[cell % len(self.d.VIEWPOINTS)],
-                "assumption": self.d.ASSUMPTIONS[cell % len(self.d.ASSUMPTIONS)], "parents": [q["id"] for q in parents],
+                "assumption": self.d.ASSUMPTIONS[assumption_index(cell, len(self.d.VIEWPOINTS),
+                                                                  len(self.d.ASSUMPTIONS))], "parents": [q["id"] for q in parents],
                 "question": question, "order": order, "memory_text": memory, "parents_text": parents_text,
                 "register_ids": [r["id"] for r in rows], "frozen_utc": _now()}
 
@@ -1594,6 +1595,13 @@ def _distinct(items):
 def _found(best, plain_best, thr):
     """An item counts as found: a score over the threshold on it, and none there on the plain data."""
     return int(best is not None and best > thr and not (plain_best is not None and plain_best > thr))
+
+
+def assumption_index(cell, v, a):
+    """The cell's assumption, rotated so that with the viewpoint (cell % v) every pair comes within v * a cells:
+    cell % a alone reaches only lcm(v, a) of them (SignalSearchYoke's 16 and 12: 48 of 192). Below lcm(v, a) it is
+    cell % a, so no cell already planned maps differently."""
+    return (cell + cell // math.lcm(v, a)) % a
 
 
 def once_each(done):

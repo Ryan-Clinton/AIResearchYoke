@@ -1272,6 +1272,18 @@ def test_copied_control_runs_are_counted_and_recorded(tmp_path):
     assert "copied_control_runs" in r["stages"]["quiet"]
 
 
+def test_every_viewpoint_and_assumption_pair_comes_round(tmp_path):
+    """Every (viewpoint, assumption) pair is reached within V * A cells, lists sharing a factor included; below
+    lcm(V, A) the assumption is cell % A, as it was."""
+    for v, a in ((16, 12), (13, 9), (11, 8), (12, 12), (6, 4), (20, 15), (3, 1)):
+        pairs = {(c % v, engine.assumption_index(c, v, a)) for c in range(v * a)}
+        assert len(pairs) == v * a, (v, a)
+        assert all(engine.assumption_index(c, v, a) == c % a for c in range(math.lcm(v, a)))
+    e = _engine(tmp_path)
+    p = e.plan_request(1, rows=[])
+    assert p["assumption"] == e.d.ASSUMPTIONS[0] and p["viewpoint"] == e.d.VIEWPOINTS[0]
+
+
 def test_an_answer_whose_fences_name_no_role_is_read_in_the_records_order():
     """Models often fence code as plain ```python: the blocks are then taken in the record's order (the guard
     still refuses a signal with no plant or a detector with no detect); a block naming its role wins; a count
