@@ -807,6 +807,23 @@ def test_a_cell_is_fixed_when_it_starts(tmp_path):
     assert meta["position"] == 1 and meta["request_sha"] and (e.d.out / "cells" / "00001.json").exists()
 
 
+def test_a_cell_shows_its_earlier_proposals_without_results(tmp_path):
+    """No repeats inside a cell: later requests of a cell see its earlier proposals by name and idea, never their
+    results, with or without the register; other cells' and independent versions' rows are not shown."""
+    e = _engine(tmp_path)
+    rows = [{"id": "h1", "outcome": "no gap", "measures": {"gap": []}, "idea": {"name": "slow ripple",
+             "idea": "a ripple every 3 s", "cell": 0, "position": 0}},
+            {"id": "h9", "outcome": "gap", "idea": {"name": "other cell", "idea": "x", "cell": 1, "position": 0}},
+            {"id": "h2", "outcome": "gap", "idea": {"name": "late", "idea": "y", "cell": 0, "position": 3}}]
+    first, meta1 = e.request(1, rows=rows)
+    assert "Already proposed in this cell" not in first and meta1["cell_shown"] == []
+    for n in (2, 3):
+        text, meta = e.request(n, rows=rows)
+        assert "h1, slow ripple: a ripple every 3 s" in text and "different in substance" in text
+        assert "other cell" not in text.split("Already proposed in this cell")[1] and meta["cell_shown"] == ["h1"]
+        assert "no gap" not in text.split("Already proposed in this cell")[1].split("## This request")[0]
+
+
 def test_the_project_can_refuse_a_gap(tmp_path):
     """R14: the project's own acceptance (here: false candidates a run) stops a gap the engine's gate passes."""
     code = ('def accept(cls, stage):\n    fc = stage["false_rate"].get("false_candidates", {})\n'

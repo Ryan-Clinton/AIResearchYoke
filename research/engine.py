@@ -1106,6 +1106,16 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
                 "question": question, "order": order, "memory_text": memory, "parents_text": parents_text,
                 "register_ids": [r["id"] for r in rows], "frozen_utc": _now()}
 
+    @staticmethod
+    def earlier_in_cell(plan, rows):
+        """The hypotheses proposed earlier in the same cell, by name and idea only, so no cell holds one idea twice
+        (Tradingbots, 12 Dec 2026: two requests of one cell gave one idea). Every request of the cell is shown them,
+        with or without the register, since they carry no result and so leave the memory's balance as it was."""
+        return sorted((r for r in rows if isinstance(r.get("idea"), dict) and r["idea"].get("cell") == plan["cell"]
+                       and r["idea"].get("request", "hypothesis") == "hypothesis"
+                       and r["idea"].get("position", plan["position"]) < plan["position"]),
+                      key=lambda r: r["idea"]["position"])
+
     def _code_block(self, r):
         f = Path(r["folder"])
         return "".join(f"```python {role}\n{(f / (role + '.py')).read_text(encoding='utf-8')}```\n\n"
@@ -1119,6 +1129,11 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
         if sees:
             parts.append(plan["memory_text"])
         parts.append(plan["parents_text"])
+        earlier = self.earlier_in_cell(plan, self.register() if rows is None else rows)
+        if earlier:
+            parts.append("\n## Already proposed in this cell (names and ideas only: their results are not shown)\n\n"
+                         + "".join(f"- {r['id']}, {r['idea'].get('name', '')}: {r['idea'].get('idea', '')}\n"
+                                   for r in earlier))
         task = {"new": f"Propose a new hypothesis, thinking from {view}. Break this assumption if you can: {broken}."
                        + (" Do not repeat any hypothesis above." if sees else
                           " You are not shown what others proposed: think from scratch."),
@@ -1129,10 +1144,13 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
                            "should have been, or the idea it points to instead.",
                 "explain": (question or {}).get("text", "") + " Your hypothesis is linked to both.",
                 "explain-observation": (question or {}).get("text", "")}[kind]
+        if earlier:
+            task += (" Make it different in substance from every hypothesis under \"Already proposed in this cell\":"
+                     " not the same signal or detector reworded or retuned.")
         parts.append(f"\n## This request ({kind})\n\n{task}\n{self.answer_format()}")
         meta = {"kind": kind, "viewpoint": view, "assumption_key": broken, "parents": plan["parents"],
                 "saw_register": sees, "memory": plan["memory"], "proposer": plan["proposer"], "cell": plan["cell"],
-                "position": plan["position"], "memory_sha": _sha(plan["memory_text"]) if sees else None,
+                "position": plan["position"], "cell_shown": [r["id"] for r in earlier], "memory_sha": _sha(plan["memory_text"]) if sees else None,
                 **({"question": question["qid"], "trigger": question["trigger"]} if question else {})}
         text = "".join(parts)
         meta["request_sha"] = _sha(text)
