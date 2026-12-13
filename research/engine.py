@@ -643,9 +643,11 @@ class Engine:
                                         workers)
         diffs = [b["real"] - sum(b["controls"]) / len(b["controls"]) for b in done if b["controls"]]
         mean, ci = stats.interval(diffs)
+        flat = sum(1 for b in done if b["controls"] and all(x == b["real"] for x in b["controls"]))
         out = {"blocks": [b["block"] for b in done], "real_minus_controls": mean, "interval95": ci,
-               "differs": bool(ci and (ci[0] > 0 or ci[1] < 0))}
-        self._ledger(hid, name, ran, blocks=out["blocks"], real_minus_controls=mean, interval95=ci,
+               "differs": bool(ci and (ci[0] > 0 or ci[1] < 0)), "flat_blocks": flat,
+               "nothing_to_measure": bool(done) and flat * 2 > len(done)}
+        self._ledger(hid, name, ran, blocks=out["blocks"], real_minus_controls=mean, interval95=ci, flat_blocks=flat,
                      shas={k: _sha(v) for k, v in sources.items()})
         return out
 
@@ -700,7 +702,10 @@ class Engine:
                 main = row["stages"].get(self.d.CLASSES[0])
                 if main is None:
                     raise Failed(f"no {self.d.CLASSES[0]} blocks")
-                row["outcome"] = "real differs from controls" if main["differs"] else "no difference from controls"
+                # A measure giving one value in every arrangement on most blocks has nothing to compare: not a tested
+                # null (SignalSearchYoke x0013 and x0014, 13 Dec 2026: 0 throughout on 9 of 10 clean blocks)
+                row["outcome"] = ("nothing to measure" if main["nothing_to_measure"] else
+                                  "real differs from controls" if main["differs"] else "no difference from controls")
             elif record in self.d.EXPERIMENTS:
                 stage = record
                 tried = row["tried"] = self.tried(record, hid)

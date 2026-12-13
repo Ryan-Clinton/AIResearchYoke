@@ -1222,6 +1222,19 @@ def test_an_unreadable_proposal_is_asked_once_more(tmp_path):
     assert (Path(row["folder"]) / "answer_first.md").exists()
 
 
+def test_an_observation_with_one_value_throughout_has_nothing_to_measure(tmp_path, monkeypatch):
+    """Most blocks giving one value in every arrangement read "nothing to measure", not a tested null."""
+    e = _engine(tmp_path)
+    flat = [{"block": f"b{i}", "real": 0.0, "controls": [0.0] * 4} for i in range(9)]
+    some = [{"block": "b9", "real": 1.0, "controls": [0.0, 0.5, 0.0, 0.0]}]
+    monkeypatch.setattr(e, "_ledger", lambda *a, **k: None)
+    monkeypatch.setattr(e, "_blocks_cached", lambda *a: (flat + some, 10))
+    out = e.observation_stage("clean", tmp_path, "h", {}, [], 1)
+    assert out["flat_blocks"] == 9 and out["nothing_to_measure"]
+    monkeypatch.setattr(e, "_blocks_cached", lambda *a: (some * 6 + flat[:4], 10))
+    assert not e.observation_stage("clean", tmp_path, "h", {}, [], 1)["nothing_to_measure"]
+
+
 def test_an_answer_whose_fences_name_no_role_is_read_in_the_records_order():
     """Models often fence code as plain ```python: the blocks are then taken in the record's order (the guard
     still refuses a signal with no plant or a detector with no detect); a block naming its role wins; a count
