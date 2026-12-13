@@ -1245,12 +1245,33 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
             return self.take((folder / "answer.md").read_text(encoding="utf-8"), name, dict(meta, retaken=_now()),
                              request=req.read_text(encoding="utf-8") if req.exists() else None)
 
+    def _independent_code(self, answer):
+        """(the code, its problems): what take_independent would keep of an answer, and why it would refuse it."""
+        found = re.findall(r"```python[ \t]*(?:signal)?[^\n]*\n(.*?)```", answer, flags=re.S)
+        return (found[-1] if found else None,
+                ["no ```python signal block"] if not found else guard_mod.guard(found[-1], "plant", set(self.d.IMPORTS)))
+
+    def ask_independent(self, row, ask, model):
+        """Ask for the independent version; one refused before it runs is asked once more, told why and which
+        imports are allowed (SungrazerYoke x0021, 13 Dec 2026: 'import re' lost the week's only chance). The second
+        answer is taken as it comes: a model is never asked a third time."""
+        req = self.independent_request(row)
+        answer = ask(req, model, "")
+        _, problems = self._independent_code(answer)
+        if problems:
+            self.note(row["id"], independent_refused_first="; ".join(problems[:5]), independent_model=model)
+            self.say(f"{row['id']}: the independent version was refused ({'; '.join(problems[:3])}); asking once more",
+                     flush=True)
+            answer = ask(req + f"\n\n## Your first answer was refused before it ran\n\nWhy: {'; '.join(problems[:8])}."
+                         f" The code may import only: {', '.join(sorted(self.d.IMPORTS))}. Answer the request above "
+                         "again, whole.\n" + ONE_REPLY, model, "")
+        return self.take_independent(row, answer, model)
+
     def take_independent(self, row, answer, model):
         folder = Path(row["folder"])
         (folder / "independent_answer.md").write_text(answer, encoding="utf-8")
-        found = re.findall(r"```python[ \t]*(?:signal)?[^\n]*\n(.*?)```", answer, flags=re.S)
-        problems = ["no ```python signal block"] if not found else \
-            guard_mod.guard(found[-1], "plant", set(self.d.IMPORTS))
+        code, problems = self._independent_code(answer)
+        found = [code] if code is not None else []
         if problems:
             self.note(row["id"], independent_refused="; ".join(problems[:5]), independent_model=model)
             self.say(f"{row['id']}: the independent version was refused ({'; '.join(problems[:3])})")
@@ -1300,7 +1321,7 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
                 row = self.take(ask(text, proposer, ""), name, meta, request=text)
                 if row and row.get("stages", {}).get("independent", {}).get("status", "").startswith("pending"):
                     other = models.other_model(proposer)
-                    row = self.take_independent(row, ask(self.independent_request(row), other, ""), other) or row
+                    row = self.ask_independent(row, ask, other) or row
                 if row and row.get("outcome") != "failed" and row.get("record") != "reasoning":
                     lessons, ok, why = check_lessons(row, ask(self.lessons_request(row), proposer, ""))
                     self.note(row["id"], lessons=lessons, numbers_match=ok, numbers_mismatch=why)
@@ -1336,7 +1357,7 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
                             else self.d.PROPOSERS[i % len(self.d.PROPOSERS)])
             self.say(f"{row['id']}: asking {who} for its independent version", flush=True)
             try:
-                self.take_independent(row, ask(self.independent_request(row), who, ""), who)
+                self.ask_independent(row, ask, who)
             except RuntimeError as e:
                 self.say(f"  {row['id']}: a call failed: {str(e)[-300:]}")
                 continue

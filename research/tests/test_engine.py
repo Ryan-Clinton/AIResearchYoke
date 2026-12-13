@@ -1177,6 +1177,35 @@ def test_a_live_run_first_asks_the_independent_versions_owed(tmp_path):
     assert asked == []                                            # nothing owed now
 
 
+def test_a_refused_independent_version_is_asked_once_more(tmp_path):
+    """An independent version the guard refuses is asked once more, told why and the allowed imports; the second
+    answer is taken; a model is never asked a third time."""
+    seeds = tmp_path / "seeds"
+    shutil.copytree(SEEDS / "drift", seeds / "drift", ignore=shutil.ignore_patterns("signal_independent.py"))
+    e = _engine(tmp_path, SANDBOX="unshare", TEST_BLOCKS=6, SEEDS=str(seeds))
+    e.seed(search=False)
+    indep = (SEEDS / "drift" / "signal_independent.py").read_text(encoding="utf-8")
+    asked = []
+
+    def ask(text, model, tools):
+        asked.append("Your first answer was refused" in text)
+        return f"```python signal\nimport re\n{indep}```\n" if len(asked) == 1 else f"```python signal\n{indep}```\n"
+    e.run(0, live=True, ask=ask)
+    assert asked == [False, True]
+    row = {r["id"]: r for r in e.register()}["seed_drift"]
+    assert "import re" in row["notes"]["independent_refused_first"]
+    assert not row["stages"]["independent"].get("status", "").startswith("pending")
+    asked.clear()
+
+    def bad(text, model, tools):
+        asked.append(1)
+        return "```python signal\nimport re\n```\n"
+    e2 = _engine(tmp_path / "b", SANDBOX="unshare", TEST_BLOCKS=6, SEEDS=str(seeds))
+    e2.seed(search=False)
+    e2.run(0, live=True, ask=bad)
+    assert len(asked) == 2                                        # asked twice, never a third time
+
+
 def test_an_answer_whose_fences_name_no_role_is_read_in_the_records_order():
     """Models often fence code as plain ```python: the blocks are then taken in the record's order (the guard
     still refuses a signal with no plant or a detector with no detect); a block naming its role wins; a count
