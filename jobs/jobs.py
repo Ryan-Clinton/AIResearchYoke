@@ -1920,12 +1920,18 @@ def until_words(b):
 
 def idle_event(listing, now=None, sid=None):
     """An idle event while the owner's busy-until stands and none of this
-    session's work is getting done."""
+    session's work is getting done. Under the project's standing commitment
+    (one this session did not record itself) the work counted is the whole
+    project's: a session given another role, its own task done, is not told
+    to find work while the project's work goes on (14 Dec 2026: Tradingbots'
+    audit session, idle after its handover, was handed the research words and
+    took up research for three hours)."""
     now = now or time.time()
     b = busy(sid)
     if not committed(b, now):
         return None
-    own = [j for j in listing if mine(j, sid, strict=True)]
+    standing = not committed(_read(busy_file(sid)), now)
+    own = listing if standing else [j for j in listing if mine(j, sid, strict=True)]
     if productive(own):
         return None
     since = max([b.get("set", 0)] + [j.get("ended") or 0 for j in own])
