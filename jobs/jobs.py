@@ -1890,7 +1890,7 @@ def busy_file(sid):
 
 def busy(sid=None):
     """The owner's ask for work until a time: as this session recorded it, else the project's standing one
-    (`cj busy-until done WORDS --standing`), which outlives sessions so a new one is held to it too."""
+    (`cj busy-until done WORDS --standing`), shown so a new session sees it; only a session's own makes it idle."""
     own = _read(busy_file(sid))
     return own if committed(own) else (_read(busy_file(STANDING)) or own)
 
@@ -1919,19 +1919,17 @@ def until_words(b):
 
 
 def idle_event(listing, now=None, sid=None):
-    """An idle event while the owner's busy-until stands and none of this
-    session's work is getting done. Under the project's standing commitment
-    (one this session did not record itself) the work counted is the whole
-    project's: a session given another role, its own task done, is not told
-    to find work while the project's work goes on (14 Dec 2026: Tradingbots'
-    audit session, idle after its handover, was handed the research words and
-    took up research for three hours)."""
+    """An idle event while the owner's busy-until that this session holds
+    stands and none of its work is getting done. Only the session's own: the
+    project's standing ask is shown to every session but makes none of them
+    idle, since a project-wide ask is not every session's work (14 Dec 2026:
+    Tradingbots' audit session, its round handed over, inherited the research
+    ask and took up research for three hours)."""
     now = now or time.time()
-    b = busy(sid)
+    b = _read(busy_file(sid))
     if not committed(b, now):
         return None
-    standing = not committed(_read(busy_file(sid)), now)
-    own = listing if standing else [j for j in listing if mine(j, sid, strict=True)]
+    own = [j for j in listing if mine(j, sid, strict=True)]
     if productive(own):
         return None
     since = max([b.get("set", 0)] + [j.get("ended") or 0 for j in own])
@@ -2169,7 +2167,7 @@ def report(now=None, sid=None):
             "other_sessions": len(others),
             "jobs": active, "recent": recent, "computer": computer(),
             "held": held, "project_lines": project_lines(held), "adapter": dict(ADAPTER_STATE),
-            "busy_until": busy(sid), "underused": underused(computer(), busy(sid), now),
+            "busy_until": busy(sid), "underused": underused(computer(), _read(busy_file(sid)), now),
             "unarmed": (len(active_own(everything, sid)) if sid and active_own(everything, sid)
                         and not armed(sid, now) else 0)}
 
@@ -2242,7 +2240,10 @@ def text(r, now=None):
     if r.get("held") and not r.get("project_lines"):
         lines.append("Held: " + "; ".join(f"{k} by {v}" for k, v in r["held"].items()))
     b = r["busy_until"]
-    if committed(b, now):
+    if committed(b, now) and b.get("session") == STANDING:
+        lines.append(f"The project's standing ask, held by the session whose work it is (it takes it with "
+                     f"`cj busy-until done WORDS --standing`): {b.get('why')}")
+    elif committed(b, now):
         lines.append(f"Busy {until_words(b)}: {b.get('why')}")
     if r.get("unarmed"):
         lines.append(f"NOTHING ARMED to wake this session for its {r['unarmed']} job(s) going: run "
@@ -2590,6 +2591,12 @@ def main():
         print(f"{n} event{'s' if n != 1 else ''} marked dealt with")
         return
     if args.busy_until and args.standing:
+        # The project's standing ask is recorded for every session to see, and held by the session recording it:
+        # a later session whose work it is takes it the same way.
+        if args.busy_until[0] != "off" and sid:
+            home().mkdir(parents=True, exist_ok=True)
+            records.write(busy_file(sid), {"until": None, "done": True, "why": args.busy_until[1],
+                                           "set": time.time(), "session": sid})
         sid = STANDING
     if args.busy_until and args.busy_until[0] == "off":
         busy_file(sid).unlink(missing_ok=True)
