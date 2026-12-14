@@ -2275,6 +2275,10 @@ def _code_changed(stamp, what):
     Its ending wakes the session, which starts it again on the new code."""
     if stamp is None or _code_stamp() == stamp:
         return False
+    if not host.WINDOWS:
+        # Start again on the new code in the same process, so the session is not woken for nothing: each change
+        # woke every waiting session, and each woken one repeated whatever it was waiting on (14 Dec 2026).
+        os.execv(sys.executable, [sys.executable, os.path.abspath(sys.argv[0]), *sys.argv[1:]])
     print(f"jobs {what}: the job system's code has changed since this started: start it again "
           f"(cj {'--watch' if what == 'watch' else '--wait-event'})", flush=True)
     return True
