@@ -302,7 +302,8 @@ class Domain:
     def feasible(self, engine, record, idea, sources):
         """The project's own check that a proposal can be judged at all, before it is tested (too few trades a
         block to tell, say): None, or why not. It may run the code on synthetic blocks through engine.call_blocks,
-        or read the proposal's own figures, never the test blocks."""
+        read the proposal's own figures, or count (never score) on a real stretch set aside
+        for it and kept out of every block, seal and final test; never the test blocks."""
         f = getattr(self.mod, "feasible", None)
         got = f(engine, {"record": record, "idea": idea, "sources": sources}) if f else None
         return str(got) if got else None
