@@ -1445,3 +1445,75 @@ def test_a_raised_weekly_stop_lasts_until_the_week_resets(tmp_path, monkeypatch)
     assert models.weekly_stop() == 0.9
     models.weekly_ok()                                            # 80% is under 90%
     assert models.weekly_stop(now=reset + 1) == 0.75              # the week has reset
+
+
+# --- a project's feasibility check and its findings to replicate (Tradingbots docs/37, 14 Dec 2026) ----------
+
+FEASIBLE_NO = '''
+def feasible(engine, h):
+    import json as _j
+    with open(OUT / "feasible-asked.jsonl", "a", encoding="utf-8") as f:
+        f.write(_j.dumps(sorted(h["sources"])) + "\\n")
+    return "too few events a block to tell: about 3 expected, 200 needed"
+'''
+
+
+@SANDBOXED
+def test_a_proposal_the_project_finds_infeasible_is_asked_again_and_not_counted(tmp_path):
+    """feasible() refusing sends the proposal back once, told why; the second refusal is recorded at the stage
+    "feasible", reaches no data, is not counted among tried, and may be retaken. The check is asked once per
+    version of the code."""
+    e = _engine(tmp_path, FEASIBLE_NO, SANDBOX="unshare", TEST_BLOCKS=2)
+    asked = []
+
+    def ask(text, model, tools):
+        asked.append("not feasible: too few events" in text)
+        return _answer("drift")
+    e.run(1, live=True, ask=ask)
+    assert asked[:2] == [False, True]
+    row = next(r for r in e.register() if r["id"].startswith("x0001"))
+    assert row["outcome"] == "failed" and row["failed_stage"] == "feasible" and "200 needed" in row["error"]
+    assert "stages" not in row and row["idea"]["first_refused"].startswith("not feasible")
+    assert e.tried(row["record"], "x9999")["kind"] == 1        # the refused one is not a try
+    seen = (tmp_path / "out" / "feasible-asked.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(seen) == 1                                       # same code twice: asked once
+    again = e.retake(row["id"])
+    assert again["failed_stage"] == "feasible"
+
+
+@SANDBOXED
+def test_a_feasible_proposal_is_tested_as_before(tmp_path):
+    e = _engine(tmp_path, "def feasible(engine, h):\n    return None\n", SANDBOX="unshare", TEST_BLOCKS=2)
+    e.run(1, live=True, ask=lambda text, model, tools: _answer("drift"))
+    row = next(r for r in e.register() if r["id"].startswith("x0001"))
+    assert row.get("failed_stage") != "feasible" and row.get("stages")
+
+
+REPLICATIONS = '''
+def replications():
+    return [{"rid": f"p{i}", "text": f"finding {i} as published.", "source": f"Author {i} (2020)"} for i in range(5)]
+'''
+
+
+def test_replication_cells_give_each_request_its_own_finding(tmp_path):
+    """A project's cycle of kinds may be all replications: each request of a cell gets a different finding, a
+    later cell the ones left, and a request with none left is an ordinary new one; the finding and its source are
+    in the request, and the request records which finding it answers."""
+    e = _engine(tmp_path, REPLICATIONS, KINDS=("replicate",))
+    e.queue_domain_questions()
+    p2 = 2 * len(e.d.PROPOSERS)
+    got = [e.request(n) for n in range(1, 2 * p2 + 1)]
+    qids = [m.get("question") for _, m in got]
+    reps = [q for q in qids if q]
+    assert len(reps) == 5 and len(set(reps)) == 5
+    for text, m in got:
+        if m.get("question"):
+            i = m["question"].removeprefix("rep:p")
+            assert m["kind"] == "replicate" and f"finding {i} as published." in text and f"Author {i} (2020)" in text
+        else:
+            assert m["kind"] == "new"
+
+
+def test_a_cycle_of_kinds_must_name_the_engines_kinds(tmp_path):
+    with pytest.raises(engine.Failed, match="KINDS"):
+        _engine(tmp_path, KINDS=("replicate", "guess"))

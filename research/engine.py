@@ -102,7 +102,8 @@ DEFAULTS = {"PROJECT": None, "PYTHON": sys.executable, "SANDBOX": "unshare", "RE
             "STRENGTHS": (0.3, 1.2, 4.8, 19.0, 75.0, 300.0), "RATE": 0.1, "GAP_DETECTOR": 0.5, "GAP_BASELINE": 0.2,
             "TEST_BLOCKS": 10, "CALL_S": 120, "OP_S": 3600, "MEM_GB": 6, "IMPORTS": guard_mod.BASE_IMPORTS,
             "PROPOSERS": ("claude-opus-5-5", "claude-sonnet-5-5"), "SEEDS": None, "PUBLISH": False, "RECEIVE": True,
-            "DEPENDS": (), "EXPERIMENTS": {}, "CONTROL_SPLIT": "arrangement", "SCREEN": None, "WORKERS": 2, "OFFERED": None}
+            "DEPENDS": (), "EXPERIMENTS": {}, "CONTROL_SPLIT": "arrangement", "SCREEN": None, "WORKERS": 2, "OFFERED": None,
+            "KINDS": None}
 SPLITS = ("arrangement", "block")
 
 
@@ -204,6 +205,9 @@ class Domain:
             if odd or not self.OFFERED:
                 raise Failed(f"OFFERED names kinds the project does not have: {odd}" if odd else
                              "OFFERED is empty: models would have no kind of record to write")
+        if self.KINDS is not None and (not self.KINDS or set(self.KINDS) - set(KINDS) - {"replicate"}):
+            raise Failed(f"KINDS is {self.KINDS!r}: a cycle of the engine's kinds of request, "
+                         f"{sorted(set(KINDS) | {'replicate'})}")
         if not isinstance(self.WORKERS, int) or isinstance(self.WORKERS, bool) or self.WORKERS < 1:
             raise Failed(f"WORKERS is {self.WORKERS!r}: a whole number of workers run at once, 1 or more")
         if self.SANDBOX == "none" and os.environ.get("RESEARCH_UNSANDBOXED") != "1":
@@ -289,6 +293,19 @@ class Domain:
     def questions(self):
         f = getattr(self.mod, "questions", None)
         return list(f()) if f else []
+
+    def replications(self):
+        """Published findings the project wants written as hypotheses: [{"rid", "text", "source"}, ...]."""
+        f = getattr(self.mod, "replications", None)
+        return list(f()) if f else []
+
+    def feasible(self, engine, record, idea, sources):
+        """The project's own check that a proposal can be judged at all, before it is tested (too few trades a
+        block to tell, say): None, or why not. It may run the code on synthetic blocks through engine.call_blocks,
+        or read the proposal's own figures, never the test blocks."""
+        f = getattr(self.mod, "feasible", None)
+        got = f(engine, {"record": record, "idea": idea, "sources": sources}) if f else None
+        return str(got) if got else None
 
     def ready(self):
         f = getattr(self.mod, "ready", None)
@@ -895,11 +912,11 @@ class Engine:
         the number of draws: {"kind": n, "class": {cls: n}}. Every row of the kind counts that reached the data (a
         screened-out one too, since a screen is a draw from the same pool, and one that failed after it had run on
         any block, since what it showed before failing may have shaped what came next); only one refused before
-        it ran (an unreadable answer, the guard) is left out. A hypothesis counts once, since its independent
+        it ran (an unreadable answer, the guard, the project's feasible()) is left out. A hypothesis counts once, since its independent
         version is a stage of its row; it counts in a class when it looked at that class's data (a stage named by
         the class, the screen, which runs on the main class, or the class it failed in)."""
         hid = hid.split(":")[0]
-        before = {"start", "answer", "guard"}
+        before = {"start", "answer", "guard", "feasible"}
         rows = [r for r in self.register() if r.get("record", "recovery") == record and r["id"] != hid
                 and not (r.get("outcome") == "failed" and r.get("failed_stage") in before)]
         c0 = self.d.CLASSES[0]
@@ -985,9 +1002,21 @@ class Engine:
         answered = {r.get("idea", {}).get("question") for r in rows}
         return next((q for q in _jsonl(self.QUESTIONS) if q["kind"] == kind and q["qid"] not in answered), None)
 
+    def open_replications(self, cell, rows, n):
+        """Up to n of the project's findings to replicate that no request has taken: not answered in the register
+        and not given to an earlier cell (whose requests may still be unanswered)."""
+        taken = {r.get("idea", {}).get("question") for r in rows if isinstance(r.get("idea"), dict)}
+        folder = self.d.out / "cells"
+        for f in sorted(folder.glob("*.json")) if folder.exists() else ():
+            if int(f.stem) != cell:
+                taken |= {q["qid"] for q in json.loads(f.read_text(encoding="utf-8")).get("replications", [])}
+        return [q for q in _jsonl(self.QUESTIONS) if q["kind"] == "replicate" and q["qid"] not in taken][:n]
+
     def queue_domain_questions(self):
         for q in self.d.questions():
             self.ask_question("explain-observation", q["qid"], [], q["text"], q.get("trigger", {}))
+        for q in self.d.replications():
+            self.ask_question("replicate", f"rep:{q['rid']}", [], q["text"], {"source": q.get("source", "")})
 
     # --- requests to a model ---------------------------------------------------------------
 
@@ -1082,6 +1111,10 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
             tmp.write_text(json.dumps(frozen), encoding="utf-8")
             os.replace(tmp, path)
         who, sees = frozen["order"][position]
+        if frozen["kind"] == "replicate":               # each request of a replication cell has its own finding
+            reps = frozen.get("replications", [])
+            frozen = dict(frozen, kind="replicate" if position < len(reps) else "new",
+                          question=reps[position] if position < len(reps) else None)
         return dict(frozen, sees=sees, memory="full" if sees else ("parents" if frozen["parents"] else "none"),
                     proposer=self.d.PROPOSERS[who], position=position, cell=cell)
 
@@ -1089,7 +1122,11 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
         p = len(self.d.PROPOSERS)
         with_gap = [r for r in rows if r.get("measures", {}).get("gap")]
         failed = [r for r in rows if r.get("outcome") == "failed" or str(r.get("outcome")).startswith("no gap")]
-        kind = KINDS[cell % len(KINDS)]
+        kinds = tuple(self.d.KINDS) if self.d.KINDS else KINDS
+        kind = kinds[cell % len(kinds)]
+        replications = self.open_replications(cell, rows, 2 * p) if kind == "replicate" else []
+        if kind == "replicate" and not replications:
+            kind = "new"
         question = self.open_question(kind, rows) if kind in ("explain", "explain-observation") else None
         if kind in ("explain", "explain-observation") and question is None:
             kind = "new"
@@ -1122,7 +1159,7 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
         return {"kind": kind, "viewpoint": self.d.VIEWPOINTS[cell % len(self.d.VIEWPOINTS)],
                 "assumption": self.d.ASSUMPTIONS[assumption_index(cell, len(self.d.VIEWPOINTS),
                                                                   len(self.d.ASSUMPTIONS))], "parents": [q["id"] for q in parents],
-                "question": question, "order": order, "memory_text": memory, "parents_text": parents_text,
+                "question": question, "replications": replications, "order": order, "memory_text": memory, "parents_text": parents_text,
                 "register_ids": [r["id"] for r in rows], "frozen_utc": _now()}
 
     @staticmethod
@@ -1162,7 +1199,12 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
                 "revisit": "Hypothesis 1 failed or showed no gap. Say why, from its numbers, and propose what it "
                            "should have been, or the idea it points to instead.",
                 "explain": (question or {}).get("text", "") + " Your hypothesis is linked to both.",
-                "explain-observation": (question or {}).get("text", "")}[kind]
+                "explain-observation": (question or {}).get("text", ""),
+                "replicate": ("Write this published finding as one hypothesis, as its source states it: its rule, "
+                              "holding period and thresholds, on this project's data. Do not improve, vary or "
+                              "combine it; where this project's setting differs from the source's, say so in "
+                              f"\"idea\". The finding: {(question or {}).get('text', '')} Source: "
+                              f"{(question or {}).get('trigger', {}).get('source', 'not given')}.")}[kind]
         if earlier:
             task += (" Make it different in substance from every hypothesis under \"Already proposed in this cell\":"
                      " not the same signal or detector reworded or retuned.")
@@ -1243,15 +1285,36 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
             models.append(self.REGISTER, row)
             self.say(f"{name}: refused ({'; '.join(problems[:5])})")
             return row
+        why = self.not_feasible(idea["record"], idea, files)
+        if why:
+            row = {"id": name, "utc": _now(), "record": idea["record"], "idea": idea, "outcome": "failed",
+                   "failed_stage": "feasible", "error": f"not feasible: {why}", "folder": str(folder)}
+            models.append(self.REGISTER, row)
+            self.say(f"{name}: not feasible ({why[:200]})")
+            return row
         return self.test(folder) if test else None
 
     def _answer_problems(self, answer):
-        """Why take() would not test an answer (unreadable, or refused by the guard), [] when it would."""
+        """Why take() would not test an answer (unreadable, refused by the guard, or not feasible by the project's
+        own check), [] when it would."""
         got = extract(answer, self.d.records())
         if isinstance(got, str):
             return [got]
         idea, files = got
-        return self.guarded(files, idea["record"])
+        problems = self.guarded(files, idea["record"])
+        if problems:
+            return problems
+        why = self.not_feasible(idea["record"], idea, files)
+        return [f"not feasible: {why}"] if why else []
+
+    def not_feasible(self, record, idea, files):
+        """The project's feasible() for this code, asked once per version of it (kept by the SHA-256 of its files):
+        None, or why it cannot be judged."""
+        key = _sha(json.dumps([record, sorted((r, _sha(s)) for r, s in files.items())]))
+        cache = self.__dict__.setdefault("_feasible_seen", {})
+        if key not in cache:
+            cache[key] = self.d.feasible(self, record, idea, files)
+        return cache[key]
 
     def _ask_proposal(self, text, proposer, ask, name, meta):
         """A proposal the engine cannot read or the guard refuses is asked once more, told why; the first answer is
@@ -1279,7 +1342,7 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
             folder = self.HYP / name
             if row is None or not (folder / "answer.md").exists():
                 raise Failed(f"{name}: no saved answer of that name")
-            if row.get("outcome") != "failed" or row.get("failed_stage") not in ("answer", "guard"):
+            if row.get("outcome") != "failed" or row.get("failed_stage") not in ("answer", "guard", "feasible"):
                 raise Failed(f"{name}: only an answer that was not read or was refused is taken again "
                              f"({row.get('outcome')}, {row.get('failed_stage')})")
             meta = dict(row.get("idea") or {})          # what it was asked with (and, if refused, what it said)
