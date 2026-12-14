@@ -103,7 +103,7 @@ DEFAULTS = {"PROJECT": None, "PYTHON": sys.executable, "SANDBOX": "unshare", "RE
             "TEST_BLOCKS": 10, "CALL_S": 120, "OP_S": 3600, "MEM_GB": 6, "IMPORTS": guard_mod.BASE_IMPORTS,
             "PROPOSERS": ("claude-opus-5-5", "claude-sonnet-5-5"), "SEEDS": None, "PUBLISH": False, "RECEIVE": True,
             "DEPENDS": (), "EXPERIMENTS": {}, "CONTROL_SPLIT": "arrangement", "SCREEN": None, "WORKERS": 2, "OFFERED": None,
-            "KINDS": None}
+            "KINDS": None, "MEMORY": "balanced"}
 SPLITS = ("arrangement", "block")
 
 
@@ -205,6 +205,9 @@ class Domain:
             if odd or not self.OFFERED:
                 raise Failed(f"OFFERED names kinds the project does not have: {odd}" if odd else
                              "OFFERED is empty: models would have no kind of record to write")
+        if self.MEMORY not in ("balanced", "register"):
+            raise Failed(f"MEMORY is {self.MEMORY!r}: 'balanced' (half of each cell without the register, so its "
+                         "worth is measured) or 'register' (every request sees it)")
         if self.KINDS is not None and (not self.KINDS or set(self.KINDS) - set(KINDS) - {"replicate"}):
             raise Failed(f"KINDS is {self.KINDS!r}: a cycle of the engine's kinds of request, "
                          f"{sorted(set(KINDS) | {'replicate'})}")
@@ -1003,6 +1006,10 @@ class Engine:
         answered = {r.get("idea", {}).get("question") for r in rows}
         return next((q for q in _jsonl(self.QUESTIONS) if q["kind"] == kind and q["qid"] not in answered), None)
 
+    def replication_only(self):
+        """A project whose cycle is replications alone gets no other kind: with no finding left, it stops."""
+        return bool(self.d.KINDS) and set(self.d.KINDS) == {"replicate"}
+
     def open_replications(self, cell, rows, n):
         """Up to n of the project's findings to replicate that no request has taken: not answered in the register
         and not given to an earlier cell (whose requests may still be unanswered)."""
@@ -1112,8 +1119,12 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
             tmp.write_text(json.dumps(frozen), encoding="utf-8")
             os.replace(tmp, path)
         who, sees = frozen["order"][position]
+        if self.d.MEMORY == "register":                 # the project measures no memory: every request sees it
+            sees = True
         if frozen["kind"] == "replicate":               # each request of a replication cell has its own finding
             reps = frozen.get("replications", [])
+            if position >= len(reps) and self.replication_only():
+                raise Failed("no finding left to replicate (KINDS asks only for replications)")
             frozen = dict(frozen, kind="replicate" if position < len(reps) else "new",
                           question=reps[position] if position < len(reps) else None)
         return dict(frozen, sees=sees, memory="full" if sees else ("parents" if frozen["parents"] else "none"),
@@ -1127,6 +1138,8 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
         kind = kinds[cell % len(kinds)]
         replications = self.open_replications(cell, rows, 2 * p) if kind == "replicate" else []
         if kind == "replicate" and not replications:
+            if self.replication_only():
+                raise Failed("no finding left to replicate (KINDS asks only for replications)")
             kind = "new"
         question = self.open_question(kind, rows) if kind in ("explain", "explain-observation") else None
         if kind in ("explain", "explain-observation") and question is None:

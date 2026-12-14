@@ -1496,22 +1496,32 @@ def replications():
 
 
 def test_replication_cells_give_each_request_its_own_finding(tmp_path):
-    """A project's cycle of kinds may be all replications: each request of a cell gets a different finding, a
-    later cell the ones left, and a request with none left is an ordinary new one; the finding and its source are
-    in the request, and the request records which finding it answers."""
+    """Each request of a replication cell gets a different finding, a later cell the ones left; the finding and its
+    source are in the request. A project asking only for replications stops when none is left; one whose cycle has
+    other kinds too gets an ordinary new request instead."""
     e = _engine(tmp_path, REPLICATIONS, KINDS=("replicate",))
     e.queue_domain_questions()
     p2 = 2 * len(e.d.PROPOSERS)
-    got = [e.request(n) for n in range(1, 2 * p2 + 1)]
-    qids = [m.get("question") for _, m in got]
-    reps = [q for q in qids if q]
-    assert len(reps) == 5 and len(set(reps)) == 5
+    got = [e.request(n) for n in range(1, 6)]
+    reps = [m.get("question") for _, m in got]
+    assert len(set(reps)) == 5 and all(m["kind"] == "replicate" for _, m in got)
     for text, m in got:
-        if m.get("question"):
-            i = m["question"].removeprefix("rep:p")
-            assert m["kind"] == "replicate" and f"finding {i} as published." in text and f"Author {i} (2020)" in text
-        else:
-            assert m["kind"] == "new"
+        i = m["question"].removeprefix("rep:p")
+        assert f"finding {i} as published." in text and f"Author {i} (2020)" in text
+    with pytest.raises(engine.Failed, match="no finding left"):
+        e.request(6)
+    mixed = _engine(tmp_path / "m", REPLICATIONS + "\ndef replications():\n    return [{'rid': 'only', 'text': 'x.'}]\n",
+                    KINDS=("replicate", "new"))
+    mixed.queue_domain_questions()
+    kinds = [mixed.request(n)[1]["kind"] for n in range(1, p2 + 1)]
+    assert kinds.count("replicate") == 1 and kinds.count("new") == p2 - 1
+
+
+def test_a_project_may_show_every_request_the_register(tmp_path):
+    e = _engine(tmp_path, MEMORY="register")
+    assert all(e.request(n)[1]["saw_register"] for n in range(1, 2 * len(e.d.PROPOSERS) + 1))
+    with pytest.raises(engine.Failed, match="MEMORY"):
+        _engine(tmp_path / "b", MEMORY="sometimes")
 
 
 def test_a_cycle_of_kinds_must_name_the_engines_kinds(tmp_path):
