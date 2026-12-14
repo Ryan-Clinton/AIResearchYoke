@@ -741,18 +741,28 @@ def linux_available_gb(now=None):
     """MemAvailable of the computer's Linux side, in GB: this system's on Linux; on Windows, WSL's (where the
     research workers of every project run), asked through wsl.exe. None when it cannot be read. Kept 20 s."""
     now = now or time.time()
+    kept = machine() / "mem_sample.json"
+    if not _MEM_SAMPLE or now - _MEM_SAMPLE["at"] >= 20:   # shared by every waiting job on the computer
+        got = _read(kept, {}) or {}
+        if got.get("at") and now - got["at"] < 20:
+            _MEM_SAMPLE.update(got)
     if _MEM_SAMPLE and now - _MEM_SAMPLE["at"] < 20:
         return _MEM_SAMPLE["gb"]
     try:
         if host.WINDOWS:
+            # No console window: queued jobs ask often, and each wsl.exe flashed one on the desktop (14 Dec 2026)
             text = subprocess.run(["wsl.exe", "-e", "cat", "/proc/meminfo"], capture_output=True, text=True,
-                                  timeout=30).stdout
+                                  timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
         else:
             text = Path("/proc/meminfo").read_text()
         kb = next(int(line.split()[1]) for line in text.splitlines() if line.startswith("MemAvailable:"))
     except (OSError, subprocess.SubprocessError, StopIteration, ValueError, IndexError):
         return None
     _MEM_SAMPLE.update(at=now, gb=kb / 1048576)
+    try:
+        records.write(kept, dict(_MEM_SAMPLE), indent=None)
+    except OSError:
+        pass
     return _MEM_SAMPLE["gb"]
 
 
