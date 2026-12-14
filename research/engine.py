@@ -1295,7 +1295,7 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
             return row
         return self.test(folder) if test else None
 
-    def _answer_problems(self, answer):
+    def _answer_problems(self, answer, meta=None):
         """Why take() would not test an answer (unreadable, refused by the guard, or not feasible by the project's
         own check), [] when it would."""
         got = extract(answer, self.d.records())
@@ -1305,13 +1305,13 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
         problems = self.guarded(files, idea["record"])
         if problems:
             return problems
-        why = self.not_feasible(idea["record"], idea, files)
+        why = self.not_feasible(idea["record"], dict(idea, **(meta or {})), files)
         return [f"not feasible: {why}"] if why else []
 
     def not_feasible(self, record, idea, files):
         """The project's feasible() for this code, asked once per version of it (kept by the SHA-256 of its files):
         None, or why it cannot be judged."""
-        key = _sha(json.dumps([record, sorted((r, _sha(s)) for r, s in files.items())]))
+        key = _sha(json.dumps([record, sorted((r, _sha(s)) for r, s in files.items()), idea.get("question")]))
         cache = self.__dict__.setdefault("_feasible_seen", {})
         if key not in cache:
             cache[key] = self.d.feasible(self, record, idea, files)
@@ -1322,7 +1322,7 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
         kept beside it (answer_first.md) and the reason recorded in its idea (first_refused). A third ask never
         happens: the second answer is taken as it comes (Tradingbots x0001 and x0011, 12 and 13 Dec 2026)."""
         answer = ask(text, proposer, "")
-        problems = self._answer_problems(answer)
+        problems = self._answer_problems(answer, meta)
         if not problems:
             return answer, meta
         folder = self.HYP / name

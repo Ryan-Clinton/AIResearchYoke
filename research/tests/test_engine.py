@@ -1517,3 +1517,19 @@ def test_replication_cells_give_each_request_its_own_finding(tmp_path):
 def test_a_cycle_of_kinds_must_name_the_engines_kinds(tmp_path):
     with pytest.raises(engine.Failed, match="KINDS"):
         _engine(tmp_path, KINDS=("replicate", "guess"))
+
+
+@SANDBOXED
+def test_feasible_sees_which_finding_a_replication_answers(tmp_path):
+    """The idea given to feasible() carries the request's kind and question (rep:RID), on the first ask too."""
+    code = REPLICATIONS + """
+def feasible(engine, h):
+    import json as _j
+    with open(OUT / "seen.jsonl", "a", encoding="utf-8") as f:
+        f.write(_j.dumps([h["idea"].get("kind"), h["idea"].get("question")]) + "\\n")
+    return None
+"""
+    e = _engine(tmp_path, code, SANDBOX="unshare", TEST_BLOCKS=2, KINDS=("replicate",))
+    e.run(1, live=True, ask=lambda text, model, tools: _answer("drift"))
+    seen = [json.loads(x) for x in (tmp_path / "out" / "seen.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert seen and all(k == "replicate" and q.startswith("rep:p") for k, q in seen)
