@@ -91,15 +91,6 @@ the register. A job that works the CPU says how many threads it runs: `--needs c
   started outside `cj`); and
 - no other cpu job has started on the computer in the last 45 s, so the measure catches up.
 
-## Sharing memory
-
-A job that holds memory says how much: `--needs mem:N`, N in GB of the computer's Linux side (WSL on the PC, where
-every project's research workers run; a native Windows job asks WSL through `wsl.exe`). It starts only when WSL's
-available memory, less what jobs started in the last 10 minutes reserved (still loading, so not yet in the
-measure), holds N and 2 GB to spare, and no other memory job started in the last 45 s. Without it, three projects
-each checked free memory at their own start, saw the same room, and together left 2 GB (14 Dec 2026). A job
-with several workers asks for all of them (workers x GB each).
-
 Busy CPU is measured from `/proc/stat` (Linux) and `GetSystemTimes` (Windows), not the load
 average: processes stuck in D state count in the load and use no CPU, which held a laptop
 job for 80 minutes. The job's own threads are capped to N (`OMP_NUM_THREADS`,
@@ -108,6 +99,15 @@ it set them. Without the cap, six numpy jobs each took every core and ran a thir
 `cj host` and `cj status` show the threads reserved and by whom. Work already running outside
 `cj` is put on the books by a job that waits on it (`cj run NAME --needs cpu:N -- ...` with a
 command that waits for its process).
+
+## Sharing memory
+
+A job that holds memory says how much: `--needs mem:N`, N in GB of the computer's Linux side (WSL on the PC, where
+every project's research workers run; a native Windows job asks WSL through `wsl.exe`). It starts only when WSL's
+available memory, less what jobs started in the last 10 minutes reserved (still loading, so not yet in the
+measure), holds N and 2 GB to spare, and no other memory job started in the last 45 s. Without it, three projects
+each checked free memory at their own start, saw the same room, and together left 2 GB (14 Dec 2026). A job
+with several workers asks for all of them (workers x GB each).
 
 ## Sessions
 
