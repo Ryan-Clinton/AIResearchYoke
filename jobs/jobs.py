@@ -158,6 +158,8 @@ DEADLINE_MARGIN = (1.2, 60)  # a deadline is overrun past deadline x 1.2 + 60 s
 QUEUE_EVERY_S = 5           # a queued job looks this often whether it can start
 CPU_DEFAULT = 2             # threads a job asking for "cpu" reserves; "cpu:N" asks for N
 CPU_SPARE = 2               # of the computer's cores, never reserved: the desktop and its sessions
+MEM_SPARE_GB = 2            # of the Linux side's available memory, never reserved
+MEM_SETTLE_S = 600          # a job's memory counts as reserved until it has loaded, after which the measure has it
 CPU_STAGGER_S = 45          # between two cpu jobs starting on this computer, so the measure catches up
 # What caps a job's threads to what it reserved, unless whoever started it set them already
 THREAD_VARS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS",
@@ -520,15 +522,15 @@ def _held_file(job_id):
     return machine() / "held" / f"{job_id}.json"
 
 
-def reserve(job_id, name, held, pid, cpus=0):
+def reserve(job_id, name, held, pid, cpus=0, mem=0):
     """This job's exclusive needs, and the threads it runs (cpus), in the
     register, before it starts. Raises OSError when it cannot be kept: the
     job must not start then."""
-    if not held and not cpus:
+    if not held and not cpus and not mem:
         return
     records.write(_held_file(job_id),
                   {"register": REGISTER, "job": job_id, "name": name, "project": project_name(),
-                   "resources": list(held), "cpus": int(cpus or 0), "system": _system(), "host": _hostname(),
+                   "resources": list(held), "cpus": int(cpus or 0), "mem": float(mem or 0), "system": _system(), "host": _hostname(),
                    "pid": pid,
                    "pid_start": started_at(pid), "boot": boot_id(), "session": session(),
                    "at": time.time(), "beat": time.time()}, indent=None)
@@ -718,6 +720,67 @@ def machine_cpu(now=None):
         out["by"].append({"project": r.get("project"), "name": r.get("name"), "system": r.get("system"),
                           "cpus": r["cpus"]})
     return out
+
+
+def mem_gb(needs):
+    """The memory a job reserves, in GB: N for "mem:N", else 0."""
+    for n in needs or ():
+        word, _, count = str(n).partition(":")
+        if word == "mem":
+            try:
+                return max(0.0, float(count))
+            except ValueError:
+                return 0.0
+    return 0.0
+
+
+_MEM_SAMPLE = {}
+
+
+def linux_available_gb(now=None):
+    """MemAvailable of the computer's Linux side, in GB: this system's on Linux; on Windows, WSL's (where the
+    research workers of every project run), asked through wsl.exe. None when it cannot be read. Kept 20 s."""
+    now = now or time.time()
+    if _MEM_SAMPLE and now - _MEM_SAMPLE["at"] < 20:
+        return _MEM_SAMPLE["gb"]
+    try:
+        if host.WINDOWS:
+            text = subprocess.run(["wsl.exe", "-e", "cat", "/proc/meminfo"], capture_output=True, text=True,
+                                  timeout=30).stdout
+        else:
+            text = Path("/proc/meminfo").read_text()
+        kb = next(int(line.split()[1]) for line in text.splitlines() if line.startswith("MemAvailable:"))
+    except (OSError, subprocess.SubprocessError, StopIteration, ValueError, IndexError):
+        return None
+    _MEM_SAMPLE.update(at=now, gb=kb / 1048576)
+    return _MEM_SAMPLE["gb"]
+
+
+def mem_room(n, now=None):
+    """Whether a job reserving n GB may start now: the Linux side's available memory, less what jobs started in
+    the last MEM_SETTLE_S reserved (not yet loaded, so not yet in the measure), must hold n and MEM_SPARE_GB; and
+    no other memory job started on the computer in the last CPU_STAGGER_S. Several projects checking free memory
+    only at their own start each saw the same room and together took it twice (14 Dec 2026, 2 GB left).
+    Returns True, or why not."""
+    now = now or time.time()
+    last = _mtime(machine() / "mem_last_start")
+    if last and now - last < CPU_STAGGER_S:
+        return "another memory job started under a minute ago"
+    avail = linux_available_gb(now)
+    if avail is None:
+        return "measuring memory"
+    pending = 0.0
+    try:
+        entries = list((machine() / "held").glob("*.json"))
+    except OSError:
+        entries = []
+    for f in entries:
+        r = _read(f, {}) or {}
+        if r.get("mem") and now - (r.get("at") or 0) < MEM_SETTLE_S and _reservation_alive(r, now):
+            pending += float(r["mem"])
+    if avail - pending < n + MEM_SPARE_GB:
+        return f"{avail:.1f} GB available, {pending:g} GB reserved by jobs still loading"
+    return True
 
 
 def cpu_room(n, now=None):
@@ -1314,13 +1377,16 @@ def supervise(job_id, name, kind, after, needs, why, wait, command, log_path=Non
                 if verdict is True:
                     exclusive_needs = [n for n in needs if n in exclusive()]
                     cpus = cpu_threads(needs)
+                    mem = mem_gb(needs)
                     try:
                         # Reserved before it starts, under the lock, in the name of
                         # this launcher (alive as long as the workload): if the
                         # reservation cannot be kept, the job does not start.
-                        reserve(job_id, name, exclusive_needs, os.getpid(), cpus)
+                        reserve(job_id, name, exclusive_needs, os.getpid(), cpus, mem)
                         if cpus:
                             _touch(machine() / "cpu_last_start")
+                        if mem:
+                            _touch(machine() / "mem_last_start")
                     except OSError as problem:
                         put(phase="blocked", blocked=f"could not reserve {', '.join(exclusive_needs)}: {problem}",
                             ended=time.time())
@@ -1622,6 +1688,8 @@ def ready(job_id, after, needs, queued_at):
         if any(n in held for n in needs if n in exclusive()):
             return None
         if cpu_threads(needs) and cpu_room(cpu_threads(needs)) is not True:
+            return None
+        if mem_gb(needs) and mem_room(mem_gb(needs)) is not True:
             return None
         # First come, first served among jobs queued for the same thing, of
         # those that could start now: one still waiting on its own
@@ -2433,7 +2501,8 @@ def main():
                         help="JOB (done), JOB:ended (however it ended), JOB:released (it let go of what "
                              "it held), JOB:MILESTONE")
         ap.add_argument("--needs", default="", help=f"comma-separated: {', '.join(resources())}; cpu:N for "
-                                                     f"N threads (cpu alone is {CPU_DEFAULT})")
+                                                     f"N threads (cpu alone is {CPU_DEFAULT}); mem:N for N GB of the "
+                                                     "Linux side's memory")
         ap.add_argument("--kind", default="finite", choices=KINDS)
         ap.add_argument("--why", help="what it is for (the person's ask)")
         ap.add_argument("--quiet", type=float, metavar="MINUTES",
@@ -2443,7 +2512,8 @@ def main():
         args = ap.parse_args(argv[1:cut])
         needs = [n for n in args.needs.split(",") if n]
         unknown = [n for n in needs if n not in resources() and not (n.startswith("cpu:") and n[4:].isdigit()
-                                                                     and int(n[4:]) > 0)]
+                                                                     and int(n[4:]) > 0)
+                   and not (n.startswith("mem:") and n[4:].replace(".", "", 1).isdigit() and float(n[4:]) > 0)]
         if unknown:
             ap.error(f"unknown needs: {', '.join(unknown)} (this project's: {', '.join(resources())})")
         loose = scratch_code(argv[cut + 1:]) if os.environ.get("CLAUDECODE") else None
