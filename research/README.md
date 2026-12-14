@@ -214,7 +214,7 @@ LEDGER` shows the ledger. Its tests (`tests/test_final.py`) check the t distribu
 
 ## What has been checked, and what has not
 
-Checked (5 Dec 2026) by the tests, 77 of them, about 2 minutes:
+Checked (5 Dec 2026) by the tests, 78 of them, about 2 minutes:
 - the statistics, the Poisson bounds exact for large counts too, the three verdicts and the false-candidate count;
   the guard on every path;
 - held-out blocks refused, by the domain's list and by the worker itself (a project's own kind passing its own

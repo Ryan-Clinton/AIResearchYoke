@@ -855,6 +855,17 @@ def test_lessons_ask_for_a_gap_only_where_one_is_measured(tmp_path):
     assert engine.check_lessons(gap, ans.replace("no class passes", "gap"))[1] is False
 
 
+def test_a_gap_holds_at_the_stronger_plantings_too(tmp_path):
+    """R08c: a strength is a gap only if the detector, pooled over it and every stronger planting tested, still
+    finds GAP_DETECTOR: one strength's trials crossing the line by luck make no gap; a real detector loses none."""
+    e = _engine(tmp_path, SPREAD, TEST_BLOCKS=2)
+    lucky = {19.0: (0.0, 0.6, 10), 75.0: (0.0, 0.1, 10), 300.0: (0.1, 0.4, 10)}      # SignalSearchYoke's x0002
+    assert e.gap(lucky) == []
+    real = {4.8: (0.0, 0.2, 10), 19.0: (0.0, 0.6, 10), 75.0: (0.1, 0.9, 10), 300.0: (0.6, 1.0, 10)}
+    assert e.gap(real) == [19.0, 75.0]
+    assert e.gap({19.0: (0.0, 0.5, 10)}) == [19.0] and e.gap({19.0: (0.3, 0.9, 10)}) == []
+
+
 def test_the_project_can_refuse_a_gap(tmp_path):
     """R14: the project's own acceptance (here: false candidates a run) stops a gap the engine's gate passes."""
     code = ('def accept(cls, stage):\n    fc = stage["false_rate"].get("false_candidates", {})\n'
