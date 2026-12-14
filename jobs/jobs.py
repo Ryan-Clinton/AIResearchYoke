@@ -493,9 +493,11 @@ def machine_lock(wait_s=60):
         try:
             os.mkdir(lock)
             break
-        except (FileExistsError, PermissionError):
+        except (FileExistsError, PermissionError, FileNotFoundError):
             # PermissionError: Windows, for a folder another process is just removing (WinError 5). It probably
             # ended a queued job's launcher (12 December 2026); a real refusal still ends at wait_s.
+            # FileNotFoundError: WSL's mount of C:, for the same race seen from the other side (14 December 2026).
+            lock.parent.mkdir(parents=True, exist_ok=True)
             try:
                 if time.time() - lock.stat().st_mtime > LOCK_STALE_S:
                     os.rmdir(lock)
