@@ -386,6 +386,15 @@ def test_false_rate_gate(tmp_path):
     assert stop.passes_gate("insufficient") and not stop.passes_gate("failed")
 
 
+def test_false_rate_gate_stops_before_the_next_required_class(tmp_path):
+    """A required class whose gap fails the false-rate gate stops the test there, and the outcome names only the
+    classes that ran (a later required class, never tested, raised KeyError until 14 Dec 2026)."""
+    e = _engine(tmp_path, TEST_BLOCKS=6, REQUIRED=("quiet", "noisy"), FALSE_RATE_GATE="must_show")
+    r = e.test(_hyp(tmp_path, "drift"))
+    assert "noisy" not in r["stages"]
+    assert r["outcome"] == "gap, but its false rate is not yet shown in quiet"
+
+
 def test_replication_in_every_class_named(tmp_path):
     """R04: with REPLICATE naming both classes, the independent version is tested in each, and the gap counts
     only where it is confirmed in all."""

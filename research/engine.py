@@ -792,7 +792,7 @@ class Engine:
             if c in d.required and not passed[c]:
                 break
         no_gap = [c for c in d.required if c in row["stages"] and not row["stages"][c]["gap"]]
-        gated = [c for c in d.required if c not in no_gap and not passed.get(c)]
+        gated = [c for c in d.required if c in row["stages"] and c not in no_gap and not passed.get(c)]
         if no_gap:
             row["outcome"] = "no gap" if no_gap == [d.CLASSES[0]] else f"no gap in {', '.join(no_gap)}"
             return
