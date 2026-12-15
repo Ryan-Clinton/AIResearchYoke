@@ -115,3 +115,48 @@ def test_begin_spends_the_test_before_any_data_are_read(tmp_path):
     assert r["n"] == 3
     with pytest.raises(final.Refused, match="tested once"):
         ft.test("a", CAND, [("m1", 1.0), ("m2", 2.0)], "x")
+
+
+def test_power_matches_a_simulation_and_scipy():
+    st = pytest.importorskip("scipy.stats")
+    for d, n, level in ((0.5, 12, 0.01), (0.0667, 460, 0.01), (0.3, 40, 0.05 / 5)):
+        assert math.isclose(final.t_critical(level, n - 1), st.t.isf(level, n - 1), rel_tol=1e-9)
+    rng = random.Random(3)
+    d, n, level = 0.8, 15, 0.01
+    hits = sum(final.one_sided_t([d + rng.gauss(0, 1) for _ in range(n)])["p"] < level for _ in range(4000))
+    assert abs(hits / 4000 - final.power(d, n, 1, level)) < 0.04
+    assert final.power(0.0, 50, 1, 0.05) == pytest.approx(0.05, abs=1e-9)
+    n80 = final.units_needed(0.3, families=5, alpha=0.05)
+    assert final.power(0.3, n80, 5, 0.05) >= 0.8 > final.power(0.3, n80 - 1, 5, 0.05)
+    assert final.units_needed(0.0) is None
+
+
+def test_freezing_records_the_planned_power(tmp_path):
+    ft = final.FinalTest(tmp_path / "ledger.json", families=5, alpha=0.05)
+    fam = ft.freeze("weak", CAND, planned=(55, 0.18))
+    assert fam["planned"]["power"] < 0.2 and fam["planned"]["units_for_80"] > 300
+    assert "power 1" in final.status(tmp_path / "ledger.json")
+
+
+def test_overlaps():
+    spans = [("2018-06-01", "2021-02-28"), ("2024-10-01", "2024-10-31")]
+    assert final.overlaps(("2021-01-01", "2021-03-31"), spans) == [spans[0]]
+    assert final.overlaps(("2021-03-01", "2024-09-30"), spans) == []
+    assert final.overlaps(("2024-10-31", "2024-11-02"), spans) == [spans[1]]
+
+
+def test_exposed_units_are_left_out_only_if_recorded_before_the_test_began(tmp_path, monkeypatch):
+    clock = iter(f"2026-12-15T10:00:{s:02d}Z" for s in range(60))
+    monkeypatch.setattr(final, "_now", lambda: next(clock))
+    ft = final.FinalTest(tmp_path / "ledger.json", families=5, alpha=0.05)
+    with pytest.raises(final.Refused, match="names its units"):
+        ft.exposed([], "warm-up", "abc123")
+    ft.exposed(["m1", "m2"], "60-day warm-up read into them", "abc123")
+    ft.freeze("a", CAND)
+    ft.begin("a", CAND)
+    ft.exposed(["m3"], "found later", "def456")
+    units = [(f"m{i}", 0.05 + 0.01 * (i % 3)) for i in range(1, 13)]
+    r = ft.test("a", CAND, units, "monthly excess")
+    assert r["left_out_exposed"] == ["m1", "m2"] and r["n"] == 10
+    assert "m1" not in [u[0] for u in r["units"]] and "m3" in [u[0] for u in r["units"]]
+    assert "left out as exposed: m1, m2" in final.status(tmp_path / "ledger.json")

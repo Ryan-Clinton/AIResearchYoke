@@ -120,6 +120,32 @@ sealed data, which spends the test at once (a run that dies cannot start again),
 requirements as `conditions`, which must all hold for a pass. `python final.py status
 LEDGER` shows the ledger. Its tests (`tests/test_final.py`) check the t distribution against scipy.
 
+Two more guards, both from Tradingbots (December 2026):
+- **Power before freezing.** `final.power(effect_over_sd, units, families, alpha)` gives the chance the test passes
+  for a true effect of that size, and `units_needed(...)` how many units that would take. Pass
+  `freeze(..., planned=(units, effect_over_sd))` and the ledger shows the power beside the family. Tradingbots
+  worked this out by hand for three candidates: 15%, 18% and 24 to 34%. A family frozen at that power would spend
+  one of the budget's tests on an answer known in advance. Work it out from the effect's spread on open data,
+  before deciding to freeze.
+- **Exposed units.** Sealed data can be read by accident: Tradingbots lost two final months to a 60-day warm-up
+  that reached into them. Record every such read with `exposed(labels, what, by)`. The family's test then leaves
+  those units out and says which. Only exposures recorded before `begin()` count, so a unit can't be dropped after
+  its value is seen. `final.overlaps(window, spans)` says which sealed spans a read's whole window touches, warm-up
+  included. Check it in any script that reads near a seal.
+
+**Questions a session asks itself.** The engine counts the model hypotheses it tries. It doesn't count questions a
+session answers with its own scripts (a rerun, an effect measured on held data). Tradingbots' docs/38 shows the
+way to do it:
+- Write each question in a commit before its script runs: its data, its statistic, and how each possible answer
+  will be read.
+- Read each result against 0.05 divided by the number of questions asked so far on that data.
+- Label anything looked at after the result as post hoc.
+
+After a few dozen questions on the same span, another question is more likely to find chance than an effect.
+That's the point to stop, or to move to data nobody has looked at. Where a source revises its data after
+publishing, record each day's figures as first published from the day a question depends on them, so a later test
+doesn't use numbers that were tidied up after the fact.
+
 ## Design decisions
 
 - **Strict about evidence, open about questions.** What a project lets its models investigate is wide: an idea is
