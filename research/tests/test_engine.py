@@ -395,6 +395,21 @@ def test_false_rate_gate_stops_before_the_next_required_class(tmp_path):
     assert r["outcome"] == "gap, but its false rate is not yet shown in quiet"
 
 
+def test_calibrating_stricter_than_the_target_lets_a_false_rate_be_shown(tmp_path):
+    """Set at RATE on the calibration runs, the threshold lets about RATE of the held-out runs over too, so the
+    verdict (upper bound within RATE) can never be "shown" however many runs (SignalSearchYoke, 16 Dec 2026).
+    CAL_RATE sets it stricter; the verdict is still against RATE."""
+    loose = _engine(tmp_path / "a", TEST_BLOCKS=6).test(_hyp(tmp_path / "a", "drift"))
+    strict = _engine(tmp_path / "b", TEST_BLOCKS=6, CAL_RATE=0.02).test(_hyp(tmp_path / "b", "drift"))
+    fl, fs = loose["stages"]["quiet"], strict["stages"]["quiet"]
+    assert fs["threshold"] >= fl["threshold"]
+    assert fs["false_rate"]["calibrated_at"] == 0.02 and fs["false_rate"]["target"] == 0.1
+    assert fl["false_rate"]["calibrated_at"] == 0.1
+    for bad in (0, 0.5, "x"):
+        with pytest.raises(engine.Failed, match="CAL_RATE"):
+            _engine(tmp_path / f"c{bad}", CAL_RATE=bad)
+
+
 def test_replication_in_every_class_named(tmp_path):
     """R04: with REPLICATE naming both classes, the independent version is tested in each, and the gap counts
     only where it is confirmed in all."""

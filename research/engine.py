@@ -103,7 +103,7 @@ DEFAULTS = {"PROJECT": None, "PYTHON": sys.executable, "SANDBOX": "unshare", "RE
             "TEST_BLOCKS": 10, "CALL_S": 120, "OP_S": 3600, "MEM_GB": 6, "IMPORTS": guard_mod.BASE_IMPORTS,
             "PROPOSERS": ("claude-opus-5-5", "claude-sonnet-5-5"), "SEEDS": None, "PUBLISH": False, "RECEIVE": True,
             "DEPENDS": (), "EXPERIMENTS": {}, "CONTROL_SPLIT": "arrangement", "SCREEN": None, "WORKERS": 2, "OFFERED": None,
-            "KINDS": None, "MEMORY": "balanced"}
+            "KINDS": None, "MEMORY": "balanced", "CAL_RATE": None}
 SPLITS = ("arrangement", "block")
 
 
@@ -205,6 +205,9 @@ class Domain:
             if odd or not self.OFFERED:
                 raise Failed(f"OFFERED names kinds the project does not have: {odd}" if odd else
                              "OFFERED is empty: models would have no kind of record to write")
+        if self.CAL_RATE is not None and not (isinstance(self.CAL_RATE, (int, float)) and 0 < self.CAL_RATE <= self.RATE):
+            raise Failed(f"CAL_RATE is {self.CAL_RATE!r}: a share of calibration runs above 0 and at most RATE "
+                         f"({self.RATE}), or None for RATE")
         if self.MEMORY not in ("balanced", "register"):
             raise Failed(f"MEMORY is {self.MEMORY!r}: 'balanced' (half of each cell without the register, so its "
                          "worth is measured) or 'register' (every request sees it)")
@@ -639,13 +642,14 @@ class Engine:
         cal, held = self.split(done, "controls")
         bcal, bheld = self.split(done, "baseline_controls")
         given = thr is not None
-        t = thr if given else stats.threshold(cal, self.d.RATE)
-        c = cut if cut is not None else stats.threshold(bcal, self.d.RATE)
+        cal_rate = self.d.CAL_RATE or self.d.RATE    # stricter than RATE, so a held-out rate can be shown under it
+        t = thr if given else stats.threshold(cal, cal_rate)
+        c = cut if cut is not None else stats.threshold(bcal, cal_rate)
         counts = [stats.over(r, t) for r in self.split(done, "control_scores")[1]]
         bcounts = [stats.over(r, c) for r in self.split(done, "baseline_control_scores")[1]]
         sh = self.shares(done, t, c, idxs)
         g = self.gap(sh)
-        fr = dict(stats.false_rate(held, cal, t, self.d.RATE, counts), unit=self.split_unit())
+        fr = dict(stats.false_rate(held, cal, t, self.d.RATE, counts), unit=self.split_unit(), calibrated_at=cal_rate)
         out = {"blocks": [b["block"] for b in done], "threshold": _finite(t), "threshold_given": given,
                "baseline_cut": _finite(c),
                "by_strength": {str(s): {"baseline": b, "detector": d_, "items": n} for s, (b, d_, n) in sh.items()},
@@ -1052,7 +1056,7 @@ class Engine:
 - "recovery": code that plants something and code that detects it. The engine plants it at strengths
   {d.STRENGTHS[0]} to {d.STRENGTHS[-1]} (in your units: make 10 roughly 'just detectable to a good detector')
   and runs {d.BASELINE} and your detector, which knows nothing of what was planted. Your detector's threshold is
-  set on the plain data in control arrangements (at most {d.RATE} of those runs over it), and its false rate is
+  set on the plain data in control arrangements (at most {d.CAL_RATE or d.RATE} of those runs over it), and its false rate is
   then measured on other control runs it was not set on. A gap is a strength where your detector finds at least
   {d.GAP_DETECTOR:.0%} and the project's method at most {d.GAP_BASELINE:.0%}, at the same false rate. It must
   show in: {", ".join(d.required)}. Another model then writes its own version of your signal from your words
