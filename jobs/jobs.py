@@ -406,7 +406,12 @@ def running(pid, start=None, boot=None):
             return False        # ended, not yet reaped
     except (OSError, ValueError):
         pass
-    return start is None or started_at(pid) in (None, start)
+    # A start time recorded must match. One that cannot be read now means the
+    # number is not ours: our own launcher is always readable to us, and on
+    # Windows a reused number held by a system process refuses the query
+    # (17 Dec 2026: a dead launcher's number, taken by SearchProtocolHost,
+    # kept a job "queued" and cj stop tried to kill it).
+    return start is None or started_at(pid) == start
 
 
 # ---------------------------------------------------------------- this computer's reservations
@@ -1741,7 +1746,10 @@ def stop(word, force=False):
     owned(j, force)
     if j["phase"] == "queued" and j.get("supervisor"):
         os.kill(int(j["supervisor"]), signal.SIGTERM)
+        _cancelled(job_id)
         return f"{j['name']} taken off the queue"
+    if j["phase"] == "vanished" and _cancelled(job_id, wait_s=0):
+        return f"{j['name']} had lost its launcher while queued: marked cancelled"
     if j["phase"] not in ("running", "waiting", "stalled") or not j.get("pid"):
         return f"{j['name']} is {j['phase']}: nothing to stop"
     # The whole process group, the command and every worker it started: a
@@ -1755,6 +1763,26 @@ def stop(word, force=False):
         except OSError:
             os.kill(int(j["pid"]), signal.SIGTERM)
     return f"{j['name']} told to stop (PID {j['pid']} and its workers); its own ending runs"
+
+
+def _cancelled(job_id, wait_s=5):
+    """Mark a queued job cancelled once its launcher is gone. On Windows
+    os.kill is TerminateProcess, so the launcher's own handler never runs
+    and its record would stay "queued" for good."""
+    path = folder(job_id) / "process.json"
+    until = time.time() + wait_s
+    while True:
+        p = _read(path, {}) or {}
+        if p.get("phase") != "queued":
+            return False
+        if not running(p.get("supervisor"), p.get("supervisor_start"), p.get("boot")):
+            break
+        if time.time() >= until:
+            return False
+        time.sleep(0.2)
+    p.update(phase="cancelled", ended=time.time())
+    records.write(path, p, indent=None)
+    return True
 
 
 def prune(now=None):
