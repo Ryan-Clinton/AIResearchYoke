@@ -410,6 +410,33 @@ def test_calibrating_stricter_than_the_target_lets_a_false_rate_be_shown(tmp_pat
             _engine(tmp_path / f"c{bad}", CAL_RATE=bad)
 
 
+def test_the_projects_reference_signal_is_tested_on_every_detector(tmp_path):
+    """REFERENCE: the detector, at its own threshold, meets the project's own planting in each required class, the
+    same plantings whoever proposed it, reusing its plain and control runs; under "must_gap" a detector that
+    misses it goes no further (SungrazerYoke, 18 Dec 2026: four gaps on self-chosen faint shapes, no real comet)."""
+    own = SEEDS / "drift" / "signal.py"
+    e = _engine(tmp_path / "a", TEST_BLOCKS=6, REFERENCE=str(own), FALSE_RATE_GATE="record")
+    calls = []
+    real = e.block_tests
+    e.block_tests = lambda src, hid, b, idxs=None, have=None: (calls.append((hid, have is not None)),
+                                                                real(src, hid, b, idxs, have))[1]
+    r = e.test(_hyp(tmp_path / "a", "drift"))
+    ref = r["stages"]["reference"]["quiet"]
+    assert ref["gap"] and ref["threshold"] == r["stages"]["quiet"]["threshold"], r["outcome"]
+    assert all(had for hid, had in calls if hid == "reference")       # plain and control runs reused
+    assert "brief" not in r and "reference planting" in e.brief()
+    other = SEEDS / "single" / "signal.py"
+    g = _engine(tmp_path / "b", TEST_BLOCKS=6, REFERENCE=str(other), REFERENCE_GATE="must_gap", FALSE_RATE_GATE="record")
+    r2 = g.test(_hyp(tmp_path / "b", "drift"))
+    assert not r2["stages"]["reference"]["quiet"]["gap"]               # a single spike: drift's detector misses it
+    assert r2["outcome"] == "gap, but no gap on the project's reference signal in quiet"
+    assert "independent" not in r2["stages"]
+    with pytest.raises(engine.Failed, match="REFERENCE is"):
+        _engine(tmp_path / "c", REFERENCE="nowhere.py")
+    with pytest.raises(engine.Failed, match="REFERENCE_GATE"):
+        _engine(tmp_path / "d", REFERENCE_GATE="maybe")
+
+
 def test_replication_in_every_class_named(tmp_path):
     """R04: with REPLICATE naming both classes, the independent version is tested in each, and the gap counts
     only where it is confirmed in all."""

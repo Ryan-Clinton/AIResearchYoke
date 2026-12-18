@@ -103,7 +103,8 @@ DEFAULTS = {"PROJECT": None, "PYTHON": sys.executable, "SANDBOX": "unshare", "RE
             "TEST_BLOCKS": 10, "CALL_S": 120, "OP_S": 3600, "MEM_GB": 6, "IMPORTS": guard_mod.BASE_IMPORTS,
             "PROPOSERS": ("claude-opus-5-5", "claude-sonnet-5-5"), "SEEDS": None, "PUBLISH": False, "RECEIVE": True,
             "DEPENDS": (), "EXPERIMENTS": {}, "CONTROL_SPLIT": "arrangement", "SCREEN": None, "WORKERS": 2, "OFFERED": None,
-            "KINDS": None, "MEMORY": "balanced", "CAL_RATE": None}
+            "KINDS": None, "MEMORY": "balanced", "CAL_RATE": None, "REFERENCE": None, "REFERENCE_GATE": "record"}
+REFERENCE_GATES = ("record", "must_gap")
 SPLITS = ("arrangement", "block")
 
 
@@ -208,6 +209,15 @@ class Domain:
         if self.CAL_RATE is not None and not (isinstance(self.CAL_RATE, (int, float)) and 0 < self.CAL_RATE <= self.RATE):
             raise Failed(f"CAL_RATE is {self.CAL_RATE!r}: a share of calibration runs above 0 and at most RATE "
                          f"({self.RATE}), or None for RATE")
+        self.reference = None
+        if self.REFERENCE is not None:
+            ref = Path(self.REFERENCE)
+            ref = ref if ref.is_absolute() else path.parent / ref
+            if not ref.is_file():
+                raise Failed(f"REFERENCE is {self.REFERENCE!r}: no such signal.py (a path from the domain's folder)")
+            self.reference = ref.read_text(encoding="utf-8")
+        if self.REFERENCE_GATE not in REFERENCE_GATES:
+            raise Failed(f"REFERENCE_GATE is {self.REFERENCE_GATE!r}: one of {REFERENCE_GATES}")
         if self.MEMORY not in ("balanced", "register"):
             raise Failed(f"MEMORY is {self.MEMORY!r}: 'balanced' (half of each cell without the register, so its "
                          "worth is measured) or 'register' (every request sees it)")
@@ -595,10 +605,12 @@ class Engine:
             got = list(pool.map(one, blocks))
         return [r for r, _ in got], _distinct([p for _, p in got])
 
-    def _recovery_blocks(self, folder, stage, sources, hid, blocks, idxs, workers):
+    def _recovery_blocks(self, folder, stage, sources, hid, blocks, idxs, workers, plain_from=None):
         """block_tests for each block at `idxs`, kept in folder/stages/stage/ with its key and the provenance of
         each run that added to it: a block kept with the same key is reused, and only the strengths it lacks are
-        run (so a screen's trials count in the full test, and an interrupted stage resumes)."""
+        run (so a screen's trials count in the full test, and an interrupted stage resumes). `plain_from`, another
+        stage of the same detector: its runs on the plain data and controls are taken from there, not run again
+        (they do not depend on the signal), and only the trials are run."""
         base = self.stage_key(sources)
         where = Path(folder) / "stages" / stage
         where.mkdir(parents=True, exist_ok=True)
@@ -611,6 +623,15 @@ class Engine:
                 got = json.loads(path.read_text(encoding="utf-8"))
                 if got.get("key") == key:
                     have, ran = got["result"], got["ran"]
+            if have is None and plain_from:
+                other = Path(folder) / "stages" / plain_from / path.name
+                try:
+                    got = json.loads(other.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    got = {}
+                k = got.get("key") or []
+                if k[1:] == key[1:] and (k[0] or {}).get("detector") == key[0].get("detector"):
+                    have = {x: v for x, v in got["result"].items() if x in ("plain", "controls", "control_scores")}
             if have is not None and self._complete(have, b, idxs):
                 return have, ran
             res = self.block_tests(sources, hid, b, idxs, have)
@@ -629,13 +650,13 @@ class Engine:
                                     "analysed": self.provenance(), **row})
 
     def recovery_stage(self, name, folder, hid, sources, blocks, workers, thr=None, cut=None, idxs=None,
-                       screen=False):
+                       screen=False, plain_from=None):
         """Planting and detection on `blocks` at the strengths `idxs` (all by default): threshold and cut (from
         these blocks' calibration controls unless given), false rates on the held-out controls, shares and gap;
         recorded in the ledger. A screen is kept with its class's stage (its trials count there) and is no gate:
         the project's acceptance is not asked of it."""
         idxs = list(range(len(self.d.STRENGTHS))) if idxs is None else list(idxs)
-        done, ran = self._recovery_blocks(folder, name, sources, hid, blocks, idxs, workers)
+        done, ran = self._recovery_blocks(folder, name, sources, hid, blocks, idxs, workers, plain_from)
         copies = once_each(done)[1]            # flagged and recorded; the statistics still count every run (13 Dec)
         if any(copies.values()):
             self.say(f"  {hid} {name}: control runs repeating an earlier run of their block: {copies}")
@@ -818,6 +839,14 @@ class Engine:
             row["outcome"] = "gap, but its false rate " + ("failed" if d.FALSE_RATE_GATE == "stop_failed" else
                                                            "is not yet shown") + f" in {', '.join(gated)}"
             return
+        if d.reference is not None:
+            row["_stage"] = "reference"
+            ref = self.reference_tests(folder, hid, sources, by_class, thrs, cuts, workers)
+            row["stages"]["reference"] = ref
+            missed = [c for c, st in ref.items() if not st["gap"]]
+            if missed and d.REFERENCE_GATE == "must_gap":
+                row["outcome"] = f"gap, but no gap on the project's reference signal in {', '.join(missed)}"
+                return
         row["_stage"] = "independent"
         ind = folder / "signal_independent.py"
         if not d.replicate:
@@ -891,6 +920,24 @@ class Engine:
                 "by_block": by_block,
                 "replicated_in": sorted(replicated), "unreplicated_searched": sorted(set(thrs) - set(replicated)),
                 "leads": leads[:MAX_LEADS], "exploratory": True}
+
+    def reference_tests(self, folder, hid, sources, by_class, thrs, cuts, workers):
+        """The detector, at its own threshold and cut, on the project's REFERENCE planting (a signal.py the project
+        wrote, like what it truly wants found) in each required class: {class: stage}. Every hypothesis meets the
+        same plantings (seeded as "reference", not by the hypothesis), and the detector's plain and control runs
+        come from its own stage. A detector can pass on shapes it planted itself while finding nothing the project
+        is after (SungrazerYoke, 18 Dec 2026: four ideas with gaps on their own faint shapes, none of which added a
+        reported comet)."""
+        alt = dict(sources, signal=self.d.reference)
+        bad = self.guarded({"signal": alt["signal"]}, "recovery")
+        if bad:
+            raise Failed(f"the project's REFERENCE signal is refused by the guard: {bad}")
+        out = {}
+        for c in self.d.required:
+            st = self.recovery_stage(f"reference_{c}", folder, "reference", alt, by_class[c], workers,
+                                     thr=thrs[c], cut=cuts[c], plain_from=c)[0]
+            out[c] = dict(st, signal_sha=_sha(alt["signal"]))
+        return out
 
     def cross_tests(self, hid, sources, thr, workers=None):
         """This detector on the planted signals of up to CROSS_MAX earlier recoveries: {other: {strength: shares}}."""
@@ -1061,7 +1108,10 @@ class Engine:
   {d.GAP_DETECTOR:.0%} and the project's method at most {d.GAP_BASELINE:.0%}, at the same false rate. It must
   show in: {", ".join(d.required)}. Another model then writes its own version of your signal from your words
   alone (so write the idea precisely), and the gap counts only if your detector finds that version too; then
-  your detector searches the real data, and what it finds is an exploratory lead.
+  your detector searches the real data, and what it finds is an exploratory lead.{d.reference is not None and (
+  " Your detector is also run, at its own threshold, on the project's own reference planting (what it most wants"
+  " found) in " + ", ".join(d.required) + (": it must show a gap there too." if d.REFERENCE_GATE == "must_gap"
+  else "; how it does there is recorded beside your result.")) or ""}
 - "observation": code that measures one number on the plain data, nothing planted, for a property you think
   worth knowing; the result is that number in the true arrangement less its mean over the control arrangements,
   with an interval.
