@@ -48,7 +48,7 @@ is taken in the record's order (signal, then detector), and the guard refuses a 
 ## What a project gives
 
 **Its domain** (a Python module, given by path): `NAME`; `OUT` (where its register, ledger and hypotheses go);
-`ADAPTER` (the file below); `CLASSES` (its classes of block, the main one first) and `blocks(cls)`; `BASELINE`
+`ADAPTER` (the file below); `CLASSES` (its classes of block, the main one first) and `blocks(cls)` (in an order whose first `TEST_BLOCKS` stand for the whole class, since the engine tests on those: interleave sources, sites or dates rather than sorting by name; on 19 Dec 2026 SignalSearchYoke's name order made every test block one star's); `BASELINE`
 (its own method, in words); the words of its brief (`BRIEF_INTRO`, `BRIEF_DATA`, `BRIEF_CODE`, `BRIEF_GOOD`) and
 the `VIEWPOINTS` and `ASSUMPTIONS` requests rotate through. Optional, with the engine's defaults:
 
@@ -61,7 +61,7 @@ the `VIEWPOINTS` and `ASSUMPTIONS` requests rotate through. Optional, with the e
 | `FALSE_RATE_GATE` | `"stop_failed"` | what the held-out false-rate verdict blocks: `"record"` (nothing), `"stop_failed"` (a failed one), `"must_show"` (anything not shown) |
 | `accept(cls, stage)` | none | the project's own acceptance of a class's stage (false candidates a day, say): None, or why not; a refusal stops it as the gate does. `stage["tried"]` is how many hypotheses of the kind have been tried, this one included (below) |
 | `SCREEN` | none (off) | `{"strengths": some of STRENGTHS, "blocks": N, "audit_every": K}`: those strengths on the main class's first N blocks first; a hypothesis whose detector finds under `GAP_DETECTOR` at every one is "screened out (not fully tested)", kept in the register with its measures; one in K of those (chosen by its id) is tested in full anyway, so the screen's misses can be counted. The full test reuses the screen's trials (the same seeds) |
-| `CONTROL_SPLIT` | `"arrangement"` | how the false rate is kept apart from the threshold: `"arrangement"` (odd control runs of the same blocks: screening) or `"block"` (one run of each block the threshold was not set on) |
+| `CONTROL_SPLIT` | `"arrangement"` | how the false rate is kept apart from the threshold: `"arrangement"` (odd control runs of the same blocks: screening) or `"block"` (one run of each block the threshold was not set on). A gap claimed for the whole class needs `"block"`: with `"arrangement"` the held-out runs come from the very blocks the threshold was set on, so a threshold that does not carry to the class's other blocks passes unseen (SignalSearchYoke, 19 Dec 2026: thresholds set on 10 blocks of one star let 39 to 45 of 120 runs of other blocks over, against 0.1) |
 | `REPLICATE` | the required classes | the classes where the independent version must confirm the gap: within `REQUIRED`; empty for none (then everything is "unreplicated") |
 | `SEARCH` | `"where_gap"` | search only classes that showed a gap and pass the gate, or `"all"` that pass the gate |
 | `held_out(block)` | none | blocks kept for a final test: the engine refuses to run on one |
