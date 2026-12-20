@@ -92,6 +92,7 @@ KINDS = ("new", "mutate", "explain-observation", "new", "combine", "explain", "n
 SURPRISE_DETECTOR, SURPRISE_BASELINE = 0.5, 0.2
 CROSS_BLOCKS, CROSS_MAX = 3, 3
 LOAD_RETRY_S = 5
+CONTENDED_CPU, CONTENDED_WAIT_S = 0.5, 60   # over its wall time on under half its CPU time: the block once more
 CRITIC_EVERY = 4
 MAX_LEADS = 200
 MAX_SCORES = 1000       # a control run's scores kept, highest first
@@ -115,6 +116,10 @@ class Failed(Exception):
 
 class LoadFailed(Failed):
     """The adapter's load(block) failed: no model code has run on the block yet."""
+
+
+class Contended(Failed):
+    """Model code ran out of wall-clock time while using well under its CPU time: the computer was busy."""
 
 
 def _sha(text):
@@ -647,7 +652,16 @@ class Engine:
                     have = {x: v for x, v in got["result"].items() if x in ("plain", "controls", "control_scores")}
             if have is not None and self._complete(have, b, idxs):
                 return have, ran
-            res = self.block_tests(sources, hid, b, idxs, have)
+            try:
+                res = self.block_tests(sources, hid, b, idxs, have)
+            except Contended as e:
+                # The limit is wall-clock and the computer is shared (SungrazerYoke, 20 Dec 2026: a detect run went
+                # over 300 s while another project's workers ran, its blocks taking 2816 s against about 1330 s).
+                # Its CPU time says the code itself was within limit, so the block is run once more; a second
+                # time stops the stage as before.
+                self.say(f"  {hid} {b}: {e}; the computer was busy, running the block once more")
+                time.sleep(CONTENDED_WAIT_S)
+                res = self.block_tests(sources, hid, b, idxs, have)
             if res is not have:
                 ran = ran + [self.provenance()]
                 tmp = path.with_suffix(".part")
@@ -1667,7 +1681,7 @@ class Worker:
         if d.held_out(block):           # every path, a project's own kinds included, before anything is opened
             raise Failed(f"{block} is held out; held-out data are never used here")
         cmd, hide = engine._command()
-        self.op_s = d.OP_S
+        self.op_s, self.call_s = d.OP_S, d.CALL_S
         d.out.mkdir(parents=True, exist_ok=True)
         self.errpath = d.out / "worker.err"
         self.err = open(self.errpath, "a", encoding="utf-8")
@@ -1730,6 +1744,10 @@ class Worker:
         self._send(req)
         got = self._read(self.op_s)
         if "error" in got:
+            cpu = [c.get("cpu_s") for c in (got.get("cost") or {}).values() if isinstance(c, dict)]
+            if "over its time" in got["error"] and cpu and all(x is not None and x < CONTENDED_CPU * self.call_s
+                                                                for x in cpu):
+                raise Contended(f"{got['error']}, using {max(cpu)} s of CPU")
             raise Failed(got["error"])
         return got
 

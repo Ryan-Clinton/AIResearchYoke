@@ -1631,3 +1631,30 @@ def test_a_block_that_fails_to_load_is_tried_once_more(tmp_path, monkeypatch):
     e.d.mod.ADAPTER = always
     with pytest.raises(engine.LoadFailed, match="short read"):
         e.worker({"detector": ""}, e.d.blocks_of("quiet")[0])
+
+
+def test_a_timeout_on_a_busy_computer_runs_the_block_once_more(tmp_path, monkeypatch):
+    """Over its wall time on under half its CPU time is the computer's load, not the code (SungrazerYoke, 20 Dec
+    2026): the block is run once more; over its time on its full CPU time stays a failure."""
+    w = engine.Worker.__new__(engine.Worker)
+    w.op_s, w.call_s = 10, 300
+    w._send = lambda req: None
+    w._read = lambda t: {"error": "detect: over its time (300 s)", "cost": {"detect": {"cpu_s": 40.0}}}
+    with pytest.raises(engine.Contended):
+        w.ask({"op": "detect"})
+    w._read = lambda t: {"error": "detect: over its time (300 s)", "cost": {"detect": {"cpu_s": 299.0}}}
+    with pytest.raises(engine.Failed) as got:
+        w.ask({"op": "detect"})
+    assert not isinstance(got.value, engine.Contended)
+    e = _engine(tmp_path, TEST_BLOCKS=2)
+    monkeypatch.setattr(engine, "CONTENDED_WAIT_S", 0)
+    real, tries = e.block_tests, []
+
+    def busy_once(src, hid, b, idxs=None, have=None):
+        tries.append(b)
+        if len(tries) == 1:
+            raise engine.Contended("detect: over its time (300 s), using 40.0 s of CPU")
+        return real(src, hid, b, idxs, have)
+    e.block_tests = busy_once
+    r = e.test(_hyp(tmp_path, "drift"))
+    assert "quiet" in r["stages"] and tries[0] == tries[1], r.get("outcome")
