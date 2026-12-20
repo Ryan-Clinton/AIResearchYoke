@@ -25,7 +25,7 @@ cj busy-until done "words" --standing         # the project's own: shown to ever
                                               # made idle by it), until cj busy-until off WORDS --standing
 cj tail NAME 20 | cj stop NAME | cj requeue NAME | cj state NAME   # another session's: --force
                                               # stop: SIGTERM to the job's whole process group, so a pool's
-                                              # workers end with their command (Linux; Windows: the command)
+                                              # workers end with their command (Linux: its process group; Windows: its job object)
 cj host                                       # every project's jobs on this computer, and what is reserved
 cj --version
 

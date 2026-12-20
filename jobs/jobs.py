@@ -1378,7 +1378,7 @@ def supervise(job_id, name, kind, after, needs, why, wait, command, log_path=Non
             command = [command[0], "-tt", *command[1:]]
     log_path.parent.mkdir(parents=True, exist_ok=True)
     log = open(log_path, "ab", buffering=0)
-    child = None
+    child = tree = None
     told = None
     while child is None:
         # Deciding and starting under one lock, the job running before the
@@ -1432,6 +1432,11 @@ def supervise(job_id, name, kind, after, needs, why, wait, command, log_path=Non
                         put(phase="exited", exit_code=127, started=time.time(), ended=time.time())
                         unreserve(job_id)
                         return 127
+                    if host.WINDOWS:
+                        try:
+                            tree = _windows_job_object(job_id, child)
+                        except (OSError, AttributeError, ValueError):
+                            tree = None     # stopped then by taskkill /T, as before job objects
                     put(phase="running", pid=child.pid, pid_start=started_at(child.pid), started=time.time())
                     try:
                         signal.signal(signal.SIGTERM, signal.SIG_DFL)
@@ -1469,7 +1474,7 @@ def supervise(job_id, name, kind, after, needs, why, wait, command, log_path=Non
             # outlive its SSH connection) stays ignored.
             if sig is not None and signal.getsignal(sig) is not signal.SIG_IGN:
                 try:
-                    signal.signal(sig, lambda number, _frame: _signal_group(child, number))
+                    signal.signal(sig, lambda number, _frame: _signal_group(child, number, job_id))
                 except (OSError, ValueError):
                     pass
     written = 0
@@ -1500,15 +1505,75 @@ def supervise(job_id, name, kind, after, needs, why, wait, command, log_path=Non
     return child.returncode
 
 
-def _signal_group(child, number):
+def _signal_group(child, number, job_id=None):
     """A stop sent to the launcher, on to the command and its workers."""
     try:
         if host.WINDOWS:
-            child.send_signal(number)
+            _end_windows_tree(job_id, child.pid)
         else:
             os.killpg(child.pid, number)
     except OSError:
         pass
+
+
+def _job_object_name(job_id):
+    return f"Local\\cj-job-{job_id}"
+
+
+def _windows_job_object(job_id, child):
+    """The command and every process it starts, in one Windows job object that
+    ends them all when its last handle closes (the launcher's, kept open for
+    the job's life) or when cj stop terminates it by name. TerminateProcess on
+    the command alone left a ProcessPoolExecutor's workers computing, holding
+    19 of 30 threads for up to 7 hours (20 Dec 2026)."""
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.windll.kernel32
+    kernel.CreateJobObjectW.restype = wintypes.HANDLE
+    job = kernel.CreateJobObjectW(None, _job_object_name(job_id))
+    if not job:
+        return None
+
+    class Basic(ctypes.Structure):
+        _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
+                    ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                    ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
+                    ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD),
+                    ("SchedulingClass", wintypes.DWORD)]
+
+    class Io(ctypes.Structure):
+        _fields_ = [(n, ctypes.c_uint64) for n in ("ReadOperationCount", "WriteOperationCount",
+                    "OtherOperationCount", "ReadTransferCount", "WriteTransferCount", "OtherTransferCount")]
+
+    class Extended(ctypes.Structure):
+        _fields_ = [("BasicLimitInformation", Basic), ("IoInfo", Io), ("ProcessMemoryLimit", ctypes.c_size_t),
+                    ("JobMemoryLimit", ctypes.c_size_t), ("PeakProcessMemoryUsed", ctypes.c_size_t),
+                    ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+    info = Extended()
+    info.BasicLimitInformation.LimitFlags = 0x2000          # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    if not (kernel.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info))   # Extended limits
+            and kernel.AssignProcessToJobObject(job, wintypes.HANDLE(int(child._handle)))):
+        kernel.CloseHandle(job)
+        return None
+    return job
+
+
+def _end_windows_tree(job_id, pid):
+    """Every process of a job on Windows: its job object by name, or for a job
+    started before there was one, the tree under its command (taskkill /T)."""
+    import ctypes
+    kernel = ctypes.windll.kernel32
+    kernel.OpenJobObjectW.restype = ctypes.c_void_p
+    job = kernel.OpenJobObjectW(0x0008, False, _job_object_name(job_id))    # JOB_OBJECT_TERMINATE
+    if job:
+        try:
+            if kernel.TerminateJobObject(ctypes.c_void_p(job), 1):
+                return
+        finally:
+            kernel.CloseHandle(ctypes.c_void_p(job))
+    subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True, timeout=30,
+                   creationflags=0x08000000)
 
 
 def _group_alive(pgid):
@@ -1756,7 +1821,7 @@ def stop(word, force=False):
     # job's command leads its own session, and a pool's workers left running
     # after their parent had gone held 11 GB until killed by hand (6 Dec 2026).
     if host.WINDOWS:
-        os.kill(int(j["pid"]), signal.SIGTERM)
+        _end_windows_tree(job_id, int(j["pid"]))
     else:
         try:
             os.killpg(int(j["pid"]), signal.SIGTERM)

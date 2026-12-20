@@ -40,7 +40,7 @@ its own decisions about what to run, and its own safety checks.
 | Exclusive resources reserved per computer, under one computer-wide lock, seen by every project | Built; tried with two projects and one GPU |
 | The reservation made before the job starts; if it cannot be kept, the job is blocked, not started | Built |
 | `cj release` / `job.release()` frees the reservation itself, and what the job was started needing | Built; tried (a released GPU let another project's job start at once) |
-| A reservation lasts while the workload's process group does (workers that outlive the command, POSIX) | Built; tried. On Windows: while the launcher lives |
+| A reservation lasts while the workload's process group does (workers that outlive the command, POSIX) | Built; tried. On Windows the command and its workers share a job object, which cj stop ends and which ends with the launcher |
 | The reservation protocol (version 1), the same in telescopeyoke's copy: one register, mkdir lock, liveness by process on the same system and by heartbeat from the other | Built; telescopeyoke's reservations seen in common's register. WSL and native Windows on one register: built, not yet run on the PC |
 | CPU shared across projects and both systems: threads reserved per job (`--needs cpu:N`) in the register against the computer's cores less 2; busy CPU measured from /proc/stat and GetSystemTimes, not the load average; the job's threads capped to N; cpu starts 45 s apart | Built 26 Nov; tried in WSL and Windows on a register of their own (the budget, another system's reservation, a dead one, the measure, the cap, the stagger, the release) |
 | A project's adapter: its own resources; a failing adapter counts its resources as held (unknown) | Built |
