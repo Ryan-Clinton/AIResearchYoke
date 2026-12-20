@@ -1606,3 +1606,28 @@ def feasible(engine, h):
     e.run(1, live=True, ask=lambda text, model, tools: _answer("drift"))
     seen = [json.loads(x) for x in (tmp_path / "out" / "seen.jsonl").read_text(encoding="utf-8").splitlines()]
     assert seen and all(k == "replicate" and q.startswith("rep:p") for k, q in seen)
+
+
+def test_a_block_that_fails_to_load_is_tried_once_more(tmp_path, monkeypatch):
+    """A read that fails in passing (SignalSearchYoke, 17 and 20 Dec 2026: a whole file read short under load) costs
+    one more start of the worker, not the stage; a second failure still stops it."""
+    flag = tmp_path / "failed_once"
+    code = (f"FLAG = {str(flag)!r}\n")
+    e = _engine(tmp_path, code, TEST_BLOCKS=2)
+    monkeypatch.setattr(engine, "LOAD_RETRY_S", 0)
+    adapter = Path(e.d.ADAPTER).read_text(encoding="utf-8")
+    flaky = tmp_path / "flaky_adapter.py"
+    flaky.write_text(adapter.replace("def load(block):", "def load(block):\n    import os\n"
+                                     f"    if not os.path.exists({str(flag)!r}):\n"
+                                     f"        open({str(flag)!r}, 'w').close()\n"
+                                     "        raise ValueError('could only read 992 elements')\n"
+                                     "    return _load(block)\n\n\ndef _load(block):", 1), encoding="utf-8")
+    e.d.mod.ADAPTER = flaky
+    r = e.test(_hyp(tmp_path, "drift"))
+    assert flag.exists() and "quiet" in r["stages"], r.get("outcome")
+    always = tmp_path / "broken_adapter.py"
+    always.write_text(adapter.replace("def load(block):", "def load(block):\n    raise ValueError('short read')\n\n\n"
+                                      "def _unused(block):", 1), encoding="utf-8")
+    e.d.mod.ADAPTER = always
+    with pytest.raises(engine.LoadFailed, match="short read"):
+        e.worker({"detector": ""}, e.d.blocks_of("quiet")[0])

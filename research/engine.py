@@ -91,6 +91,7 @@ ENGINE_ROLES = ("signal", "detector", "measure")     # roles the worker treats i
 KINDS = ("new", "mutate", "explain-observation", "new", "combine", "explain", "new", "revisit")
 SURPRISE_DETECTOR, SURPRISE_BASELINE = 0.5, 0.2
 CROSS_BLOCKS, CROSS_MAX = 3, 3
+LOAD_RETRY_S = 5
 CRITIC_EVERY = 4
 MAX_LEADS = 200
 MAX_SCORES = 1000       # a control run's scores kept, highest first
@@ -110,6 +111,10 @@ SPLITS = ("arrangement", "block")
 
 class Failed(Exception):
     pass
+
+
+class LoadFailed(Failed):
+    """The adapter's load(block) failed: no model code has run on the block yet."""
 
 
 def _sha(text):
@@ -392,7 +397,15 @@ class Engine:
         raise Failed(f"SANDBOX is {sb!r}: 'unshare' or 'none' (on Windows, run the engine inside WSL with 'unshare')")
 
     def worker(self, sources, block, record="recovery"):
-        return Worker(self, sources, block, self.d.records().get(record, {}))
+        """A worker on the block; one whose loading of the block failed is started once more, since a read can fail
+        in passing (SignalSearchYoke, 17 and 20 Dec 2026: a whole file read short on WSL's C: mount under load).
+        Loading runs only the project's adapter, never model code, and the retry is outside every stage key."""
+        try:
+            return Worker(self, sources, block, self.d.records().get(record, {}))
+        except LoadFailed as e:
+            self.say(f"  {block}: loading failed ({str(e)[:200]}); trying once more")
+            time.sleep(LOAD_RETRY_S)
+            return Worker(self, sources, block, self.d.records().get(record, {}))
 
     # --- one block's runs -----------------------------------------------------------------
 
@@ -1668,9 +1681,12 @@ class Worker:
             if not got.get("judge"):
                 raise Failed(got.get("error") or "the worker did not start")
             self._send({"block": str(block)})      # only once the judge is apart: it never holds the block's name
-            got = self._read(STARTUP_S)
+            try:
+                got = self._read(STARTUP_S)        # the adapter's load(block) and controls: no model code yet
+            except Failed as e:
+                raise LoadFailed(f"{e}: {self._err_tail()}") from None
             if not got.get("loaded"):
-                raise Failed(got.get("error") or "the worker did not start")
+                raise LoadFailed(got.get("error") or "the worker did not load the block")
             self.controls = got["controls"]
             self._send({"roles": {r: [roles.get(r, "plant"), s] for r, s in sources.items() if r != "detector"}})
             got = self._read(STARTUP_S)
@@ -1683,6 +1699,13 @@ class Worker:
             self.close()
             raise Failed(f"the adapter gives {self.controls} control arrangements: at least two are needed, one to "
                          "set a threshold and one to test it")
+
+    def _err_tail(self):
+        try:
+            self.err.flush()
+            return Path(self.errpath).read_text(encoding="utf-8", errors="replace")[-300:].strip()
+        except OSError:
+            return ""
 
     def _send(self, obj):
         try:
