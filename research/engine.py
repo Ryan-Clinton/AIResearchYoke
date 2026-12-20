@@ -77,6 +77,10 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+# A console program started with no window of its own: from a process without a
+# console (cj's launcher on Windows) each one otherwise flashes a window on the desktop.
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0   # CREATE_NO_WINDOW
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
@@ -140,9 +144,9 @@ def common_commit():
     """common's commit and whether its research folder has changes not committed: in every ledger row."""
     try:
         head = subprocess.run(["git", "-C", str(HERE), "rev-parse", "--short", "HEAD"], capture_output=True,
-                              text=True, timeout=10).stdout.strip()
+                              text=True, timeout=10, creationflags=NO_WINDOW).stdout.strip()
         dirty = bool(subprocess.run(["git", "-C", str(HERE), "status", "--porcelain", "--", "."], capture_output=True,
-                                    text=True, timeout=10).stdout.strip())
+                                    text=True, timeout=10, creationflags=NO_WINDOW).stdout.strip())
         return f"{head}{'+changes' if dirty else ''}" or None
     except (OSError, subprocess.SubprocessError):
         return None
@@ -583,7 +587,8 @@ class Engine:
         """The worker's Python and numpy versions, asked of the domain's interpreter once."""
         if not hasattr(self, "_runtime"):
             got = subprocess.run([self.d.PYTHON, "-c", "import sys, numpy; print(sys.version.split()[0], "
-                                  "numpy.__version__)"], capture_output=True, text=True, timeout=120)
+                                  "numpy.__version__)"], capture_output=True, text=True, timeout=120,
+                                 creationflags=NO_WINDOW)
             self._runtime = got.stdout.strip() or f"unknown ({got.stderr.strip()[-200:]})"
         return self._runtime
 
@@ -1686,7 +1691,8 @@ class Worker:
         self.errpath = d.out / "worker.err"
         self.err = open(self.errpath, "a", encoding="utf-8")
         self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.err, text=True,
-                                  encoding="utf-8", env=worker_env(d.out / "home"), cwd="/", close_fds=True)
+                                  encoding="utf-8", env=worker_env(d.out / "home"), cwd="/", close_fds=True,
+                                  creationflags=NO_WINDOW)
         try:
             self._send({"adapter": str(d.ADAPTER), "project": str(d.PROJECT) if d.PROJECT else None,
                         "imports": sorted(d.IMPORTS), "hide": hide, "timeout_s": d.CALL_S,

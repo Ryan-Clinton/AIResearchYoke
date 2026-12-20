@@ -51,6 +51,10 @@ import time
 import traceback
 from pathlib import Path
 
+# A console program started with no window of its own: from a process without a
+# console (cj's launcher on Windows) each one otherwise flashes a window on the desktop.
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0   # CREATE_NO_WINDOW
+
 
 class host:
     WINDOWS = sys.platform == "win32"
@@ -184,7 +188,7 @@ def project():
         return Path(given)
     try:
         top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
-                             timeout=5).stdout.strip()
+                             timeout=5, creationflags=NO_WINDOW).stdout.strip()
         if top:
             return Path(top)
     except (OSError, subprocess.SubprocessError):
@@ -257,7 +261,7 @@ def scratch_code(command, cwd=None):
                 return f"{word} (outside {root})"
             try:
                 ignored = subprocess.run(["git", "-C", str(home), "check-ignore", "-q", str(path.resolve())],
-                                         capture_output=True, timeout=5).returncode == 0
+                                         capture_output=True, timeout=5, creationflags=NO_WINDOW).returncode == 0
             except (OSError, subprocess.SubprocessError):
                 ignored = False
             if ignored:
@@ -295,7 +299,7 @@ def keep_out_of_git(folder):
     try:
         top = subprocess.run(["git", "-C", str(folder.parent if not folder.exists() else folder), "rev-parse",
                               "--show-toplevel", "--git-path", "info/exclude"],
-                             capture_output=True, text=True, timeout=5)
+                             capture_output=True, text=True, timeout=5, creationflags=NO_WINDOW)
         if top.returncode != 0:
             return                      # not in a checkout
         root, exclude = top.stdout.splitlines()[:2]
@@ -2197,7 +2201,7 @@ def computer():
     if tool:
         try:
             got = subprocess.run([tool, "--query-gpu=utilization.gpu,memory.used", "--format=csv,noheader,nounits"],
-                                 capture_output=True, text=True, timeout=5).stdout.split(",")
+                                 capture_output=True, text=True, timeout=5, creationflags=NO_WINDOW).stdout.split(",")
             out["gpu_pct"], out["gpu_mem_mb"] = float(got[0]), float(got[1])
         except (OSError, subprocess.SubprocessError, ValueError, IndexError):
             pass

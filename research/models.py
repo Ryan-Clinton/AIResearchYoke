@@ -27,6 +27,10 @@ import threading
 import time
 from pathlib import Path
 
+# A console program started with no window of its own: from a process without a
+# console (cj's launcher on Windows) each one otherwise flashes a window on the desktop.
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0   # CREATE_NO_WINDOW
+
 
 def _state():
     given = os.environ.get("RESEARCH_STATE")
@@ -247,7 +251,8 @@ def _claude_once(text, project, model, tools, budget_usd):
     if budget_usd:
         cmd += ["--max-budget-usd", str(budget_usd)]
     BLANK.mkdir(parents=True, exist_ok=True)
-    got = subprocess.run(cmd, input=text, capture_output=True, text=True, encoding="utf-8", timeout=1800, cwd=BLANK)
+    got = subprocess.run(cmd, input=text, capture_output=True, text=True, encoding="utf-8", timeout=1800, cwd=BLANK,
+                         creationflags=NO_WINDOW)
     reply, windows = {}, {}
     for line in got.stdout.splitlines():
         try:

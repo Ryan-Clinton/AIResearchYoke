@@ -50,6 +50,10 @@ import sys
 import time
 from pathlib import Path
 
+# A console program started with no window of its own: from a process without a
+# console (cj's launcher on Windows) each one otherwise flashes a window on the desktop.
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0   # CREATE_NO_WINDOW
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -60,7 +64,7 @@ class Refused(Exception):
 def common_commit():
     try:
         return subprocess.run(["git", "-C", str(HERE), "rev-parse", "--short=12", "HEAD"], capture_output=True,
-                              text=True, timeout=10).stdout.strip() or None
+                              text=True, timeout=10, creationflags=NO_WINDOW).stdout.strip() or None
     except (OSError, subprocess.SubprocessError):
         return None
 
