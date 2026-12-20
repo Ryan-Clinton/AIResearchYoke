@@ -405,6 +405,7 @@ def test_calibrating_stricter_than_the_target_lets_a_false_rate_be_shown(tmp_pat
     assert fs["threshold"] >= fl["threshold"]
     assert fs["false_rate"]["calibrated_at"] == 0.02 and fs["false_rate"]["target"] == 0.1
     assert fl["false_rate"]["calibrated_at"] == 0.1
+    assert len(fl["over_by_arrangement"]) >= 2 and all(0 <= n <= 6 for n in fl["over_by_arrangement"])
     for bad in (0, 0.5, "x"):
         with pytest.raises(engine.Failed, match="CAL_RATE"):
             _engine(tmp_path / f"c{bad}", CAL_RATE=bad)

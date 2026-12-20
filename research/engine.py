@@ -677,6 +677,12 @@ class Engine:
                "gap": g, "false_rate": fr, "baseline_false_rate": stats.false_rate(bheld, bcal, c, self.d.RATE, bcounts),
                "gate": {"rule": self.d.FALSE_RATE_GATE, "passes": self.passes_gate(fr["verdict"])},
                "true_arrangement_over": sum(1 for b in done for x in b["plain"] if x["score"] > t),
+               # Blocks whose control run of each arrangement is over the threshold: one arrangement unlike the real
+               # data (SungrazerYoke, 20 Dec 2026: rot180 reversed the stars' drift, and as an odd run sat only in
+               # the held-out half, so 9 of 20 held-out runs were over against 1 of 20 calibration runs).
+               "over_by_arrangement": [sum(1 for b in done if i < len(b["controls"]) and b["controls"][i] is not None
+                                           and b["controls"][i] > t)
+                                       for i in range(max((len(b["controls"]) for b in done), default=0))],
                "copied_control_runs": copies,
                "cost": {"block_seconds": [b["seconds"] for b in done],
                         "baseline_reused": sum(1 for b in done if b.get("baseline_reused"))}}
