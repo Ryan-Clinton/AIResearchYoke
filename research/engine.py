@@ -95,7 +95,7 @@ ENGINE_ROLES = ("signal", "detector", "measure")     # roles the worker treats i
 KINDS = ("new", "mutate", "explain-observation", "new", "combine", "explain", "new", "revisit")
 SURPRISE_DETECTOR, SURPRISE_BASELINE = 0.5, 0.2
 CROSS_BLOCKS, CROSS_MAX = 3, 3
-LOAD_RETRY_S = 5
+LOAD_RETRY_S = (60, 300, 900)      # waits before each new start of a worker whose load failed
 CONTENDED_CPU, CONTENDED_WAIT_S = 0.5, 60   # over its wall time on under half its CPU time: the block once more
 CRITIC_EVERY = 4
 MAX_LEADS = 200
@@ -407,15 +407,18 @@ class Engine:
         raise Failed(f"SANDBOX is {sb!r}: 'unshare' or 'none' (on Windows, run the engine inside WSL with 'unshare')")
 
     def worker(self, sources, block, record="recovery"):
-        """A worker on the block; one whose loading of the block failed is started once more, since a read can fail
-        in passing (SignalSearchYoke, 17 and 20 Dec 2026: a whole file read short on WSL's C: mount under load).
-        Loading runs only the project's adapter, never model code, and the retry is outside every stage key."""
-        try:
-            return Worker(self, sources, block, self.d.records().get(record, {}))
-        except LoadFailed as e:
-            self.say(f"  {block}: loading failed ({str(e)[:200]}); trying once more")
-            time.sleep(LOAD_RETRY_S)
-            return Worker(self, sources, block, self.d.records().get(record, {}))
+        """A worker on the block; one whose loading of the block failed is started again after each of the waits in
+        LOAD_RETRY_S, since a read can fail in passing (SignalSearchYoke, 17 and 20 Dec 2026: a whole file read short
+        on WSL's C: mount under memory pressure, which lasted past a 5 s retry on 21 Dec). Loading runs only the
+        project's adapter, never model code, and the retries are outside every stage key."""
+        for wait in (*LOAD_RETRY_S, None):
+            try:
+                return Worker(self, sources, block, self.d.records().get(record, {}))
+            except LoadFailed as e:
+                if wait is None:
+                    raise
+                self.say(f"  {block}: loading failed ({str(e)[:200]}); trying again in {wait} s")
+                time.sleep(wait)
 
     # --- one block's runs -----------------------------------------------------------------
 

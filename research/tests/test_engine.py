@@ -1616,11 +1616,11 @@ def feasible(engine, h):
 
 def test_a_block_that_fails_to_load_is_tried_once_more(tmp_path, monkeypatch):
     """A read that fails in passing (SignalSearchYoke, 17 and 20 Dec 2026: a whole file read short under load) costs
-    one more start of the worker, not the stage; a second failure still stops it."""
+    a few more starts of the worker, not the stage; a block that never loads still stops it."""
     flag = tmp_path / "failed_once"
     code = (f"FLAG = {str(flag)!r}\n")
     e = _engine(tmp_path, code, TEST_BLOCKS=2)
-    monkeypatch.setattr(engine, "LOAD_RETRY_S", 0)
+    monkeypatch.setattr(engine, "LOAD_RETRY_S", (0, 0, 0))
     adapter = Path(e.d.ADAPTER).read_text(encoding="utf-8")
     flaky = tmp_path / "flaky_adapter.py"
     flaky.write_text(adapter.replace("def load(block):", "def load(block):\n    import os\n"
