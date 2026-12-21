@@ -61,6 +61,7 @@ Everything that writes a project's research state (run, seed, test, collect) hol
 """
 import argparse
 import contextlib
+import errno
 import hashlib
 import importlib.util
 import inspect
@@ -162,10 +163,19 @@ def _content_sha(f):
     st = f.stat()
     memo = (str(f), st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino)
     if memo not in _HASHED:
-        h = hashlib.sha256()
-        with open(f, "rb") as fh:
-            for chunk in iter(lambda: fh.read(1 << 22), b""):
-                h.update(chunk)
+        # Read again after a wait on a passing failure: WSL's C: mount fails reads under memory pressure
+        # (SignalSearchYoke, 21 Dec 2026: ENOMEM hashing a block with 8 GB available and 7 GB in swap).
+        for wait in (*LOAD_RETRY_S, None):
+            try:
+                h = hashlib.sha256()
+                with open(f, "rb") as fh:
+                    for chunk in iter(lambda: fh.read(1 << 20), b""):
+                        h.update(chunk)
+                break
+            except OSError as e:
+                if wait is None or e.errno not in (errno.ENOMEM, errno.EIO, errno.EAGAIN):
+                    raise
+                time.sleep(wait)
         _HASHED[memo] = h.hexdigest()[:16]
     return _HASHED[memo]
 

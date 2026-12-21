@@ -1664,3 +1664,27 @@ def test_a_timeout_on_a_busy_computer_runs_the_block_once_more(tmp_path, monkeyp
     e.block_tests = busy_once
     r = e.test(_hyp(tmp_path, "drift"))
     assert "quiet" in r["stages"] and tries[0] == tries[1], r.get("outcome")
+
+
+def test_a_block_read_that_fails_in_passing_is_hashed_again(tmp_path, monkeypatch):
+    """SignalSearchYoke, 21 Dec 2026: ENOMEM hashing a block on WSL's C: mount under memory pressure. The read is
+    tried again and gives the same fingerprint; any other error still stops it."""
+    import builtins, errno
+    f = tmp_path / "block.bin"
+    f.write_bytes(b"x" * 3_000_000)
+    want = engine.file_fingerprint(f)
+    engine._HASHED.clear()
+    monkeypatch.setattr(engine, "LOAD_RETRY_S", (0, 0, 0))
+    real, fails = builtins.open, []
+
+    def flaky(path, *a, **k):
+        if str(path) == str(f) and len(fails) < 2:
+            fails.append(1)
+            raise OSError(errno.ENOMEM, "Cannot allocate memory")
+        return real(path, *a, **k)
+    monkeypatch.setattr(builtins, "open", flaky)
+    assert engine.file_fingerprint(f) == want and len(fails) == 2
+    engine._HASHED.clear()
+    monkeypatch.setattr(builtins, "open", lambda *a, **k: (_ for _ in ()).throw(PermissionError(errno.EACCES, "no")))
+    with pytest.raises(PermissionError):
+        engine.file_fingerprint(f)
