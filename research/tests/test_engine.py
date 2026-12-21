@@ -234,6 +234,12 @@ def test_parents_are_not_counted_as_no_memory(tmp_path):
     mutate = [e.plan_request(n, rows) for n in range(5, 9)]        # cell 1: the "mutate" kind
     assert {p["kind"] for p in mutate} == {"mutate"}
     assert {p["memory"] for p in mutate} == {"full", "parents"}
+    missed = {"id": "h2", "folder": str(_hyp(tmp_path, "drift", "h2")), "record": "recovery", "measures": {"gap": [5.0]},
+              "outcome": engine.MISSED_REFERENCE + " in quiet", "idea": {"name": "m"}}
+    for n in range(5, 9):                       # one stopped by its project's reference is not a parent...
+        assert e.plan_request(n, [missed] + rows)["parents"] == ["h1"]
+    later = 4 * (1 + len(engine.KINDS)) + 1                     # the next mutate cell: a cell's plan is frozen
+    assert e.plan_request(later, [missed])["parents"] == ["h2"]  # ...unless nothing else has a gap
 
 
 def test_publishing_policy_and_words_only(tmp_path, monkeypatch):

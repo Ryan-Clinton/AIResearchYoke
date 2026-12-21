@@ -111,6 +111,7 @@ DEFAULTS = {"PROJECT": None, "PYTHON": sys.executable, "SANDBOX": "unshare", "RE
             "DEPENDS": (), "EXPERIMENTS": {}, "CONTROL_SPLIT": "arrangement", "SCREEN": None, "WORKERS": 2, "OFFERED": None,
             "KINDS": None, "MEMORY": "balanced", "CAL_RATE": None, "REFERENCE": None, "REFERENCE_GATE": "record"}
 REFERENCE_GATES = ("record", "must_gap")
+MISSED_REFERENCE = "gap, but no gap on the project's reference signal"
 SPLITS = ("arrangement", "block")
 
 
@@ -883,7 +884,7 @@ class Engine:
             row["stages"]["reference"] = ref
             missed = [c for c, st in ref.items() if not st["gap"]]
             if missed and d.REFERENCE_GATE == "must_gap":
-                row["outcome"] = f"gap, but no gap on the project's reference signal in {', '.join(missed)}"
+                row["outcome"] = f"{MISSED_REFERENCE} in {', '.join(missed)}"
                 return
         row["_stage"] = "independent"
         ind = folder / "signal_independent.py"
@@ -1234,6 +1235,9 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
     def _freeze_cell(self, cell, rows):
         p = len(self.d.PROPOSERS)
         with_gap = [r for r in rows if r.get("measures", {}).get("gap")]
+        # One stopped for missing the project's reference signal is built on only when nothing else has a gap:
+        # mutating it moved away from what the reference measures (SungrazerYoke, four comae in a row, 20 Dec 2026).
+        with_gap = [r for r in with_gap if not str(r.get("outcome")).startswith(MISSED_REFERENCE)] or with_gap
         failed = [r for r in rows if r.get("outcome") == "failed" or str(r.get("outcome")).startswith("no gap")]
         kinds = tuple(self.d.KINDS) if self.d.KINDS else KINDS
         kind = kinds[cell % len(kinds)]
