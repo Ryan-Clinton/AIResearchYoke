@@ -976,6 +976,23 @@ def test_controls_from_separate_blocks(tmp_path):
     assert fr["runs_over"]["runs"] == 3 and fr["calibration_runs"] == 12 and fr["unit"].startswith("block")
     a = _engine(tmp_path / "a", TEST_BLOCKS=2).test(_hyp(tmp_path / "a", "single"))
     assert a["stages"]["quiet"]["false_rate"]["unit"].startswith("arrangement")
+    x = _engine(tmp_path / "x", TEST_BLOCKS=6, CONTROL_SPLIT="crossed").test(_hyp(tmp_path / "x", "single"))
+    fr = x["stages"]["quiet"]["false_rate"]
+    assert fr["runs_over"]["runs"] == 6 and fr["calibration_runs"] == 12 and fr["unit"].startswith("crossed")
+
+
+def test_crossed_split_holds_out_every_block_and_every_arrangement():
+    """SungrazerYoke, 22 Dec 2026: the arrangement split set thresholds on some arrangements and judged others, and
+    the block split held out one arrangement of half the blocks. Crossed: every block is held out once, at the
+    threshold the other half set, and the arrangement held out turns, so one arrangement unlike the data shows."""
+    done = [{"controls": [1.0, 1.1, 1.2, 9.0 if j in (6, 7) else 1.3]} for j in range(8)]   # arrangement 3 odd
+    held, thr = engine.Engine.crossed(None, done, "controls", 1.25, 0.05, False)
+    assert len(held) == 8 and held[6] == held[7] == 9.0                 # the odd arrangement is held out, both halves
+    assert thr[1::2] == [1.25] * 4 and thr[0::2] == [9.0] * 4          # the odd half set 9.0: its own 9.0 is in it
+    fr = engine.stats.false_rate(held, [], 1.25, 0.05, None, thr)
+    assert fr["runs_over"]["count"] == 1                                # block 7 over the even half's 1.25
+    given, at = engine.Engine.crossed(None, done, "controls", 2.0, 0.05, True)
+    assert len(given) == 8 and set(at) == {2.0}
 
 
 def test_replication_settings_are_checked_and_unreplicated_is_said(tmp_path):

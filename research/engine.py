@@ -25,7 +25,8 @@ A recovery goes through stages, each recorded, a failure with its stage:
    control runs are split (CONTROL_SPLIT): by arrangement (the even ones of every block set the detector's
    threshold and the baseline's cut, the score over which at most RATE of those runs go; the odd ones test it:
    cheap, for screening, since runs of one block are not independent) or by block (the even blocks set it, one
-   run of each odd block tests it). The runs that test it measure the false rate: runs with anything over, false
+   run of each odd block tests it), or crossed (each half of the blocks sets a threshold the other tests, one run
+   of every block, the arrangement turning). The runs that test it measure the false rate: runs with anything over, false
    candidates in all, each with its 95% bounds, and a verdict on the runs (shown, insufficient, failed). At each strength the thing is planted; an item either already had on the plain
    data is not counted for it. A gap: a strength at which the detector finds at least GAP_DETECTOR and the
    baseline at most GAP_BASELINE, both at the false rate set the same way. A REQUIRED class passes when it shows
@@ -113,7 +114,7 @@ DEFAULTS = {"PROJECT": None, "PYTHON": sys.executable, "SANDBOX": "unshare", "RE
             "KINDS": None, "MEMORY": "balanced", "CAL_RATE": None, "REFERENCE": None, "REFERENCE_GATE": "record"}
 REFERENCE_GATES = ("record", "must_gap")
 MISSED_REFERENCE = "gap, but no gap on the project's reference signal"
-SPLITS = ("arrangement", "block")
+SPLITS = ("arrangement", "block", "crossed")
 
 
 class Failed(Exception):
@@ -178,6 +179,12 @@ def _content_sha(f):
                 time.sleep(wait)
         _HASHED[memo] = h.hexdigest()[:16]
     return _HASHED[memo]
+
+
+def _rot(runs, j):
+    """Block j's held-out control run under the crossed split: the arrangement turns with every second block, so
+    each half of the blocks has every arrangement held out."""
+    return runs[(j // 2) % len(runs)]
 
 
 def file_fingerprint(block):
@@ -314,7 +321,7 @@ class Domain:
         if not strengths or loose:
             raise Failed(f"SCREEN's strengths must be some of STRENGTHS {tuple(self.STRENGTHS)}: {loose or 'none'}")
         blocks, every = sc.get("blocks"), sc.get("audit_every", 0)
-        least = 2 if self.CONTROL_SPLIT == "block" else 1
+        least = 2 if self.CONTROL_SPLIT in ("block", "crossed") else 1
         if not isinstance(blocks, int) or not least <= blocks <= self.TEST_BLOCKS:
             raise Failed(f"SCREEN's blocks must be a whole number from {least} to TEST_BLOCKS ({self.TEST_BLOCKS})")
         if not isinstance(every, int) or every < 0:
@@ -556,11 +563,28 @@ class Engine:
         independent). "block": every control run of the even blocks sets it, and one run of each odd block tests
         it, so the runs tested come from different blocks."""
         runs = [b[key] for b in done]
+        if self.d.CONTROL_SPLIT == "crossed":
+            return [x for r in runs[0::2] for x in r], [_rot(r, j) for j, r in enumerate(runs) if j % 2 and r]
         if self.d.CONTROL_SPLIT == "block":
             return [x for r in runs[0::2] for x in r], [r[0] for r in runs[1::2] if r]
         return [x for r in runs for x in r[0::2]], [x for r in runs for x in r[1::2]]
 
+    def crossed(self, done, key, t, cal_rate, given):
+        """CONTROL_SPLIT "crossed": each half of the blocks sets a threshold and the other half tests it, one run of
+        each block, the arrangement turning from block to block, so every block is held out once and every
+        arrangement is among the runs tested (SungrazerYoke, 22 Dec 2026: the arrangement split set thresholds on
+        some arrangements and judged others; the block split held out 5 runs of 10 blocks). (held-out runs, each
+        one's threshold.) With the threshold given, every block's run tests it."""
+        runs = [b[key] for b in done]
+        if given:
+            return [_rot(r, j) for j, r in enumerate(runs) if r], [t] * sum(1 for r in runs if r)
+        other = stats.threshold([x for r in runs[1::2] for x in r], cal_rate)
+        held = [(_rot(r, j), t if j % 2 else other) for j, r in enumerate(runs) if r]
+        return [x for x, _ in held], [th for _, th in held]
+
     def split_unit(self):
+        if self.d.CONTROL_SPLIT == "crossed":
+            return "crossed: one control run of each block, judged at the threshold the other half of the blocks set"
         return ("block: one control run of each held-out block" if self.d.CONTROL_SPLIT == "block" else
                 "arrangement: the odd control runs of the same blocks (screening: runs of one block are not "
                 "independent)")
@@ -714,13 +738,22 @@ class Engine:
         c = cut if cut is not None else stats.threshold(bcal, cal_rate)
         counts = [stats.over(r, t) for r in self.split(done, "control_scores")[1]]
         bcounts = [stats.over(r, c) for r in self.split(done, "baseline_control_scores")[1]]
+        held_t = bheld_t = None
+        if self.d.CONTROL_SPLIT == "crossed":
+            held, held_t = self.crossed(done, "controls", t, cal_rate, given)
+            bheld, bheld_t = self.crossed(done, "baseline_controls", c, cal_rate, cut is not None)
+            per_run = [_rot(b["control_scores"], j) for j, b in enumerate(done) if b["control_scores"]]
+            counts = [stats.over(r, th) for r, th in zip(per_run, held_t)]
+            per_run = [_rot(b["baseline_control_scores"], j) for j, b in enumerate(done) if b["baseline_control_scores"]]
+            bcounts = [stats.over(r, th) for r, th in zip(per_run, bheld_t)]
         sh = self.shares(done, t, c, idxs)
         g = self.gap(sh)
-        fr = dict(stats.false_rate(held, cal, t, self.d.RATE, counts), unit=self.split_unit(), calibrated_at=cal_rate)
+        fr = dict(stats.false_rate(held, cal, t, self.d.RATE, counts, held_t), unit=self.split_unit(),
+                  calibrated_at=cal_rate)
         out = {"blocks": [b["block"] for b in done], "threshold": _finite(t), "threshold_given": given,
                "baseline_cut": _finite(c),
                "by_strength": {str(s): {"baseline": b, "detector": d_, "items": n} for s, (b, d_, n) in sh.items()},
-               "gap": g, "false_rate": fr, "baseline_false_rate": stats.false_rate(bheld, bcal, c, self.d.RATE, bcounts),
+               "gap": g, "false_rate": fr, "baseline_false_rate": stats.false_rate(bheld, bcal, c, self.d.RATE, bcounts, bheld_t),
                "gate": {"rule": self.d.FALSE_RATE_GATE, "passes": self.passes_gate(fr["verdict"])},
                "true_arrangement_over": sum(1 for b in done for x in b["plain"] if x["score"] > t),
                # Blocks whose control run of each arrangement is over the threshold: one arrangement unlike the real

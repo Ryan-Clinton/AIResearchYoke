@@ -84,11 +84,14 @@ def verdict(k, n, target):
     return "insufficient"
 
 
-def false_rate(held_out, calibration, thr, target, held_out_counts=None):
+def false_rate(held_out, calibration, thr, target, held_out_counts=None, held_out_thr=None):
     """The false rate at `thr`, measured on held-out runs that never set it: runs with anything over it (what the
     threshold controls, and what the verdict is on) and, given each run's count over it, false candidates in all
-    (what a search would have to look at). The calibration runs' own count is beside it, for reference only."""
-    k, n = over(held_out, thr), len(held_out)
+    (what a search would have to look at). The calibration runs' own count is beside it, for reference only.
+    `held_out_thr`, one threshold a held-out run, when the runs were judged at different thresholds (crossed)."""
+    n = len(held_out)
+    k = over(held_out, thr) if held_out_thr is None else sum(
+        1 for x, th in zip(held_out, held_out_thr) if _value(x) > th)
     out = {"runs_over": rate(k, n), "verdict": verdict(k, n, target), "target": target,
            "runs_needed_to_show": runs_needed(target), "calibration_runs": len(calibration),
            "calibration_over": over(calibration, thr)}
