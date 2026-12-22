@@ -1087,7 +1087,7 @@ class Engine:
         for r in rows.values():
             if r.get("record") == "reasoning" and r.get("outcome") != "failed" and "plausibility" in r.get("notes", {}):
                 r["outcome"] = "argued" if r["notes"]["plausibility"] >= 3 else "argued against"
-            owed = owed_follow_up(r)
+            owed = None if r.get("notes", {}).get("superseded_by") else owed_follow_up(r)
             if owed:
                 r["follow_up_owed"] = owed
         return list(rows.values())
@@ -1279,6 +1279,10 @@ then, each whole: {code}; for reasoning, the argument in plain text.{fence}{ONE_
                     proposer=self.d.PROPOSERS[who], position=position, cell=cell)
 
     def _freeze_cell(self, cell, rows):
+        # A hypothesis re-judged as a copy (its notes' superseded_by naming the copy) shows once, as the copy: it is
+        # neither in the memory, nor a parent, nor a question's subject (SungrazerYoke, 22 Dec 2026). The register
+        # keeps it.
+        rows = [r for r in rows if not r.get("notes", {}).get("superseded_by")]
         p = len(self.d.PROPOSERS)
         with_gap = [r for r in rows if r.get("measures", {}).get("gap")]
         # One stopped for missing the project's reference signal is built on only when nothing else has a gap:

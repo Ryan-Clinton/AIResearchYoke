@@ -240,6 +240,10 @@ def test_parents_are_not_counted_as_no_memory(tmp_path):
         assert e.plan_request(n, [missed] + rows)["parents"] == ["h1"]
     later = 4 * (1 + len(engine.KINDS)) + 1                     # the next mutate cell: a cell's plan is frozen
     assert e.plan_request(later, [missed])["parents"] == ["h2"]  # ...unless nothing else has a gap
+    old = dict(rows[0], id="h0", notes={"superseded_by": "h1"})        # re-judged as h1: shows once, as h1
+    again = 4 * (1 + 2 * len(engine.KINDS)) + 1
+    plan = e.plan_request(again, [old] + rows)
+    assert plan["parents"] == ["h1"] and "h0" not in plan.get("request", json.dumps(plan))
 
 
 def test_publishing_policy_and_words_only(tmp_path, monkeypatch):
