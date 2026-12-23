@@ -119,7 +119,7 @@ The order matters, because each step removes something later code could otherwis
    the plain arrays read-only.
 6. **Hide** (`_hide`): mount an empty, read-only tmpfs (`size=1m,mode=0555`) over every folder at the top of the
    file system except those named in `SHOW` (`/usr`, `/etc`, `/bin`, `/sbin`, `/lib*`, `/proc`, `/sys`, `/dev`),
-   the null device over every file there, and a tmpfs over `/dev/shm`, `/dev/mqueue` and `/sys/fs/cgroup` (`HIDE_TOO`); links are left, since what
+   the null device over every file there, and a tmpfs over `/dev/shm`, `/dev/mqueue` and `/sys/fs/cgroup` (`HIDE_TOO`), every cover read-only; links are left, since what
    they point to is covered or shown under its own name. Mounts are made with `-n`, so `mount` writes nothing
    into the fresh `/run`, and one that fails stops the worker. Then delete every environment variable but
    `PATH` and `LANG`. (Until 23 Dec 2026 a fixed list was hidden instead, `/mnt`, `/home`, `/root`, `/run`,
@@ -252,7 +252,7 @@ The sandbox is a set of tested walls, not a proof. Known gaps:
 - **Some directories stay writable.** `RLIMIT_FSIZE` 0 stops a child writing bytes into a file, but not creating,
   renaming or removing entries. A probe found 7 writable directories visible to a detector on one Linux host,
   among them world-writable ones such as `/var/crash` and `/dev/mqueue` and a cgroup folder delegated to the
-  user. `/var` has been covered since 23 Dec 2026, and `/dev/mqueue` and the cgroup tree since a later commit that day; other system folders shown by `SHOW` may still hold writable entries on some hosts. File names there could carry information from one call to a later one (for example the plain data from
+  user. `/var` has been covered since 23 Dec 2026, and `/dev/mqueue` and the cgroup tree since a later commit that day. Every cover is read-only since v0.1.1, so code that owns one cannot chmod it and create names there (`test_sandbox_writes_forks_and_network_fail` tries); other system folders shown by `SHOW` may still hold writable entries on some hosts. File names there could carry information from one call to a later one (for example the plain data from
   the plain detector call to the trial's), which would undo the judge's separation. No test covers this.
 - **IPC within one worker.** Each worker has its own IPC namespace (since 23 Dec 2026), but the calls inside one
   worker share it, so a signal call and a later detector call could in principle meet there. No test covers this.

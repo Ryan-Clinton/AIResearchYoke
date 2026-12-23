@@ -622,6 +622,13 @@ def detect(view):
             wrote += 1
         except OSError:
             pass
+    for d in ('/tmp', '/var'):                          # a cover the code could own: chmod, then write
+        try:
+            os.chmod(d, 0o777)
+            os.mkdir(d + '/probe-dir')
+            wrote += 1
+        except OSError:
+            pass
     try:
         pid = os.fork()
         if pid == 0:

@@ -58,9 +58,13 @@ The adapter (a project's file) defines:
 """
 import importlib
 import importlib.util
+# Modules the worker's own code loads lazily on Python 3.14, imported before the hiding covers wherever Python is
+# installed (/opt on GitHub's runners, pyenv or conda under /home): ctypes._layout on the first ctypes.Structure
+# (_lock), array in socket.send_fds and recv_fds (the judge). Model code's imports are preloaded separately (IMPORTS).
+import array  # noqa: F401
 try:
-    import ctypes._layout  # noqa: F401  Python 3.14 imports it on the first ctypes.Structure, which _lock defines
-except ImportError:        # after the hiding: with Python outside /usr (GitHub's runners, pyenv) it is hidden by then
+    import ctypes._layout  # noqa: F401
+except ImportError:        # before Python 3.14
     pass
 import json
 import math
@@ -110,12 +114,12 @@ def _hide():
         if name in SHOW or os.path.islink(path):
             continue
         if os.path.isdir(path):
-            subprocess.run(["mount", "-n", "-t", "tmpfs", "-o", "size=1m,mode=0555", "none", path], check=True)
+            subprocess.run(["mount", "-n", "-t", "tmpfs", "-o", "ro,size=1m,mode=0555", "none", path], check=True)
         else:
             subprocess.run(["mount", "-n", "--bind", "/dev/null", path], check=True)
     for d in HIDE_TOO:
         if os.path.isdir(d):
-            subprocess.run(["mount", "-n", "-t", "tmpfs", "-o", "size=1m,mode=0555", "none", d], check=True)
+            subprocess.run(["mount", "-n", "-t", "tmpfs", "-o", "ro,size=1m,mode=0555", "none", d], check=True)
     for k in list(os.environ):
         if k not in ("PATH", "LANG"):
             del os.environ[k]
