@@ -95,11 +95,11 @@ with:
 |---|---|
 | User (`--user --map-root-user`) | The worker is root inside its own namespace, holding capabilities only there, which lets it mount the hiding |
 | Network (`--net`) | A new network stack with only a loopback interface, down: no route anywhere. Abstract Unix sockets are per network namespace, so those of the host are unreachable too |
+| IPC (`--ipc`) | System V shared memory, semaphores and message queues, and POSIX message queues are the worker's own; the host's are unreachable (`test_sandbox_has_its_own_ipc_namespace`) |
 | Mount (`--mount`) | Its mounts (the hiding) are its own and do not affect the host |
 | Process (`--pid --fork --mount-proc`) | The worker is process 1 of a new process namespace, with its own `/proc` showing only its own processes |
 
-Not separated: the IPC namespace (System V shared memory, semaphores and message queues, and POSIX message
-queues, are the host's), the UTS namespace (host name), the cgroup namespace and the time namespace.
+Not separated: the UTS namespace (host name), the cgroup namespace and the time namespace.
 
 ## Layer 4: the worker's start-up order (`worker.main`)
 
@@ -253,9 +253,8 @@ The sandbox is a set of tested walls, not a proof. Known gaps:
   among them world-writable ones such as `/var/crash` and `/dev/mqueue` and a cgroup folder delegated to the
   user. `/var` has been covered since 23 Dec 2026, and `/dev/mqueue` and the cgroup tree since a later commit that day; other system folders shown by `SHOW` may still hold writable entries on some hosts. File names there could carry information from one call to a later one (for example the plain data from
   the plain detector call to the trial's), which would undo the judge's separation. No test covers this.
-- **The IPC namespace is shared.** System V shared memory, semaphores and message queues, and POSIX message
-  queues, are the host's. They are a possible channel between calls, or to other processes of the same user
-  that use them. No test covers this.
+- **IPC within one worker.** Each worker has its own IPC namespace (since 23 Dec 2026), but the calls inside one
+  worker share it, so a signal call and a later detector call could in principle meet there. No test covers this.
 - **The engine refuses to run as root** (`Domain` raises `Failed`, tested in `test_domain_checks`). The nested namespace maps its unprivileged id to the id that started the
   engine. As an ordinary user, system files belong to an unmapped owner and are read-only to the code; as root,
   the code would own them (without capabilities, but with owner's rights) and could change or delete system

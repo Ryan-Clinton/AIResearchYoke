@@ -639,6 +639,18 @@ def detect(view):
     assert got == {"score": 0.0, "forked": 0.0, "net": 0.0}
 
 
+
+@SANDBOXED
+def test_sandbox_has_its_own_ipc_namespace(tmp_path):
+    """Shared memory, semaphores and message queues are the worker's own, not the host's: no channel through them."""
+    host = os.stat("/proc/self/ns/ipc").st_ino
+    code = f"""import os
+
+def detect(view):
+    return [{{'score': float(os.stat('/proc/self/ns/ipc').st_ino == {host})}}]
+"""
+    assert _probe(tmp_path, code)["detections"][0] == {"score": 0.0}
+
 @SANDBOXED
 def test_sandbox_detector_cannot_see_the_truth(tmp_path):
     """The detector runs in a server forked before any signal code, seed or planted truth reached the worker."""

@@ -159,7 +159,7 @@ Linux or WSL, Python 3.12 or later. No credentials, no model calls.
 
 **Before running model-written code on your own computer**, read [SECURITY.md](SECURITY.md). The sandbox is a
 research preview: it hides the network, the home folder and other processes, but some system folders stay
-readable and the host's IPC namespace is shared ([sandbox reference](docs/reference/sandbox.md)). Run live
+readable and some known openings remain ([sandbox reference](docs/reference/sandbox.md)). Run live
 research as an ordinary user, in a machine or virtual machine kept for it, never as root. The example below
 runs only hand-written code.
 

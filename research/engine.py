@@ -417,7 +417,7 @@ class Engine:
         # death kill the namespace's first process, which takes the rest of the namespace with it. A worker is
         # opened and closed within one engine thread, so the thread outlives it.
         tie = ["setpriv", "--pdeathsig", "KILL"] if shutil.which("setpriv") else []
-        box = ["unshare", "--user", "--map-root-user", "--net", "--mount", "--pid", "--fork", "--kill-child=KILL",
+        box = ["unshare", "--user", "--map-root-user", "--net", "--ipc", "--mount", "--pid", "--fork", "--kill-child=KILL",
                "--mount-proc"]
         sb = self.d.SANDBOX
         if sb == "none":
