@@ -1,24 +1,27 @@
 # research/
 
-The engine. A project gives it a domain module (settings, the brief models read, its gates) and an adapter
-(how its data are loaded, arranged as controls, planted with examples, and searched by its own method); the
-engine asks models for hypotheses, tests each in a sandbox against the project's own method at the same false
-rate, and keeps every result.
+The engine. A project gives it a domain module (settings, the brief models read, its gates, and optionally its
+own kinds of experiment) and an adapter that loads its data inside the sandbox. The engine asks models for
+hypotheses and code, runs the code sandboxed, evaluates it by the project's rules (its own `evaluate` for a
+project-defined kind; plant-and-detect against the project's own method at the same target false rate for the
+built-in recovery kind; measurement for observations), and keeps every result. See
+[what you can research](../docs/what-you-can-research.md) and [the architecture](../docs/architecture.md).
 
-| File | What it does | In a result's key |
-|---|---|---|
-| `engine.py` | the stages and gates, the register and ledger, the requests to models, the command line | yes |
-| `worker.py` | the sandboxed worker and its judge: runs the adapter and model code, reports only scores | yes |
-| `stats.py` | thresholds on calibration controls, false rates with exact Poisson bounds, verdicts | yes |
-| `guard.py` | reads model code before it runs and refuses what it may not do | yes |
-| `models.py` | every model call: one queue a computer, the weekly stop, the monthly cap, the hub's pause | no |
-| `final.py` | the one-shot final test on sealed data, under a budget declared in advance | no |
-| `example/` | a project with no real subject (a faint moving signal in noise), used by the tests and the docs | |
-| `tests/` | the engine's tests, its sandbox escape probes among them (`python -m pytest`, a few minutes) | |
+| File | What it does | Stored runs reused only while it is unchanged | Seeds tested again when it changes |
+|---|---|---|---|
+| `engine.py` | the stages and gates, the register and ledger, the requests to models, the command line | | yes |
+| `worker.py` | the sandboxed worker and its judge: runs the adapter and model code, reports only scores | yes | yes |
+| `stats.py` | thresholds on calibration controls, false rates with exact Poisson bounds, verdicts | | yes |
+| `guard.py` | reads model code before it runs and refuses what it may not do | | yes |
+| `models.py` | every model call: one queue a computer, the weekly stop, the monthly cap, the hub's pause | | |
+| `final.py` | the one-shot final test on sealed data, under a budget declared in advance | | |
+| `example/` | a project with no real subject (a faint moving signal in noise), used by the tests and the docs | | |
+| `tests/` | the engine's tests, its sandbox escape probes among them (`python -m pytest`, a few minutes) | | |
 
-A change to a file "in a result's key" changes the key of every stored result made with it, so every project
-reruns its seeds and hypotheses the next time they are tested. Change those files deliberately, with the
-reason in the commit.
+A change to `worker.py` changes the key of every stored block run and baseline, so every project's results are
+computed again the next time they are tested. A change to `engine.py`, `stats.py` or `guard.py` makes each
+project test its seeds again (reusing stored runs whose own keys still match). Change those files
+deliberately, one at a time and between a project's cells, with the reason in the commit.
 
 ## Run it
 

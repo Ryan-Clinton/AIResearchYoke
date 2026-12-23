@@ -17,3 +17,9 @@ The operator is Alex Smith. Their decisions are needed for: publishing, spending
 and deleting raw data.
 @/path/to/AIResearchYoke/agents/working-rules.md
 ```
+
+**See it, check it:** claude-link's tests in [tests/test_claude_link.py](tests/test_claude_link.py) (one session
+or a refusal, the reply route); an exchange between two sessions in
+[tools/pictures/pictures.md](../tools/pictures/pictures.md); using any of this alone in
+[docs/adopting.md](../docs/adopting.md); what is enforced by code and what by instruction in
+[governance](../docs/governance.md#enforced-or-instructed).

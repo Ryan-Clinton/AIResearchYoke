@@ -16,3 +16,8 @@ limits), is [docs/cj.md](../docs/cj.md); the hooks are in [docs/hooks.md](../doc
 It began as a telescope-control project's job reporting, which showed that an agent reliably follows long
 work only when the work announces itself: a keeper cooling a camera with three recordings queued behind it,
 each starting by itself, was its first real use. It was then made general for any project.
+
+**See it, check it, use it:** a real run across two sessions in [docs/adopting.md](../docs/adopting.md#cj-alone);
+the tests in [tests/test_jobs.py](tests/test_jobs.py) (milestones, vanished jobs, reservations, acknowledgements,
+kept code); the hub that builds on it in [hub/](../hub/); messages between the sessions it serves in
+[claude-link](../docs/claude-link.md).

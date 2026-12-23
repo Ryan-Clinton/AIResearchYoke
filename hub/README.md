@@ -12,3 +12,8 @@ project, keep the shared model budget, and start or stop their live research tog
 
 The guide is [docs/guides/hub.md](../docs/guides/hub.md). The pause `hub stop` writes is kept in
 `research/models.py`, so every engine on the computer obeys it.
+
+**See it, check it:** an exchange in which the hub steers a project, in
+[tools/pictures/pictures.md](../tools/pictures/pictures.md); its tests in [tests/test_hub.py](tests/test_hub.py)
+(the stop is mechanical and fails closed; the report comes from the records). It builds on
+[cj](../docs/cj.md), [claude-link](../docs/claude-link.md) and the engine's [model layer](../research/models.py).

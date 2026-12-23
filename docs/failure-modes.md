@@ -134,7 +134,7 @@ The mechanisms answer overclaiming, self-serving tests, drift, statistical error
 code. Proposing the familiar and thin domain knowledge are answered only in part: rotating viewpoints and the
 project's own measurements help, but the models still propose what they propose. Choosing which question is
 worth asking is not answered at all: the project's people write the brief. Whether reading the register makes
-proposals better is measured (half of each batch is asked without it) rather than assumed; there are not yet
+proposals better is measured (by default half of each batch is asked without it; the market deployment opts out) rather than assumed; there are not yet
 enough results to say.
 
 Most of these mechanisms apply to the engine's built-in recovery experiments. A project that defines its own

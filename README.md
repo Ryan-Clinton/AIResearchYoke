@@ -20,28 +20,36 @@ every check, and the record shows exactly what stopped each.
 
 *The hub's report on 23 December 2026, drawn from the three projects' registers.*
 
+**Evaluating this repository, as a person or an AI agent?** Start with [AGENTS.md](AGENTS.md): a read-only path
+through the source, tests and evidence, and a hands-on one that runs them, with no credentials or model calls.
+
 ## What makes it different
 
-1. **A trusted evaluation boundary.** Models propose hypotheses and write candidate code. Everything that
-   decides what a result means (loading data, controls, thresholds, scoring, gates, the outcome's wording) is
-   the project's trusted code or the engine's, which the models cannot see or change. The model's opinion of
-   its own result is never the result.
-2. **Any kind of computational experiment.** Two experiment kinds are built in, with the most machinery
-   (plant-and-detect recovery, and observation). A project can define its own: the code roles a model must
-   write and the function that scores them.
-3. **Research on research.** Every batch asks each model the same task with and without the register of past
-   results, so whether research memory helps can be measured rather than assumed.
-4. **Work that outlives the session.** `cj` runs long jobs under their own supervisor, queues what must follow,
-   shares a computer's cores and memory between projects, and wakes the agent when something needs it. A new
-   session reads where everything stands.
-5. **Agents that talk directly.** `claude-link` puts a message straight into another running Claude Code
-   session's inbox, across projects, the two sides of a Windows PC and other machines, with a reply line and
-   no model in between.
-6. **A research programme, not a script.** The hub paces several projects through one shared subscription,
-   tells each session when to run, stops them all mechanically, and reports.
-7. **Governance for long-running agents.** Short working rules, refined incident by incident, that guard
-   against both failures: agents that overreach (outside effects, invented approvals, stale claims) and agents
-   that underreach (asking permission for what they own, announcing instead of doing, stopping with work left).
+Each capability below links to where it can be seen working, how it works, and the tests that check it.
+
+| Capability | See it | How it works | Verify it |
+|---|---|---|---|
+| **1. A trusted evaluation boundary.** Models write hypotheses and candidate code; loading the data, controls, thresholds, scoring, gates and the outcome's wording belong to trusted code the models cannot see or change | [a promising detector stopped](docs/evidence/comets-x0053/) | [architecture](docs/architecture.md#the-platform), [sandbox](docs/reference/sandbox.md) | [`test_sandbox_*`](research/tests/test_engine.py), [AGENTS.md](AGENTS.md#where-to-verify-claims) |
+| **2. Any kind of computational experiment.** Recovery and observation are built in; a project can define its own kind: the code roles a model writes and the function that scores them | [market strategies, a project-defined kind](docs/evidence/markets-x0013/) | [what you can research](docs/what-you-can-research.md), [`EXPERIMENTS`](docs/reference/domain.md#experiments) | `test_a_project_kind_cannot_reach_a_held_out_block` |
+| **3. Research on research.** In the default mode each batch asks every model the same task with and without the register of past results, so whether memory helps can be measured (a project can switch this off, and one of the three has) | [the design and where it stands](docs/research-on-research.md) | [cells](docs/guides/live-runs.md#requests-cells-and-memory) | `test_requests_are_balanced`, `test_a_cell_is_fixed_when_it_starts` |
+| **4. Work that outlives the session.** `cj` runs jobs under their own supervisor; a job can wait for another's end or for a milestone part way through it, reserve cores and memory shared by every project, and raise events the agent must acknowledge; hooks bring the agent back to unfinished work | [a real run across two sessions](docs/adopting.md#cj-alone) | [cj](docs/cj.md), [hooks](docs/hooks.md) | [`jobs/tests`](jobs/tests/test_jobs.py): `test_after_a_milestone_starts_before_the_job_that_named_it_has_ended`, `test_a_job_whose_supervisor_dies_is_vanished_and_requeue_runs_it_again` |
+| **5. Agents that talk directly.** `claude-link` puts a message into another running Claude Code session's inbox, across projects, WSL and Windows and other machines, with a reply line and no model in between; a peer's message is never the operator's approval | [the hub steering a project](tools/pictures/pictures.md#2-from-the-hub-the-assumption-to-break-is-steering-models-to-ideas-that-cant-pay) | [claude-link](docs/claude-link.md), [governance](docs/governance.md#messages-between-sessions) | [`agents/tests`](agents/tests/test_claude_link.py): `test_an_ambiguous_name_is_refused_with_the_pids` |
+| **6. A research programme, not a script.** The hub paces several projects through one shared subscription, tells each session when to run, stops them mechanically, and reports | [the hub's report](docs/img/hub-report.png), [an honest progress answer](tools/pictures/pictures.md#1-too-early-to-say-if-anything-promising-is-coming-out-of-this) | [the hub](docs/guides/hub.md) | [`hub/tests`](hub/tests/test_hub.py): `test_stop_pauses_model_calls_and_tells_the_session_and_go_lifts_it`, `test_an_unreadable_pause_file_stops_calls_rather_than_letting_them_go` |
+| **7. Governance for long-running agents.** Short rules, refined incident by incident, against both overreach (outside effects, invented approvals, stale claims) and underreach (asking about what the agent owns, announcing instead of doing, stopping with work left) | [the failures behind them](docs/failure-modes.md) | [the rules](agents/working-rules.md), [governance](docs/governance.md) | [enforced or instructed](docs/governance.md#enforced-or-instructed): `test_stop_refuses_another_sessions_job_from_an_agent_without_force` |
+
+### Easy to miss
+
+| Mechanism | What it does | Where |
+|---|---|---|
+| Results keyed by content | A stored result is reused only while the code, data, settings, interpreter and sandbox that made it are unchanged; a seed is tested again when anything it rests on changes | [records](docs/architecture.md#records), `test_a_seed_is_tested_again_when_what_it_rests_on_changes`, `test_stored_blocks_are_reused_with_their_own_provenance` |
+| Provenance | Every record says when and by what code its runs were made (`ran`), apart from when and by what code it was analysed (`analysed`); the two differ whenever stored runs are reused | [records](docs/reference/records.md#provenance) |
+| Power planning for the final test | The sealed test's power is computed and recorded before any data are read, so a limited confirmation budget is not spent on a test that cannot answer | [final test](docs/guides/final-test.md), `test_power_matches_a_simulation_and_scipy`, `test_freezing_records_the_planned_power` |
+| Findings shared between projects | A project can publish its results, in words only, for other projects' proposers to read. Implemented and tested; switched off (`PUBLISH = False`) in all three deployments so far | [findings.jsonl](docs/reference/records.md#findingsjsonl), `test_publishing_policy_and_words_only` |
+| Kept code only | `cj run`, called by an agent, refuses code the project does not keep (`python -c`, a heredoc, a script outside the project or ignored by git), so every job's script can be read again later; a person at a terminal is not checked | [kept code](docs/cj.md#kept-code-and-scratch-code), `test_an_agent_cannot_run_a_git_ignored_scratch_script` |
+| Events stay dealt with | An acknowledged event stays acknowledged across later reports and new jobs, with the words saying what was done | [cj events](docs/cj.md#events-and-acknowledgements), `test_an_acked_event_stays_dealt_with_across_later_reports_and_new_jobs` |
+| Cores shared across projects | Jobs from different projects reserve threads from one register a computer, so two heavy jobs stagger rather than collide | [reservations](docs/cj.md#reservations-and---needs), `test_cpu_room_staggers_two_cpu_jobs_starting_together` |
+| The engine without its proposers | An existing research agent can hand in its own hypotheses (seeds or by hand) and use only the testing and records | [adopting](docs/adopting.md#keeping-your-own-research-workflow) |
+| Authority boundaries | A message from another agent carries no more authority than its sender; only a marked relay of the operator's own words counts as theirs | [working rules](agents/working-rules.md), [governance](docs/governance.md#messages-between-sessions) |
 
 ## The whole platform
 
@@ -53,7 +61,7 @@ flowchart TB
     CJ --> PROP
     subgraph ENG["Research engine: the same code for every project"]
         PROP[Models propose<br/>hypotheses and code] --> SAND[Guard and sandbox] --> EVAL[Trusted evaluation:<br/>the project's rules] --> REG[(Register: every result,<br/>its code and provenance)]
-        REG -- memory, half of each batch --> PROP
+        REG -- memory, half of each batch by default --> PROP
         REG -. a candidate, by a person's decision .-> FIN[Sealed final test]
     end
     HUB -. pause and budget .-> PROP
@@ -77,13 +85,20 @@ hub session answering its operator; the second is a project session receiving a 
 
 ![The hub asked whether anything promising is coming out: no breakthrough claimed, its own earlier statement corrected](docs/img/conversations/too-early-to-say.png)
 
-*12 December. Both comet hypotheses it named later failed their winter test; the radio leads it discounted
-were traced to interference.*
+*Honest reporting from the hub, 12 December: no breakthrough claimed, and its own earlier statement corrected.
+Both comet hypotheses it named later failed their winter test; the radio leads it discounted were traced to
+interference.* Full reply as text, with what was checked:
+[transcript](tools/pictures/pictures.md#1-too-early-to-say-if-anything-promising-is-coming-out-of-this) ·
+outcomes: [results](docs/results.md) · mechanism: [the hub](docs/guides/hub.md).
 
 ![The hub tells a project that one of its assumptions is steering models to ideas that cannot pay; the project checks the arithmetic and changes it](docs/img/conversations/hub-steers-a-project.png)
 
-*21 December. The hub, reading the comet project's results, stops it spending proposals on an assumption that
-could not pay. Pictures made with [tools/pictures](tools/pictures/).*
+*Agent-to-agent steering, 21 December: the hub, reading the comet project's results, tells its session through
+`claude-link` that one of its assumptions was wasting proposals; the project checks the arithmetic and changes
+it, with no operator involved.* Full exchange as text, with the arithmetic checked:
+[transcript](tools/pictures/pictures.md#2-from-the-hub-the-assumption-to-break-is-steering-models-to-ideas-that-cant-pay) ·
+mechanisms: [claude-link](docs/claude-link.md), [viewpoints and assumptions](docs/guides/live-runs.md#viewpoints-and-assumptions),
+[the hub](docs/guides/hub.md). Both pictures are redrawn word for word with [tools/pictures](tools/pictures/).
 
 **Work outliving a session.** A real `cj` run in a throwaway project: one session queues two jobs and leaves;
 another, ten seconds later, finds both done and waiting to be acknowledged.
@@ -249,8 +264,9 @@ counting, the register and the final test, and supply their own evaluation.
   it with code written to escape.
 - **Everything is kept**: every hypothesis, its code, the exact request that produced it, every measurement
   with the code hashes that made it. Later proposers read the failures too.
-- **Whether that memory helps is an experiment**: each batch asks every model the same task with and without
-  the register. The design is in place; the answer is not in yet.
+- **Whether that memory helps is an experiment**: in the default mode each batch asks every model the same task
+  with and without the register ([research on research](docs/research-on-research.md)). The design is in place;
+  the answer is not in yet.
 
 A model never writes or changes a threshold, a control, a gate or the final test. Its own account of a result
 is shown to later models only if the outcome and gap it states match the measurements, and then as
@@ -275,7 +291,7 @@ An AI agent reading this repository should start with [AGENTS.md](AGENTS.md).
 
 ## Status
 
-In daily use since December 2026. The engine's core files are part of every stored result's key, so they
+In daily use since December 2026. Stored results rest on the engine's core files, so they
 change rarely and one change at a time ([CONTRIBUTING.md](CONTRIBUTING.md)). Readiness for outside use is
 tracked item by item in [docs/checklist.md](docs/checklist.md), and what it does not do is in
 [docs/limitations.md](docs/limitations.md). To cite it: [CITATION.cff](CITATION.cff).

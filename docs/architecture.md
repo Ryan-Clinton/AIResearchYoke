@@ -34,7 +34,7 @@ flowchart TB
     end
     PROP --> BUD
     PROP --> SAND --> EVAL --> REG
-    REG -- memory, half of each cell --> PROP
+    REG -- memory, half of each cell by default --> PROP
     REG -. a candidate, by a person's decision .-> FIN
     HUB -. pause .-> BUD
     HUB -. reads .-> REG

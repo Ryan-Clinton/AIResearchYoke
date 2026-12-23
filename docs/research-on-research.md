@@ -1,8 +1,11 @@
 # Research on research: does the register make proposals better?
 
 Most systems that give AI agents a memory of past work assume it helps. This engine is built to find out.
-Every batch of requests (a **cell**) asks each proposing model the same task twice: once with the register
-of every earlier result, failures included, and once without it. The two halves differ in nothing else, so
+In the default mode (`MEMORY = "balanced"`), every batch of requests (a **cell**) asks each proposing model the
+same task twice: once with the register of every earlier result, failures included, and once without it. A
+project with few tries to spend can set `MEMORY = "register"`, and every request then sees the register; the
+market deployment does, so it adds nothing to this measure. Only cells of `new` requests give the clean
+comparison: other kinds of request show both halves the parent hypotheses they build on. The two halves differ in nothing else, so
 comparing them measures what the memory is worth.
 
 ## How a cell is built

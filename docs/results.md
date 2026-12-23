@@ -122,4 +122,4 @@ and 24 to 34%. Spending a one-shot test at that power wastes it, so the engine g
   stand for the whole class. Each was decided from stored scores, before any new model calls.
 
 Not measured yet: whether the register of past results makes proposals better. Half of every batch is
-asked without it so that it can be measured, and there are not yet enough comparable results to say.
+asked without it so that it can be measured (in the default `MEMORY = "balanced"` mode; the market deployment asks every request with the register), and there are not yet enough comparable results to say.

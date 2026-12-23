@@ -2,9 +2,11 @@
 
 Issues and pull requests are welcome. A few things matter more here than in most projects.
 
-**The engine's code is part of every stored result's key.** A change to `research/engine.py`,
-`worker.py`, `stats.py` or `guard.py` reruns every stored trial in every project that uses the engine,
-which can be days of computer time. Changes to those files are made one at a time, with the reason and
+**The engine's code is part of what stored results rest on.** A change to `research/worker.py` changes the
+key of every stored trial and baseline, so every project that uses the engine reruns them, which can be days
+of computer time; a change to `engine.py`, `stats.py` or `guard.py` makes every project test its seeds again.
+Projects run the engine from a live checkout, so these changes land between a project's cells, never during
+one. Changes to those files are made one at a time, with the reason and
 the evidence in the commit message, and never mixed with tidying. Documentation, tests, `final.py`,
 `models.py`, `jobs/` and `agents/` are not part of the key.
 
