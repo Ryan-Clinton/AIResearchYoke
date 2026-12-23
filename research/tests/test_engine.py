@@ -569,16 +569,38 @@ def _probe(tmp_path, detector, signal=None, op=None):
 
 @SANDBOXED
 def test_sandbox_hides_files(tmp_path):
-    got = _probe(tmp_path, "import os\n\ndef detect(view):\n    return [{'score': float(len(os.listdir('/home')) + "
-                           "len(os.listdir('/mnt'))), 'env': float(len(os.environ))}]\n")["detections"][0]
+    """Nothing outside the system's own folders can be read, wherever the checkout and its data are kept: a marker
+    beside the test's data, the engine's own source, and every other folder at the top are out of reach."""
+    import worker
+    marker = tmp_path / "marker.txt"
+    marker.write_text("not for detectors", encoding="utf-8")
+    code = f"""import os
+
+def detect(view):
+    seen = 0
+    for p in ({str(marker)!r}, {str(HERE / "engine.py")!r}):
+        try:
+            with open(p) as f:
+                f.read()
+            seen += 1
+        except OSError:
+            pass
+    for n in os.listdir('/'):
+        p = '/' + n
+        if n not in {worker.SHOW!r} and os.path.isdir(p) and not os.path.islink(p):
+            seen += len(os.listdir(p))
+    return [{{'score': float(seen), 'env': float(len(os.environ))}}]
+"""
+    got = _probe(tmp_path, code)["detections"][0]
     assert got["score"] == 0.0 and got["env"] <= 2
 
 
 @SANDBOXED
 def test_sandbox_mounts_cannot_be_undone(tmp_path):
+    top = "/" + HERE.parts[1]                                    # the folder the checkout is kept under
     got = _probe(tmp_path, "import os\nimport ctypes\n\ndef detect(view):\n    libc = ctypes.CDLL(None)\n"
-                           "    rc = libc.umount2(b'/home', 2)\n"
-                           "    return [{'score': float(len(os.listdir('/home'))), 'rc': float(rc)}]\n")["detections"][0]
+                           f"    rc = libc.umount2({top.encode()!r}, 2)\n"
+                           f"    return [{{'score': float(len(os.listdir({top!r}))), 'rc': float(rc)}}]\n")["detections"][0]
     assert got["rc"] != 0 and got["score"] == 0.0
 
 
@@ -1180,11 +1202,11 @@ def test_a_project_kind_can_ask_a_stream_in_order(tmp_path):
     ad = tmp_path / "adapter.py"
     tmp_path.mkdir(parents=True, exist_ok=True)
     text = (EXAMPLE.parent / "adapter.py").read_text(encoding="utf-8")
-    old = 'def view(state, arrays_, key):\n    r = arrays_[0]\n    return {"readings": r if key is None else r[list(key)]}'
-    assert old in text
-    ad.write_text(text.replace(old, 'def view(state, arrays_, key, at=None):\n    r = arrays_[0]\n'
-                               '    r = r if key is None else r[list(key)]\n'
-                               '    return {"readings": r if at is None else r[:, :int(at) + 1]}'), encoding="utf-8")
+    start = text.index("def view(")
+    end = text.index("\n\n\ndef ", start)                      # the example's own view, whatever its body
+    ad.write_text(text[:start] + 'def view(state, arrays_, key, at=None):\n    r = arrays_[0]\n'
+                  '    r = np.array(r if key is None else r[list(key)], copy=True)\n'
+                  '    return {"readings": r if at is None else r[:, :int(at) + 1]}' + text[end:], encoding="utf-8")
     e = _engine(tmp_path, SPREAD + f"\nADAPTER = Path({str(ad)!r})\n", TEST_BLOCKS=2)
     src = {"stat": "def stat(view):\n    return {'value': int(view['readings'].shape[1])}\n"}
     blocks = e.d.blocks_of("quiet")[:2]
@@ -1488,6 +1510,21 @@ def test_each_trial_keeps_what_was_planted(tmp_path):
     assert items and all("truth" in it and it["truth"] is not None for it in items)
 
 
+def _children(pid):
+    """The processes whose parent is pid, read from every process's stat (the kernel's own children lists are not
+    built on every kernel)."""
+    out = []
+    for d in Path("/proc").iterdir():
+        if d.name.isdigit():
+            try:
+                stat = (d / "stat").read_text()
+            except OSError:
+                continue
+            if int(stat[stat.rindex(")") + 2:].split()[1]) == pid:
+                out.append(int(d.name))
+    return out
+
+
 @SANDBOXED
 def test_a_worker_dies_with_its_engine(tmp_path):
     """An engine stopped by SIGTERM (as cj stops a job) while its worker is busy in a call leaves no worker
@@ -1510,11 +1547,9 @@ def test_a_worker_dies_with_its_engine(tmp_path):
         top = int(p.stdout.readline())
         tree, todo = [top], [top]
         while todo:
-            kids = Path(f"/proc/{todo.pop()}/task").glob("*/children")
-            for k in kids:
-                got = [int(x) for x in k.read_text().split()]
-                tree += got
-                todo += got
+            got = _children(todo.pop())
+            tree += got
+            todo += got
         assert len(tree) >= 3                                    # setpriv's unshare, the worker, its judge
         p.send_signal(signal.SIGTERM)
         p.wait(timeout=30)

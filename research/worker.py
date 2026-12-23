@@ -7,7 +7,8 @@ and answers a line out. It
    if there is one; it is told the block only after its judge is forked (below), so the judge never holds even
    the block's name;
 2. loads the adapter and the block's plain arrays, then, when sandboxed, hides every other file (empty file
-   systems over /mnt, /home, /root, /run, /tmp, /srv, /opt, /var/tmp, /dev/shm; no network), clears the
+   systems over every folder at the top of the file system but the system's own (SHOW) and over /dev/shm, the
+   null device over every file there; no network), clears the
    environment and locks that in: a nested user and mount namespace (where those mounts cannot be undone), an
    unprivileged id, no capabilities and no way to gain any;
    Before it loads anything of the block it forks its judge: a process holding the adapter's module and nothing
@@ -70,7 +71,8 @@ import subprocess
 import sys
 import time
 
-HIDE = ("/mnt", "/home", "/root", "/run", "/tmp", "/srv", "/opt", "/var/tmp", "/dev/shm")
+SHOW = ("usr", "etc", "bin", "sbin", "lib", "lib32", "lib64", "libx32", "proc", "sys", "dev")   # all else is hidden
+HIDE_TOO = ("/dev/shm",)
 MAX_TRUTH = 50
 MAX_DETECTIONS = 1000
 MAX_CALL_CHARS = 1_000_000
@@ -95,9 +97,21 @@ def _reply(out, obj):
 
 
 def _hide():
-    for d in HIDE:
+    """Everything at the top of the file system but the system's own folders (SHOW) is covered: an empty file system
+    over each folder, the null device over each file. What is shown is named, so a checkout or data kept anywhere
+    else (/workspace, /data, /home, a mounted drive) is out of reach. A link is left as it is: what it points to is
+    covered or shown under its own name. A mount that fails stops the worker, so nothing runs half hidden."""
+    for name in sorted(os.listdir("/")):
+        path = "/" + name
+        if name in SHOW or os.path.islink(path):
+            continue
+        if os.path.isdir(path):
+            subprocess.run(["mount", "-n", "-t", "tmpfs", "-o", "size=1m,mode=0555", "none", path], check=True)
+        else:
+            subprocess.run(["mount", "-n", "--bind", "/dev/null", path], check=True)
+    for d in HIDE_TOO:
         if os.path.isdir(d):
-            subprocess.run(["mount", "-t", "tmpfs", "-o", "size=1m,mode=0555", "none", d], check=True)
+            subprocess.run(["mount", "-n", "-t", "tmpfs", "-o", "size=1m,mode=0555", "none", d], check=True)
     for k in list(os.environ):
         if k not in ("PATH", "LANG"):
             del os.environ[k]
