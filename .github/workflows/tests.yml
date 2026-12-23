@@ -1,8 +1,7 @@
-# Every suite and the example, from a fresh clone, on each push: the first-use path as a stranger meets it.
+# Every suite and the example, from a fresh clone: the first-use path as a stranger meets it. Run by hand
+# (gh workflow run tests) when a piece of work is finished, not on every push.
 name: tests
 on:
-  push:
-  pull_request:
   workflow_dispatch:
 jobs:
   tests:
