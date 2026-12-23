@@ -187,6 +187,10 @@ def test_domain_checks(tmp_path, monkeypatch):
         engine.Domain(_domain(tmp_path, SEARCH="everything"))
     with pytest.raises(engine.Failed, match="FALSE_RATE_GATE"):
         engine.Domain(_domain(tmp_path, FALSE_RATE_GATE="maybe"))
+    monkeypatch.setattr(engine.os, "geteuid", lambda: 0)
+    with pytest.raises(engine.Failed, match="as root"):
+        engine.Domain(_domain(tmp_path))
+    monkeypatch.undo()
     monkeypatch.delenv("RESEARCH_UNSANDBOXED")
     with pytest.raises(engine.Failed, match="unsandboxed"):
         engine.Domain(_domain(tmp_path))

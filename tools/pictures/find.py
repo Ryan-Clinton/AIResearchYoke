@@ -23,8 +23,13 @@ def clean(text):
     """What replies.json may hold, since it is committed: notes.REDACT's names, then e-mail addresses, home
     folders and key-like strings, each replaced by a bracketed word. Not a guarantee: read before committing."""
     from notes import REDACT
+    if not REDACT:
+        sys.exit("redact.json is missing or empty beside notes.py: names would not be replaced, so nothing is saved")
     for old, new in REDACT:
         text = text.replace(old, new)
+    text = re.sub(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", "[key]", text, flags=re.S)
+    text = re.sub(r"(\w+://)[^\s/@]+@", r"\1[sign-in]@", text)
+    text = re.sub(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b|\b(sk-ant-|sk-|ghp_|gho_|ghs_|github_pat_|xox[abpr]-|apify_api_|apify_ui_)[\w-]{10,}", "[key]", text)
     text = re.sub(r"\b[\w.+-]+@[\w-]+\.[\w.]+\b", "[e-mail]", text)
     text = re.sub(r"(/home/|/Users/|/mnt/c/Users/|[A-Z]:\\Users\\)[^/\\\s]+", r"\1[user]", text)
     return re.sub(r"\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{32,}\b", "[key]", text)

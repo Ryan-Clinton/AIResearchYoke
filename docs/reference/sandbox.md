@@ -119,7 +119,7 @@ The order matters, because each step removes something later code could otherwis
    the plain arrays read-only.
 6. **Hide** (`_hide`): mount an empty, read-only tmpfs (`size=1m,mode=0555`) over every folder at the top of the
    file system except those named in `SHOW` (`/usr`, `/etc`, `/bin`, `/sbin`, `/lib*`, `/proc`, `/sys`, `/dev`),
-   the null device over every file there, and a tmpfs over `/dev/shm` (`HIDE_TOO`); links are left, since what
+   the null device over every file there, and a tmpfs over `/dev/shm`, `/dev/mqueue` and `/sys/fs/cgroup` (`HIDE_TOO`); links are left, since what
    they point to is covered or shown under its own name. Mounts are made with `-n`, so `mount` writes nothing
    into the fresh `/run`, and one that fails stops the worker. Then delete every environment variable but
    `PATH` and `LANG`. (Until 23 Dec 2026 a fixed list was hidden instead, `/mnt`, `/home`, `/root`, `/run`,
@@ -251,12 +251,12 @@ The sandbox is a set of tested walls, not a proof. Known gaps:
 - **Some directories stay writable.** `RLIMIT_FSIZE` 0 stops a child writing bytes into a file, but not creating,
   renaming or removing entries. A probe found 7 writable directories visible to a detector on one Linux host,
   among them world-writable ones such as `/var/crash` and `/dev/mqueue` and a cgroup folder delegated to the
-  user. `/var` has been covered since 23 Dec 2026; `/dev/mqueue` and the cgroup folder are still visible. File names there could carry information from one call to a later one (for example the plain data from
+  user. `/var` has been covered since 23 Dec 2026, and `/dev/mqueue` and the cgroup tree since a later commit that day; other system folders shown by `SHOW` may still hold writable entries on some hosts. File names there could carry information from one call to a later one (for example the plain data from
   the plain detector call to the trial's), which would undo the judge's separation. No test covers this.
 - **The IPC namespace is shared.** System V shared memory, semaphores and message queues, and POSIX message
   queues, are the host's. They are a possible channel between calls, or to other processes of the same user
   that use them. No test covers this.
-- **Never run the engine as root.** The nested namespace maps its unprivileged id to the id that started the
+- **The engine refuses to run as root** (`Domain` raises `Failed`, tested in `test_domain_checks`). The nested namespace maps its unprivileged id to the id that started the
   engine. As an ordinary user, system files belong to an unmapped owner and are read-only to the code; as root,
   the code would own them (without capabilities, but with owner's rights) and could change or delete system
   files outside the hidden folders.

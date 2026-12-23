@@ -258,6 +258,9 @@ class Domain:
                          f"{sorted(set(KINDS) | {'replicate'})}")
         if not isinstance(self.WORKERS, int) or isinstance(self.WORKERS, bool) or self.WORKERS < 1:
             raise Failed(f"WORKERS is {self.WORKERS!r}: a whole number of workers run at once, 1 or more")
+        if os.geteuid() == 0:
+            raise Failed("refusing to run as root: model-written code would run with root's reach wherever the "
+                         "sandbox falls short; run research as an ordinary user (SECURITY.md)")
         if self.SANDBOX == "none" and os.environ.get("RESEARCH_UNSANDBOXED") != "1":
             raise Failed("SANDBOX 'none' runs model code unsandboxed: only for trusted code in tests, with "
                          "RESEARCH_UNSANDBOXED=1")
@@ -1196,7 +1199,7 @@ class Engine:
   and runs {d.BASELINE} and your detector, which knows nothing of what was planted. Your detector's threshold is
   set on the plain data in control arrangements (at most {d.CAL_RATE or d.RATE} of those runs over it), and its false rate is
   then measured on other control runs it was not set on. A gap is a strength where your detector finds at least
-  {d.GAP_DETECTOR:.0%} and the project's method at most {d.GAP_BASELINE:.0%}, at the same false rate. It must
+  {d.GAP_DETECTOR:.0%} and the project's method at most {d.GAP_BASELINE:.0%}, each thresholded for the same target false rate. It must
   show in: {", ".join(d.required)}. Another model then writes its own version of your signal from your words
   alone (so write the idea precisely), and the gap counts only if your detector finds that version too; then
   your detector searches the real data, and what it finds is an exploratory lead.{d.reference is not None and (

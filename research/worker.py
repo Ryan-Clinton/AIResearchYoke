@@ -72,7 +72,7 @@ import sys
 import time
 
 SHOW = ("usr", "etc", "bin", "sbin", "lib", "lib32", "lib64", "libx32", "proc", "sys", "dev")   # all else is hidden
-HIDE_TOO = ("/dev/shm",)
+HIDE_TOO = ("/dev/shm", "/dev/mqueue", "/sys/fs/cgroup")   # shared memory, message queues, the host's cgroup tree
 MAX_TRUTH = 50
 MAX_DETECTIONS = 1000
 MAX_CALL_CHARS = 1_000_000

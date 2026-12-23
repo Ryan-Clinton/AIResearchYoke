@@ -40,8 +40,8 @@ What the engine and its tools do not do, or do not yet show. Each item says what
   tests show what such code can and cannot do; they cannot show what nobody thought to try.
 - **Known openings no test covers yet** ([reference/sandbox.md](reference/sandbox.md) has the detail):
   a few system folders stay writable to a detector (no bytes can be written, but names can be created, so
-  one call could leave a mark for a later one); the IPC namespace is shared with the host; and nothing
-  stops the engine being run as root, where model code would own system files. Run it as an ordinary user.
+  one call could leave a mark for a later one); and the IPC namespace is shared with the host. The engine
+  refuses to run as root, where model code would own system files.
 - **An adapter can leak the arrangement.** The worker hides which arrangement is real, but an adapter that
   hands back a different kind of array for the real one (the original, read-only, against copies for the
   controls) lets a detector tell them apart. The example made this mistake until 23 Dec 2026 (no seed

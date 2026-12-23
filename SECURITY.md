@@ -23,6 +23,7 @@ network, mount and PID namespaces), with the home folder, the project's data and
 and resource limits. [docs/reference/sandbox.md](docs/reference/sandbox.md) lists exactly what is hidden, what
 the tests probe, and what is known to stay reachable. In short, as of this commit:
 
+- the engine refuses to run as root;
 - some system folders stay readable, and a few filesystem entries can still be created or changed;
 - the host's IPC namespace is shared;
 - the tests probe known escapes; they are not a proof of containment.
