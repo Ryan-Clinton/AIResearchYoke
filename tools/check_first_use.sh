@@ -10,7 +10,7 @@ rm -rf "$work" && mkdir -p "$work" && cd "$work"
 step() { command -v cj >/dev/null && cj step "$1" "$2" --of 6 2>/dev/null || true; echo "== $2"; }
 step 1 "clone $url"; git clone -q "$url" repo && cd repo
 step 2 "install ($(python3 --version))"; python3 -m venv .venv && . .venv/bin/activate && pip install -q -r requirements.txt
-step 3 "engine tests"; (cd research && python -m pytest 2>&1 | tail -1)
+step 3 "engine tests"; (cd research && python -m pytest -rf 2>&1 | grep -E "^FAILED|passed|failed")
 step 4 "the example's seeds"; (cd research && python engine.py --domain example/domain.py seed | grep -E '^seed_' \
     && python engine.py --domain example/domain.py register | cut -c1-110)
 step 5 "agents tests"; python -m pytest -q -p no:cacheprovider agents/tests | tail -1
