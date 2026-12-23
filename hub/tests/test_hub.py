@@ -118,3 +118,17 @@ def test_the_digest_counts_stalled_and_blocked_jobs_first(setup, monkeypatch):
                                                     {"name": "c", "phase": "blocked"}, {"name": "d", "phase": "stalled"}])
     h = hub.load(cfg)
     assert "alpha: 2 stalled (no output lately: may still be working), 1 blocked, 1 running" in hub.digest(h, hub.collect(h), "")
+
+
+def test_an_unreadable_pause_file_stops_calls_rather_than_letting_them_go(setup):
+    models.PAUSE_FILE.write_text("{half a file")
+    assert "cannot be read" in models.paused("alpha")
+    with pytest.raises(models.Refused):
+        models.reserve("alpha", 0.01)
+
+
+def test_a_session_name_chooses_only_among_sessions_in_the_projects_folder(setup):
+    tmp, cfg, _ = setup
+    p = {**json.loads(cfg.read_text())["projects"][0], "session": "alpha-"}
+    elsewhere = [{"pid": 9, "name": "alpha-research", "cwd": "/somewhere/else"}]
+    assert hub.sessions_of(p, elsewhere) == []

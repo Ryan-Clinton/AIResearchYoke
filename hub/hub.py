@@ -86,9 +86,8 @@ def sessions_of(project, found):
     folder = Path(project["checkout"].replace("\\", "/")).name.lower()
     mine = [s for s in found if Path(str(s.get("cwd", "")).replace("\\", "/")).name.lower() == folder]
     want = (project.get("session") or "").lower()
-    if want:
-        named = [s for s in found if str(s.get("name", "")).lower().startswith(want)]
-        return named or [s for s in mine if want in str(s.get("name", "")).lower()]
+    if want:      # only among the sessions in the project's own folder: a name alone never chooses who hears go
+        return [s for s in mine if str(s.get("name", "")).lower().startswith(want)]
     return mine
 
 
@@ -397,6 +396,9 @@ def serve(hub, args):
 
     class Page(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
+            if self.headers.get("Host") not in (f"127.0.0.1:{args.port}", f"localhost:{args.port}"):
+                self.send_error(403)       # another site's page pointed at this port by a rebound name
+                return
             if self.path not in ("/", "/index.html"):
                 self.send_error(404)
                 return

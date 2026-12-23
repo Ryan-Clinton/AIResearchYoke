@@ -223,9 +223,11 @@ def paused(project):
     named in it, or "*", makes no model call until it is lifted. Names compare without case (a domain's NAME)."""
     try:
         p = json.loads(PAUSE_FILE.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        names = {str(n).lower() for n in p["projects"]}
+    except FileNotFoundError:
         return None
-    names = {str(n).lower() for n in p.get("projects", [])}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):    # unreadable: refuse rather than run
+        return f"research is paused (the pause file {PAUSE_FILE} cannot be read)"
     if "*" in names or str(project).lower() in names:
         return f"research is paused ({p.get('why') or 'no reason given'}; {p.get('by') or 'the hub'}, {p.get('utc')})"
     return None
@@ -240,9 +242,16 @@ def set_pause(projects, why="", by=""):
         except (OSError, ValueError):
             p = {"projects": []}
         names = sorted({*p.get("projects", []), *projects})
-        PAUSE_FILE.parent.mkdir(parents=True, exist_ok=True)
-        PAUSE_FILE.write_text(json.dumps({"projects": names, "why": why, "by": by, "utc": _now()}), encoding="utf-8")
+        _write_pause({"projects": names, "why": why, "by": by, "utc": _now()})
         return names
+
+
+def _write_pause(p):
+    """Whole or not at all: a reader never sees half a file."""
+    PAUSE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = PAUSE_FILE.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(p), encoding="utf-8")
+    os.replace(tmp, PAUSE_FILE)
 
 
 def lift_pause(projects):
@@ -255,7 +264,7 @@ def lift_pause(projects):
         drop = {str(n).lower() for n in projects}
         names = [] if "*" in drop else [n for n in p.get("projects", []) if str(n).lower() not in drop]
         if names:
-            PAUSE_FILE.write_text(json.dumps({**p, "projects": names}), encoding="utf-8")
+            _write_pause({**p, "projects": names})
         else:
             PAUSE_FILE.unlink(missing_ok=True)
         return names
@@ -345,10 +354,10 @@ def spent_this_month(rows=None):
 def reserve(project, amount, cap=MONTHLY_CAP_USD):
     """The reservation's id, made under the lock only if the month's spend with it stays within the cap and the
     project's research is not paused."""
-    why = paused(project)
-    if why:
-        raise Refused(f"{why}. {ONLY_RESEARCH}")
     with locked():
+        why = paused(project)
+        if why:
+            raise Refused(f"{why}. {ONLY_RESEARCH}")
         spent = spent_this_month()
         if spent + amount > cap:
             raise Refused(f"${spent:.2f} spent or reserved this month and this request could cost ${amount:.2f}; "
