@@ -611,11 +611,12 @@ def test_sandbox_mounts_cannot_be_undone(tmp_path):
 @SANDBOXED
 def test_sandbox_writes_forks_and_network_fail(tmp_path):
     code = """import os
+import sys
 import ctypes
 
 def detect(view):
     wrote = 0
-    for d in ('/var/tmp', '/dev/shm', '/tmp', '/', '/etc', '/usr'):
+    for d in ('/var/tmp', '/dev/shm', '/tmp', '/', '/etc', '/usr', os.path.realpath(sys.base_prefix)):
         try:
             with open(d + '/probe', 'w') as f:
                 f.write('x')
