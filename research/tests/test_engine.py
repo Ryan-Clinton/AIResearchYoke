@@ -579,11 +579,9 @@ def test_sandbox_hides_files(tmp_path):
     marker = tmp_path / "marker.txt"
     marker.write_text("not for detectors", encoding="utf-8")
     code = f"""import os
-import sys
 
 def detect(view):
     seen = 0
-    own = os.path.realpath(sys.base_prefix)    # the interpreter's own folder is bound back, read-only, and only it
     for p in ({str(marker)!r}, {str(HERE / "engine.py")!r}):
         try:
             with open(p) as f:
@@ -594,8 +592,7 @@ def detect(view):
     for n in os.listdir('/'):
         p = '/' + n
         if n not in {worker.SHOW!r} and os.path.isdir(p) and not os.path.islink(p):
-            path_to_own = {{own[len(p) + 1:].split('/')[0]}} if own.startswith(p + '/') else set()
-            seen += len(set(os.listdir(p)) - path_to_own)
+            seen += len(os.listdir(p))
     return [{{'score': float(seen), 'env': float(len(os.environ))}}]
 """
     got = _probe(tmp_path, code)["detections"][0]
@@ -614,12 +611,11 @@ def test_sandbox_mounts_cannot_be_undone(tmp_path):
 @SANDBOXED
 def test_sandbox_writes_forks_and_network_fail(tmp_path):
     code = """import os
-import sys
 import ctypes
 
 def detect(view):
     wrote = 0
-    for d in ('/var/tmp', '/dev/shm', '/tmp', '/', '/etc', '/usr', os.path.realpath(sys.base_prefix)):
+    for d in ('/var/tmp', '/dev/shm', '/tmp', '/', '/etc', '/usr'):
         try:
             with open(d + '/probe', 'w') as f:
                 f.write('x')

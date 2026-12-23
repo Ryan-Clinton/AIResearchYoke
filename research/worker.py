@@ -104,12 +104,7 @@ def _hide():
     """Everything at the top of the file system but the system's own folders (SHOW) is covered: an empty file system
     over each folder, the null device over each file. What is shown is named, so a checkout or data kept anywhere
     else (/workspace, /data, /home, a mounted drive) is out of reach. A link is left as it is: what it points to is
-    covered or shown under its own name. A mount that fails stops the worker, so nothing runs half hidden.
-    The interpreter's own installation stays readable when it sits in a hidden folder (/opt on GitHub's runners,
-    pyenv or conda under /home): it is bound back over the cover, read-only, since its own modules load lazily
-    (Python 3.14's ctypes._layout and array, 23 Dec 2026). Only that folder; nothing else of where it lives."""
-    own = os.path.realpath(sys.base_prefix)
-    keep = None if own.strip("/").split("/")[0] in SHOW else os.open(own, os.O_RDONLY | os.O_DIRECTORY)
+    covered or shown under its own name. A mount that fails stops the worker, so nothing runs half hidden."""
     for name in sorted(os.listdir("/")):
         path = "/" + name
         if name in SHOW or os.path.islink(path):
@@ -121,11 +116,6 @@ def _hide():
     for d in HIDE_TOO:
         if os.path.isdir(d):
             subprocess.run(["mount", "-n", "-t", "tmpfs", "-o", "size=1m,mode=0555", "none", d], check=True)
-    if keep is not None:
-        os.makedirs(own, exist_ok=True)
-        subprocess.run(["mount", "-n", "--bind", f"/proc/self/fd/{keep}", own], check=True, pass_fds=(keep,))
-        subprocess.run(["mount", "-n", "-o", "remount,bind,ro", own], check=True)
-        os.close(keep)
     for k in list(os.environ):
         if k not in ("PATH", "LANG"):
             del os.environ[k]
