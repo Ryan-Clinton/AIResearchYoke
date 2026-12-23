@@ -15,7 +15,7 @@ Status: done, open (with what it needs), or not applicable.
 | 1.2 | Engine code unchanged by the move, so stored results stay valid (results are keyed by code SHA-256) | done | `engine.py`, `worker.py`, `stats.py`, `guard.py`, `models.py`, `final.py` byte-identical to common at the move |
 | 1.3 | Live research not interrupted | done | engine files replaced by atomic rename on 23 Dec 2026 while SungrazerYoke's x0064 ran; its workers started afterwards run through the linked path, and its queued jobs call the same paths |
 | 1.4 | History kept | done | `git log` back to 24 Nov 2026; private coordination records filtered out |
-| 1.5 | Every test passes from a clean checkout | done | `research/tests` (engine, sandbox escapes, final test), `agents/tests` (link addressing) |
+| 1.5 | Every test passes from a clean checkout | open | 105 pass and 2 skip (scipy optional) from a clean clone on Python 3.14 and in the 3.12 venv; one engine test failed once in four clean runs on a heavily loaded machine, and is being identified |
 | 1.6 | `cj`, the hooks and the imported rules work from the new checkout on WSL, Windows and the laptop | done | `install.sh --check` clean on WSL (with Windows) and the laptop; a job hook run on WSL and on Windows; a fresh `claude -p` on WSL and on Windows quoted an imported rule word for word |
 
 ## 2. First use by someone new
