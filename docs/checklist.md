@@ -52,7 +52,7 @@ Status: done, open (with what it needs), or not applicable.
 | 4.5 | The way it is run, several project sessions coordinated by one hub, shipped as a tool and a template | done | [hub/](../hub/) (`status`, `spend`, `go`, `stop`, `report`, `serve`, `alert`), `hub/template/`, [guides/hub.md](guides/hub.md); the stop is enforced in `models.py`; offline tests in `hub/tests` |
 | 4.6 | A readable account of what has been happening, for a person | done | `hub report` (self-contained HTML, PDF through headless Chrome), `hub serve` (local site), `hub alert --send` (a digest through any notify command) |
 | 4.4 | `cj` and `claude-link` documented as contributions in their own right, with the problem each solves | done | [cj.md](cj.md), [claude-link.md](claude-link.md), [hooks.md](hooks.md), [jobs/SPEC.md](../jobs/SPEC.md) (the original design) |
-| 4.7 | `cj` has automated tests | open | none yet: it has been proven on real work since November 2026 |
+| 4.7 | `cj` has automated tests | done | `jobs/tests`: 40 tests in a throwaway project and register (runs, failures, `--after` chains, stop, session ownership, reservations, events and acks, a job lost with its supervisor and requeued, the kept-code checks); they found the exclude-file bug fixed on 23 Dec 2026 |
 
 ## 5. Publication readiness
 

@@ -301,13 +301,14 @@ def keep_out_of_git(folder):
     worktree's too), so its logs and commands are never committed; a
     failure is said, not passed over."""
     try:
-        top = subprocess.run(["git", "-C", str(folder.parent if not folder.exists() else folder), "rev-parse",
-                              "--show-toplevel", "--git-path", "info/exclude"],
+        here = folder.parent if not folder.exists() else folder
+        top = subprocess.run(["git", "-C", str(here), "rev-parse", "--show-toplevel", "--git-path", "info/exclude"],
                              capture_output=True, text=True, timeout=5, creationflags=NO_WINDOW)
         if top.returncode != 0:
             return                      # not in a checkout
         root, exclude = top.stdout.splitlines()[:2]
-        exclude = Path(exclude) if Path(exclude).is_absolute() else Path(root) / exclude
+        # git gives the exclude file relative to the folder it ran in, not to the checkout's top
+        exclude = Path(exclude) if Path(exclude).is_absolute() else Path(here) / exclude
         rel = os.path.relpath(folder, root)
         if rel.startswith(".."):
             return                      # outside the checkout

@@ -22,7 +22,8 @@ decided from stored results before any new model calls.
 ```bash
 cd research && python -m pytest        # the engine, a few minutes
 python -m pytest agents/tests          # claude-link's addressing, from the repository root
-python jobs/jobs.py --version          # cj imports and runs
+python -m pytest hub/tests             # the hub, offline
+python -m pytest jobs/tests            # cj, in a throwaway project and register (about two minutes)
 ```
 
 Files and test output go in the repository's `.cache/`, never in `/tmp`.

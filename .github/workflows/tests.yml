@@ -1,0 +1,38 @@
+# Every suite and the example, from a fresh clone, on each push: the first-use path as a stranger meets it.
+name: tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0              # the engine records the commit each result was made with
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Allow user namespaces (Ubuntu 24.04 restricts them; the sandbox tests would be skipped)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Install
+        run: python -m pip install -r requirements.txt
+      - name: Engine
+        run: cd research && python -m pytest -rfs
+      - name: The example's seeds
+        run: |
+          cd research
+          python engine.py --domain example/domain.py seed
+          python engine.py --domain example/domain.py register
+      - name: claude-link
+        run: python -m pytest -q -p no:cacheprovider agents/tests
+      - name: Hub
+        run: python -m pytest -q -p no:cacheprovider hub/tests
+      - name: cj
+        run: python -m pytest jobs/tests
