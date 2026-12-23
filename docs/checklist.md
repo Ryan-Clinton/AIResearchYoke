@@ -59,7 +59,7 @@ Status: done, open (with what it needs), or not applicable.
 | # | Item | Status | Evidence |
 |---|---|---|---|
 | 5.1 | No secrets in files or history | done | history scanned for key, token and password patterns: none |
-| 5.2 | Personal infrastructure details reviewed | open | names and home paths removed from every tracked file except the author line (`CITATION.cff`) and clone URLs; `claude-link`'s places are settings (`~/.config/claude-link.json`), with the original installation's as defaults; the history is to be reviewed before any public release |
+| 5.2 | Personal infrastructure details reviewed | done | Every file of all 118 commits, removed files included, and every commit message, searched on 23 Dec 2026: no secrets, email addresses (authors are GitHub no-reply addresses), server names, domains, IP addresses or Windows user names (`/mnt/c/Users/NAME` throughout). What older versions do hold: the author's name in comments and dated decisions, the home folder `/home/facepipe` in old test commands, the machine names "laptop" and "desktop", and the names of the three projects. The current tree has none of these except the author line and the deployments named in results. The history is kept as is: rewriting it would change every commit id, and the live projects' ledgers record the engine's commit id with each result |
 | 5.3 | Licence | done | [LICENSE](../LICENSE): Apache-2.0, for its patent grant |
 | 5.4 | Citation file | done | [CITATION.cff](../CITATION.cff) |
 | 5.5 | Contribution guidance | done | [CONTRIBUTING.md](../CONTRIBUTING.md) |
