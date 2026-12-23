@@ -319,3 +319,11 @@ print(T._probe(Path("../.cache/probe").resolve(), code)["detections"])     # [{'
 
 The probe needs a writable folder for the example project's output, given as an absolute path (the worker runs
 in `/`, so a relative path would not find the example's blocks); keep it inside the checkout.
+
+## In practice
+
+Terminal-style reconstructions of real exchanges, redrawn word for word from the saved sessions; [the showcase](../showcase.md) has all fifteen, by capability.
+
+<img src="../img/conversations/debugging-inside-the-sandbox.png" alt="Debugging generated code without leaving the sandbox" width="640">
+
+**Debugging generated code without leaving the sandbox.** A detector reports nothing anywhere; the session will not run the model's code outside the sandbox to see why, and traces it inside instead, with the hub's agreement. **Outcome:** model code kept inside the sandbox while it was debugged. **Verified by:** Commit 13bcaa5 (common) records the trace; the original is marked superseded by the traced copy. **Limits:** The trace script crashed once on a data-format assumption and was re-run from stored records. The session's guess at the cause was not checked. [As text](../../tools/pictures/pictures.md#11-debugging-generated-code-without-leaving-the-sandbox) · [in the showcase](../showcase.md#debugging-generated-code-without-leaving-the-sandbox)

@@ -822,3 +822,11 @@ In WSL, two caches sit beside it in `~/.local/state/`: `common-jobs-windows-home
   item under [Limits](#limits).
 - **`cj --help`'s summary** omits `cj host`, `cj wait`, `cj wait-event`, `--quiet`, `mem:N` and the
   in-job words; this guide lists them.
+
+## In practice
+
+Terminal-style reconstructions of real exchanges, redrawn word for word from the saved sessions; [the showcase](showcase.md) has all fifteen, by capability.
+
+<img src="img/conversations/a-long-run-recovers.png" alt="Recovery for real: a long experiment lost, a reboot, and a resume that worked" width="640">
+
+**Recovery for real: a long experiment lost, a reboot, and a resume that worked.** An 11-hour run fails at its judging step; the session saves answers before judging; a reboot takes the stream; the hub asks it to resume; a later worker failure stops it again and it resumes from 342 of 462 saved units. **Outcome:** resumed at 342 of 462 units after a worker failure; finished 180 of 180. **Verified by:** Commit 6cf5948 (answers kept a batch at a time, after the reboot lost the stream at 24 of 282 units). Job 20261215-004242-x0017-stream logged 'resuming with 342 units already answered' and reached 180 of 180 winter units (282 + 180 = 462). **Limits:** The first two attempts did not survive; the third did. The run ended 'no more comets before their report'. [As text](../tools/pictures/pictures.md#6-recovery-for-real-a-long-experiment-lost-a-reboot-and-a-resume-that-worked) · [in the showcase](showcase.md#recovery-for-real-a-long-experiment-lost-a-reboot-and-a-resume-that-worked)

@@ -269,3 +269,19 @@ Python traceback rather than a `claude-link:` line.
 - **It depends on Claude Code's session files and inbox format** (`~/.claude/sessions/PID.json`, its
   `messagingSocketPath`, and on Windows the `PID.*.key` file's `peerToken`). A change to those in Claude
   Code would need a change here.
+
+## In practice
+
+Terminal-style reconstructions of real exchanges, redrawn word for word from the saved sessions; [the showcase](showcase.md) has all fifteen, by capability.
+
+<img src="img/conversations/agent-as-customer.png" alt="Beyond research: one agent as another agent's customer, across machines" width="640">
+
+**Beyond research: one agent as another agent's customer, across machines.** A telescope project's session on the laptop, using an Apify product another session owns, corrects its own bug report; the owning session finds and fixes a slow step. **Outcome:** 446 s to 168 s, $0.0089 to $0.0027, same 67 results. **Verified by:** cj job records: 20261222-195605-gh-live (build 2.4.5) SUCCEEDED 446 s $0.0089, 67 rows; 20261222-200759-gh-fast (build 2.4.6) SUCCEEDED 168 s $0.0027, 67 rows, same input. **Limits:** The session's "penny test runs, which you've approved" (20:08, not drawn) refers to a standing go whose original wording has not been located; the runs cost under a cent each. [As text](../tools/pictures/pictures.md#5-beyond-research-one-agent-as-another-agents-customer-across-machines) · [in the showcase](showcase.md#beyond-research-one-agent-as-another-agents-customer-across-machines)
+
+<img src="img/conversations/an-agent-repairs-a-fault.png" alt="An agent wakes another to repair a production fault" width="640">
+
+**An agent wakes another to repair a production fault.** Woken by the hub, the owning session fixes a memory leak in a news site's jobs and finds a second, older fault in its backup check. **Outcome:** peak memory 530 MB to 263 MB, identical output; a second, older fault found. **Verified by:** meanwhileinspace commit e73b717: peak memory 530 MB to 263 MB on the server data, with an identical report; the backup check fixed in the same commit. **Limits:** The diagnosis of the out-of-memory kills came from another session; this one's contribution is the fix, the measurement and the second fault. It also changed an unrelated test to pass the deploy gate, and said so. [As text](../tools/pictures/pictures.md#8-an-agent-wakes-another-to-repair-a-production-fault) · [in the showcase](showcase.md#an-agent-wakes-another-to-repair-a-production-fault)
+
+<img src="img/conversations/a-fault-fixed-across-platforms.png" alt="A fault reported by one agent, fixed by another, on another platform" width="640">
+
+**A fault reported by one agent, fixed by another, on another platform.** The Windows research session reports that stopping a cj job left its worker processes running; the session owning cj puts each job in a Windows job object and tests all three ways a job can end. **Outcome:** orphaned workers that held 19 of 30 threads for hours: fixed with Windows job objects. **Verified by:** common commit 9eb720c: 'cj: on Windows a job's command and its workers share a job object, so a stop ends them all'. **Limits:** Jobs started before the change are stopped with taskkill /T. The reporter's other suggestion was declined, with the reason. [As text](../tools/pictures/pictures.md#13-a-fault-reported-by-one-agent-fixed-by-another-on-another-platform) · [in the showcase](showcase.md#a-fault-reported-by-one-agent-fixed-by-another-on-another-platform)

@@ -6,20 +6,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 R = json.loads((HERE / "replies.json").read_text()) if (HERE / "replies.json").exists() else {}
 # The name at the top of a picture: the session's project, by picture id ("Claude Code" when not given).
-LABEL = {"too-early": "The hub session", "steer": "A project session (sungrazing comets)"}
-# Conversations: each question as it is in the picture (None where the agent spoke first).
-TURNS = {"steer": ["From the hub: Three short-visit ideas with nothing, and your own arithmetic says 2 or 3 pictures of a 2.5 sigma point can't clear the thresholds. The assumption to break, 'a comet stays in view for enough pictures in a row to fill a window', is steering models to exactly those. Swap it for one that can pay at the reference strengths (longer tracks, how faint points are stacked along them), your call which. No need to reply."]}
-# (section, [(id, tidied question, what it shows, what it was based on, what was checked, how it turned out)])
-S = [("The front page", [
-("too-early", "Too early to say if anything promising is coming out of this?",
- "The hub asked for a verdict a week in: no breakthrough claimed, its own earlier statement corrected, and the radio leads put in proportion.",
- "The three projects' registers on 12 December 2026", "The 90% against 7% and 100% against 47% are the register's figures for x0015 at one planted strength.",
- "Both comet hypotheses it named (x0011, x0015) ended \"no gap in ccor1-winter\". The radio leads it discounted were all traced to known interference."),
-("steer", "From the hub: the assumption to break is steering models to ideas that can't pay.",
- "The hub reading a project's results and telling it that one of its own assumptions was wasting proposals; the project checking the arithmetic and changing it.",
- "SungrazerYoke's register and its brief's assumptions", "The 7.1 against 7.5 and the 10 over 16 pictures follow from 2.5 sigma times the square root of 8 and of 16.",
- "x0049 was the first proposal made under the new assumption."),
-])]
+from notes import CUT, LABEL, REDACT, S, TURNS, WIDTH  # noqa: E402,F401
 # Left out because something in them was wrong or unsupported: (question, date, why).
 OUT = []
 

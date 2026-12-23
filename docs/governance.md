@@ -185,3 +185,15 @@ tests that attack them, and that the instructed ones are short enough to be load
    session works at once ([claude-link.md](claude-link.md)).
 4. For research, give each project its own session and domain, and one coordinating session that owns the
    engine and the budget: the hub, set up from `hub/template/` ([guides/hub.md](guides/hub.md)).
+
+## In practice
+
+Terminal-style reconstructions of real exchanges, redrawn word for word from the saved sessions; [the showcase](showcase.md) has all fifteen, by capability.
+
+<img src="img/conversations/checking-delegated-authority.png" alt="Trust between agents is not authority: checking the operator's own words" width="640">
+
+**Trust between agents is not authority: checking the operator's own words.** The hub says live research no longer needs the operator's go each time; before acting on that, the session reads the operator's actual words, then proceeds without asking again. **Outcome:** acted on a peer's relay only after reading the operator's own words. **Verified by:** The operator's words of 11 Dec are in common's session transcript and in common's CLAUDE.md. **Limits:** The check was made by reading another session's transcript on the same machine. [As text](../tools/pictures/pictures.md#10-trust-between-agents-is-not-authority-checking-the-operators-own-words) · [in the showcase](showcase.md#trust-between-agents-is-not-authority-checking-the-operators-own-words)
+
+<img src="img/conversations/a-review-judged.png" alt="An outside AI's review judged, not obeyed" width="640">
+
+**An outside AI's review judged, not obeyed.** A pasted review from another AI: one point confirmed as a bug in the shared engine and fixed by its owner, one partly right, and a 'proceed' refused because it was the operator's to give. **Outcome:** one engine bug confirmed and fixed the same afternoon; one point partly right; one 'proceed' refused. **Verified by:** The engine fix is common commit adc793d ("Research domains refuse the engine's own role names in their own kinds"), made by the engine's owning session the same afternoon. **Limits:** The operator pasted the review; the judgement after that is the agent's own. [As text](../tools/pictures/pictures.md#12-an-outside-ais-review-judged-not-obeyed) · [in the showcase](showcase.md#an-outside-ais-review-judged-not-obeyed)

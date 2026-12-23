@@ -4,6 +4,7 @@
 
 | Page | For |
 |---|---|
+| [showcase.md](showcase.md) | Fifteen real exchanges between agent sessions, by capability, with outcomes, verification and limits |
 | [what-you-can-research.md](what-you-can-research.md) | Which research problems fit the engine, mapped across fields, and which do not |
 | [adopting.md](adopting.md) | Using `cj`, `claude-link`, the working rules or the engine on their own, or beside an existing research workflow |
 | [getting-started.md](getting-started.md) | Install, run the example in under a minute, and read every number it prints |

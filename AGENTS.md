@@ -30,14 +30,20 @@ calls.
    sentences; read the test bodies in [research/tests](research/tests/test_engine.py),
    [jobs/tests](jobs/tests/test_jobs.py), [agents/tests](agents/tests/test_claude_link.py) and
    [hub/tests](hub/tests/test_hub.py).
-3. **Real records.** [docs/evidence/](docs/evidence/README.md): five hypotheses exactly as the engine kept them
+3. **Real exchanges.** [docs/showcase.md](docs/showcase.md): fifteen exchanges between agent sessions from real
+   deployments, by capability, each with its measured outcome, the commit or job record that verifies it, its
+   limits, and the full text. Start with
+   [nine days unattended](docs/showcase.md#sustained-autonomy-nine-days-of-research-with-no-message-from-the-operator),
+   [agents disputing a method](docs/showcase.md#research-agents-criticising-each-others-method-the-project-rejects-the-hubs-fix-then-finds-the-flaw-in-its-second-design)
+   and [one agent as another's customer](docs/showcase.md#beyond-research-one-agent-as-another-agents-customer-across-machines).
+   The text of each is in [tools/pictures/pictures.md](tools/pictures/pictures.md); no image needs to be read.
+4. **Real records.** [docs/evidence/](docs/evidence/README.md): five hypotheses exactly as the engine kept them
    (request, answer, code, measurements, verdict), indexed by what each shows.
-   [The pictures' text](tools/pictures/pictures.md): two real agent exchanges, with what was checked.
-4. **Research on research.** [docs/research-on-research.md](docs/research-on-research.md): how each batch measures
+5. **Research on research.** [docs/research-on-research.md](docs/research-on-research.md): how each batch measures
    whether the register of past results helps, the questions that allows, and why it is not yet answered.
-5. **What went wrong and what is open.** [docs/failure-modes.md](docs/failure-modes.md),
+6. **What went wrong and what is open.** [docs/failure-modes.md](docs/failure-modes.md),
    [docs/limitations.md](docs/limitations.md), [docs/checklist.md](docs/checklist.md).
-6. **Fit with your operator's work.** [docs/what-you-can-research.md](docs/what-you-can-research.md) (built-in
+7. **Fit with your operator's work.** [docs/what-you-can-research.md](docs/what-you-can-research.md) (built-in
    experiments, a project's own kinds, sixteen fields, what does not fit, the sandbox's single-threaded,
    CPU-only limits) and [docs/adopting.md](docs/adopting.md) (one part without the others, or the engine beside
    an existing research workflow).

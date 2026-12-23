@@ -140,3 +140,15 @@ enough results to say.
 Most of these mechanisms apply to the engine's built-in recovery experiments. A project that defines its own
 kind of experiment ([what-you-can-research.md](what-you-can-research.md#your-own-kind-of-experiment)) keeps the
 sandbox, the counting, the register and the final test, and builds its own controls into its evaluation.
+
+## In practice
+
+Terminal-style reconstructions of real exchanges, redrawn word for word from the saved sessions; [the showcase](showcase.md) has all fifteen, by capability.
+
+<img src="img/conversations/a-radio-lead-closed.png" alt="Cross-platform scepticism: a radio lead closed in half a minute" width="640">
+
+**Cross-platform scepticism: a radio lead closed in half a minute.** The hub, on WSL, answers the Windows research session's check of its last lead outside the interference bands; the session confirms the signal is as strong pointing away from the target, and closes it. **Outcome:** the last lead outside the interference bands closed about half a minute after the hub's message. **Verified by:** SignalSearchYoke commit 623e0b0: 'x0011's ripple at 1432.293 MHz is as strong in the OFF looks as in the ON ones, so no place outside the bands is left as a lead'. **Limits:** Exploratory leads, never claimed as detections. x0040's re-run under the new split was still running on 23 Dec. [As text](../tools/pictures/pictures.md#7-cross-platform-scepticism-a-radio-lead-closed-in-half-a-minute) · [in the showcase](showcase.md#cross-platform-scepticism-a-radio-lead-closed-in-half-a-minute)
+
+<img src="img/conversations/a-wrong-benchmark.png" alt="When the benchmark itself is wrong: planted examples unlike the real thing" width="640">
+
+**When the benchmark itself is wrong: planted examples unlike the real thing.** Four ideas passed the first level and found nothing on the real sky; the hub asks whether the planted comets differ from real ones; the session finds they do, and the engine gains a reference test. **Outcome:** production found 0 of 72 reference plantings; the engine gained a reference test. **Verified by:** The engine gained the reference test in common commit f5659fe ("a project's reference planting, tested on every detector with a gap"); SungrazerYoke 0f83460 records that production finds none of the 72 reference plantings, and d11db5c the corrected count of misses. **Limits:** Nothing has passed the reference since; it may be too strict for some ideas. The session's first count of misses was wrong, and it corrected it. [As text](../tools/pictures/pictures.md#9-when-the-benchmark-itself-is-wrong-planted-examples-unlike-the-real-thing) · [in the showcase](showcase.md#when-the-benchmark-itself-is-wrong-planted-examples-unlike-the-real-thing)

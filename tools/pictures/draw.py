@@ -14,7 +14,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
-from build import LABEL, TURNS, title, turns
+from build import CUT, LABEL, TURNS, WIDTH, title, turns
+from notes import BETWEEN, REDACT
+from datetime import datetime
 from PIL import Image
 from rich import box
 from rich.console import Console
@@ -29,10 +31,8 @@ R = json.loads((HERE / "replies.json").read_text())
 THEME = Theme({"markdown.strong": "bold #fde68a", "table.header": "bold #7dd3fc", "markdown.item.bullet": "#7dd3fc"})
 
 
-WIDTH = {}  # characters across, by picture, where 100 squashes a table
 
-# Left out of a picture, and marked there with [...]: (how it starts, how it ends).
-CUT = {}
+
 
 
 class Left(Heading):
@@ -63,7 +63,12 @@ def words(text):
     return re.findall(r"[\w″°.,:%+-]*\w[\w″°%]*", text)
 
 
+
+
+
 def shown(i, reply):
+    for old, new in REDACT:
+        reply = reply.replace(old, new)
     if i not in CUT or CUT[i][0] not in reply:
         return reply
     first, last = CUT[i]
@@ -79,6 +84,10 @@ def ansi(i):
     for k, (turn, asked, reply) in enumerate(zip(turns(i), TURNS.get(i, [title[i]]), replies, strict=True)):
         if k:
             c.print()
+        if (i, k) in BETWEEN:   # editorial, in brackets and italics: never part of what was said
+            c.print(Text(f"[{BETWEEN[(i, k)]}]", style="italic #b8a9b3"), end="\n\n")
+        when = datetime.fromisoformat(turn["time"].replace("Z", "+00:00")).strftime("%-d %b %Y, %H:%M UTC")
+        c.print(Text(when, style="#8f7488"))
         if "before" in turn:
             c.print(Text(turn["before"], style="#b8a9b3"), end="\n\n")
         if asked:

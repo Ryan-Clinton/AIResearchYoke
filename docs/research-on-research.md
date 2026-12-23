@@ -47,3 +47,11 @@ so it adds nothing. A fair analysis fixes its outcome measure, cost measure and 
 before looking at the results.
 
 The design is in place and the records accumulate with every cell; the answer will come from them.
+
+## In practice
+
+Terminal-style reconstructions of real exchanges, redrawn word for word from the saved sessions; [the showcase](showcase.md) has all fifteen, by capability.
+
+<img src="img/conversations/a-negative-result-and-its-power.png" alt="A negative result, with what the test could and could not detect" width="640">
+
+**A negative result, with what the test could and could not detect.** The first trading campaign found no strategy worth taking further; the session works out how large an edge the test could see, and recommends no more model spending that weekend. **Outcome:** no strategy found, and the size of edge the test could have seen worked out. **Verified by:** Tradingbots commit c8ead8c: 'First live research cell: one refused, three tested, no candidate; what the bar can and cannot see'. **Limits:** The hub's request said 'Don't loosen the bar'; the session kept it on that instruction. It also found and reported three faults in the run. [As text](../tools/pictures/pictures.md#15-a-negative-result-with-what-the-test-could-and-could-not-detect) · [in the showcase](showcase.md#a-negative-result-with-what-the-test-could-and-could-not-detect)

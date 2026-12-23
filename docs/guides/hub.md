@@ -173,3 +173,19 @@ projects exist, and anything that reaches outside the computer. The rules for bo
 - The hub reads each project's jobs by running cj in its checkout; a Windows checkout read from WSL takes about a
   minute, so `hub status` and `hub report` read them in parallel.
 - The week's reading is only as fresh as the last `claude -p` call on the computer.
+
+## In practice
+
+Terminal-style reconstructions of real exchanges, redrawn word for word from the saved sessions; [the showcase](../showcase.md) has all fifteen, by capability.
+
+<img src="../img/conversations/agents-challenge-a-method.png" alt="Research agents criticising each other's method: the project rejects the hub's fix, then finds the flaw in its second design" width="640">
+
+**Research agents criticising each other's method: the project rejects the hub's fix, then finds the flaw in its second design.** The hub proposes a different control split; the project re-scores stored runs with the engine's own code, reproduces every recorded verdict as a check, and shows the change would swap which ideas fail. The hub builds a crossed split; the project finds it fails a sound idea at the current calibration and shows a stricter setting fixes it. **Outcome:** a proposed engine change rejected on evidence; the replacement corrected (calibration 0.08 to 0.04). **Verified by:** Commits d0dc20c and 1086205 (SungrazerYoke) exist and hold the analysis and the stored-score JSON. **Limits:** The re-judged ideas did not become discoveries (x0038 then failed the reference; x0051 and x0055 had no winter gap). With 10 held-out runs the crossed split can stop an idea but never confirm one is clean, as the session says. [As text](../../tools/pictures/pictures.md#4-research-agents-criticising-each-others-method-the-project-rejects-the-hubs-fix-then-finds-the-flaw-in-its-second-design) · [in the showcase](../showcase.md#research-agents-criticising-each-others-method-the-project-rejects-the-hubs-fix-then-finds-the-flaw-in-its-second-design)
+
+<img src="../img/conversations/hub-steers-a-project.png" alt="From the hub: the assumption to break is steering models to ideas that can't pay." width="640">
+
+**From the hub: the assumption to break is steering models to ideas that can't pay..** The hub reading a project's results and telling it that one of its own assumptions was wasting proposals; the project checking the arithmetic and changing it. **Outcome:** an assumption that could not pay replaced; the next proposal used the new one. **Verified by:** The 7.1 against 7.5 and the 10 over 16 pictures follow from 2.5 sigma times the square root of 8 and of 16. **Limits:** x0049 was the first proposal made under the new assumption. [As text](../../tools/pictures/pictures.md#2-from-the-hub-the-assumption-to-break-is-steering-models-to-ideas-that-cant-pay) · [in the showcase](../showcase.md#from-the-hub-the-assumption-to-break-is-steering-models-to-ideas-that-cant-pay)
+
+<img src="../img/conversations/too-early-to-say.png" alt="Too early to say if anything promising is coming out of this?" width="640">
+
+**Too early to say if anything promising is coming out of this?.** The hub asked for a verdict a week in: no breakthrough claimed, its own earlier statement corrected, and the radio leads put in proportion. **Outcome:** no breakthrough claimed; its own earlier statement corrected. **Verified by:** The 90% against 7% and 100% against 47% are the register's figures for x0015 at one planted strength. **Limits:** Both comet hypotheses it named (x0011, x0015) ended "no gap in ccor1-winter". The radio leads it discounted were all traced to known interference. [As text](../../tools/pictures/pictures.md#1-too-early-to-say-if-anything-promising-is-coming-out-of-this) · [in the showcase](../showcase.md#too-early-to-say-if-anything-promising-is-coming-out-of-this)

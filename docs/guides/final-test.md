@@ -341,3 +341,11 @@ python -m pytest tests/test_final.py
 | Planned power recorded | `test_freezing_records_the_planned_power` |
 | `overlaps` | `test_overlaps` |
 | Exposed units left out only if recorded before the test began | `test_exposed_units_are_left_out_only_if_recorded_before_the_test_began` |
+
+## In practice
+
+Terminal-style reconstructions of real exchanges, redrawn word for word from the saved sessions; [the showcase](../showcase.md) has all fifteen, by capability.
+
+<img src="../img/conversations/a-test-that-cannot-be-retried.png" alt="A confirmation test that cannot be retried" width="640">
+
+**A confirmation test that cannot be retried.** The engine's final test spends itself before any sealed data are read, so a crash cannot be retried; the trading project adopts it the same night, with its budget declared in advance. **Outcome:** a sealed test spends itself before reading data; a crash cannot buy a retry. **Verified by:** Tradingbots commits abe2e0c and 9d15fa0; research/final.py in AIResearchYoke ('a test is taken only by the process that began it'). **Limits:** No strategy has reached the final test. [As text](../../tools/pictures/pictures.md#14-a-confirmation-test-that-cannot-be-retried) · [in the showcase](../showcase.md#a-confirmation-test-that-cannot-be-retried)
