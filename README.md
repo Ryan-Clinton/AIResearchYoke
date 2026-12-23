@@ -109,10 +109,10 @@ The example project has nothing of astronomy in it: a row of sensors, with hand-
 
 ```bash
 git clone https://github.com/Ryan-Clinton/AIResearchYoke && cd AIResearchYoke
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-cd research && ../.venv/bin/python -m pytest          # a few minutes; includes the sandbox escape tests
-../.venv/bin/python engine.py --domain example/domain.py seed       # test the example's hand-made hypotheses
-../.venv/bin/python engine.py --domain example/domain.py register   # one line each: what was found
+python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
+cd research && python -m pytest                      # a few minutes; includes the sandbox escape tests
+python engine.py --domain example/domain.py seed       # test the example's hand-made hypotheses
+python engine.py --domain example/domain.py register   # one line each: what was found
 ```
 
 About 45 seconds for the seeds, sandboxed, with no credentials and no model calls. One should find a

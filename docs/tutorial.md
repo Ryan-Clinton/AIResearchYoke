@@ -4,10 +4,10 @@
 
 ```bash
 git clone https://github.com/Ryan-Clinton/AIResearchYoke && cd AIResearchYoke
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
 cd research
-../.venv/bin/python engine.py --domain example/domain.py seed
-../.venv/bin/python engine.py --domain example/domain.py register
+python engine.py --domain example/domain.py seed
+python engine.py --domain example/domain.py register
 ```
 
 About 45 seconds on a desktop, with every hypothesis's code in the sandbox. Nothing is asked of a model:
