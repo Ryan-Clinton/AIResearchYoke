@@ -48,16 +48,18 @@ This is the run's register (strengths are the planted things' signal-to-noise):
 
 What each part means:
 
-- **By strength**: the share of planted things each found, at the false rate both were held to. Each
-  threshold was set on calibration control runs so that at most `RATE` (10%) of them go over it.
+- **By strength**: the share of planted things each found, each at its own threshold. Both thresholds were
+  set by the same rule on the same calibration control runs, so that at most `RATE` (10%) of them go over
+  it: the same target, not a measured equal rate (that is what `false_rate` reports).
 - **gap [5.0]**: a strength where the detector finds at least half (`GAP_DETECTOR`, 0.5) and the
   baseline at most a fifth (`GAP_BASELINE`, 0.2). At 5.0 the drift detector finds 90% against the
   baseline's 3%. At 8.0 the baseline already finds 30%, so that is not a gap: the detector is better
   there, but the rule asks for something the project's method essentially cannot do.
 - **noisy_gap**: in the noisy class the spikes push the baseline's threshold up, so the gap is wider
   (5.0 to 16.0). `noisy` is tested only because the gap showed in `quiet`, the required class.
-- **independent_gap**: a second version of the idea, written from its words alone
-  (`signal_independent.py`), shows the same gap. In a live run a different model writes it.
+- **independent_gap**: planting code written a second time from the idea's words alone
+  (`signal_independent.py`); the detector shows the same gap on it. In a live run a different model writes
+  it. Only the planting is re-written, not the detector.
 - **false_rate insufficient**: the held-out controls are too few to show that the false rate is within
   10%. Showing it takes about 30 held-out runs with none over; six test blocks can't give that. The
   engine says "insufficient" rather than "passed". A real project sets enough blocks.

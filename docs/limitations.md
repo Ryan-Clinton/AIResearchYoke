@@ -10,7 +10,17 @@ What the engine and its tools do not do, or do not yet show. Each item says what
   discovery. That needs a candidate strong enough to freeze, and the sealed data to test it on.
 - **Whether memory helps is not yet measured.** The cells are designed to measure it, but too few
   comparable "full" against "none" requests exist to say. It needs more cells, and a pre-registered
-  analysis of them.
+  analysis of them (outcome measure, cost, model, task and cell, decided before looking). The comparison is
+  imperfect as built: some request kinds give the "none" side the parent's record they need, and earlier
+  proposals in a cell can shape later ones. Tradingbots runs every request with the register
+  (`MEMORY = "register"`), so only the other two deployments contribute. A finding that memory does not help
+  would be as useful as one that it does.
+- **The deployments do not exchange findings yet.** Publishing words-only findings to other projects
+  (`findings.jsonl`) is built and tested, but all three deployments run with `PUBLISH = False`.
+- **Exploring is not inference.** Each hypothesis is judged by fixed rules, but the data are reused across
+  many adaptive proposals, and a gap found that way is a lead. Counting what was tried lets a project raise
+  its bar (Tradingbots does); the generic gap rule does not adjust for it. Confirmation is the final test
+  on sealed data, which nothing has reached.
 - **Most false-rate verdicts are "insufficient".** Showing a false rate of 0.1 takes about 30 held-out runs
   with none over. Ten test blocks with two held-out arrangements each cannot give that, and the records
   say so rather than passing them. A project that wants verdicts needs more blocks per class.
@@ -23,8 +33,9 @@ What the engine and its tools do not do, or do not yet show. Each item says what
 
 ## The sandbox
 
-- **It is a set of tested walls, not a proof.** It hides a list of folders rather than building a
-  filesystem from an allowlist; the rest of the system (`/usr`, `/etc`) is readable. Python modules
+- **It is a set of tested walls, not a proof.** It hides every top-level folder but the system's own, so a checkout or data kept
+  anywhere outside `/usr`, `/etc`, `/lib`, `/sys`, `/dev` and `/proc` is out of reach; those system folders
+  stay readable whole. Python modules
   loaded before the hiding (`ctypes` among them) can be imported by code that gets past the guard. The
   tests show what such code can and cannot do; they cannot show what nobody thought to try.
 - **Known openings no test covers yet** ([reference/sandbox.md](reference/sandbox.md) has the detail):

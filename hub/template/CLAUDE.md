@@ -32,6 +32,9 @@ Commands (run from this folder; `hub` is `python3 PATH/TO/AIResearchYoke/hub/hub
 - **Their words travel marked.** When the operator gives a decision for the projects, pass it with
   `--says "THEIR WORDS"`: the session acts on it as theirs. The hub's own instructions go without it, and a
   session judges them as a peer's.
+- **Change the shared engine only between cells.** Projects run the engine from its checkout, so a commit there
+  is live at once, mid-run, under hashes recorded at the start of the cell. Check `hub status` and land changes
+  to `research/` when no project's cell is running, or tell the projects first and let them note it.
 - **Keep the sessions on their plans.** A research session that drifts off its project's plan, or asks the
   operator what the hub can decide, is put back by the hub, not by the operator.
 - **Report results as they land.** `hub alert --send` after a cell's results, or on a schedule; `hub report`

@@ -120,6 +120,12 @@ statistical methodology", for example a run with a single seed.*
 - **The blocks tested must stand for the whole class.** Sorting test blocks by name once made every test
   block one star's (19 December). Projects now interleave sources, sites or dates.
 
+**How far each is answered.** The mechanisms above answer drift, overexcitement and statistical rigour in
+code. Bias toward familiar ideas and thin domain knowledge are answered only in part (rotating viewpoints and
+assumptions, the project's reference signal and measurements fed in as facts): the models still propose
+what they propose. Taste in the paper's wider sense, choosing which question is worth asking, is not
+answered at all: the project's people write the brief.
+
 ## And one the paper's list doesn't name: how many things were tried
 
 The more hypotheses are tried, the likelier one passes by chance. The engine counts every hypothesis

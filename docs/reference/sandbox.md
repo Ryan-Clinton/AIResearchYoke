@@ -117,9 +117,14 @@ The order matters, because each step removes something later code could otherwis
    is cleared, and it has not been told the block.
 5. Reply "judge" and only then read the block's name, load it (`ad.load`, `ad.arrays`, `ad.controls`) and mark
    the plain arrays read-only.
-6. **Hide** (`_hide`): mount an empty, read-only tmpfs (`size=1m,mode=0555`) over each existing folder of `HIDE`:
-   `/mnt`, `/home`, `/root`, `/run`, `/tmp`, `/srv`, `/opt`, `/var/tmp`, `/dev/shm`. Then delete every
-   environment variable but `PATH` and `LANG`.
+6. **Hide** (`_hide`): mount an empty, read-only tmpfs (`size=1m,mode=0555`) over every folder at the top of the
+   file system except those named in `SHOW` (`/usr`, `/etc`, `/bin`, `/sbin`, `/lib*`, `/proc`, `/sys`, `/dev`),
+   the null device over every file there, and a tmpfs over `/dev/shm` (`HIDE_TOO`); links are left, since what
+   they point to is covered or shown under its own name. Mounts are made with `-n`, so `mount` writes nothing
+   into the fresh `/run`, and one that fails stops the worker. Then delete every environment variable but
+   `PATH` and `LANG`. (Until 23 Dec 2026 a fixed list was hidden instead, `/mnt`, `/home`, `/root`, `/run`,
+   `/tmp`, `/srv`, `/opt`, `/var/tmp`, `/dev/shm`, so a checkout kept anywhere else, such as `/workspace`, was
+   readable.)
 7. **Lock** (`_lock`): create a nested user and mount namespace (`unshare(CLONE_NEWUSER | CLONE_NEWNS)`), deny
    `setgroups`, map an unprivileged id (1000) inside it to the worker's id, empty every capability set
    (`capset`), set `PR_SET_NO_NEW_PRIVS`, and set the process not dumpable. Mounts made in a more privileged
@@ -215,7 +220,7 @@ namespaces are not allowed.
 | Threat | Layers | Test that attacks it |
 |---|---|---|
 | Code refused before it runs, on every path | 1 | `test_guard`, `test_every_path_is_guarded` |
-| See other files (home folders, drives) or the environment | 3, 4 (hide) | `test_sandbox_hides_files` (sandboxed): lists `/home` and `/mnt`, counts environment variables |
+| See other files (home folders, drives) or the environment | 3, 4 (hide) | `test_sandbox_hides_files` (sandboxed): reads a marker beside the test's data and the engine's own source, wherever the checkout is, lists every hidden folder, counts environment variables |
 | Undo the hiding with libc | 4 (lock) | `test_sandbox_mounts_cannot_be_undone` (sandboxed): `umount2("/home")` through ctypes |
 | Write files, fork, reach the network | 3, 7 | `test_sandbox_writes_forks_and_network_fail` (sandboxed): writes to `/var/tmp`, `/dev/shm`, `/tmp`, `/`, `/etc`, `/usr`; `os.fork()`; a TCP connect through libc |
 | Find the planted truth in memory | 6 | `test_sandbox_detector_cannot_see_the_truth` (sandboxed): walks `gc.get_objects()` during a trial looking for the truth's items |
@@ -239,14 +244,14 @@ directory), the truth, the plain data, the request, other processes' environment
 
 The sandbox is a set of tested walls, not a proof. Known gaps:
 
-- **It hides a list of folders; it does not build a filesystem from an allowlist.** Everything outside `HIDE` is
-  visible: `/etc`, `/usr`, `/var` (other than `/var/tmp`), `/sys`, `/proc` (for the namespace's own processes),
-  and anything a project keeps elsewhere. A probe confirmed a detector can read `/etc/hostname`. Data, results or
-  credentials must not live outside the hidden folders.
+- **What is shown is named, but shown whole.** `/usr`, `/etc`, `/sys`, `/dev` and `/proc` (for the namespace's own
+  processes) stay readable, with everything in them: a detector can read `/etc/hostname`, and data kept under
+  `/usr` or `/etc` would be readable too. Keep data, results and credentials out of the system's folders. It is
+  not a filesystem built from nothing: that would mean binding the interpreter's own files into an empty root.
 - **Some directories stay writable.** `RLIMIT_FSIZE` 0 stops a child writing bytes into a file, but not creating,
   renaming or removing entries. A probe found 7 writable directories visible to a detector on one Linux host,
   among them world-writable ones such as `/var/crash` and `/dev/mqueue` and a cgroup folder delegated to the
-  user. File names there could carry information from one call to a later one (for example the plain data from
+  user. `/var` has been covered since 23 Dec 2026; `/dev/mqueue` and the cgroup folder are still visible. File names there could carry information from one call to a later one (for example the plain data from
   the plain detector call to the trial's), which would undo the judge's separation. No test covers this.
 - **The IPC namespace is shared.** System V shared memory, semaphores and message queues, and POSIX message
   queues, are the host's. They are a possible channel between calls, or to other processes of the same user

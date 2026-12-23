@@ -107,6 +107,6 @@ None of these is an environment variable. Each is a module-level name; changing 
 | `CONTENDED_CPU`, `CONTENDED_WAIT_S` | 0.5, 60 | Code that runs out of wall-clock time while using under half its CPU limit is taken to have met a busy computer: the block is run once more after 60 s. |
 | `FORMAT` | 3 | The stored-result format; results of another format are run again. |
 
-`research/worker.py`: `HIDE` (the folders the sandbox empties), `MAX_TRUTH` (50 planted items), `MAX_DETECTIONS` (1000), `MAX_CALL_CHARS` (an answer of a project's own role, at most 1 000 000 characters as JSON).
+`research/worker.py`: `SHOW` (the top-level folders the sandbox leaves; every other is emptied) and `HIDE_TOO` (folders inside them emptied too), `MAX_TRUTH` (50 planted items), `MAX_DETECTIONS` (1000), `MAX_CALL_CHARS` (an answer of a project's own role, at most 1 000 000 characters as JSON).
 
 The per-project limits (`CALL_S`, `MEM_GB`, `OP_S`, `WORKERS`, `TEST_BLOCKS` and the rest) are domain settings: see [domain.md](domain.md).

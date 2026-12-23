@@ -297,7 +297,7 @@ def baseline(state, arrays_, key, changed):
   engine's overall `OP_S` wait.
 
 The baseline is scored the same way as a detector: its cut is set on its own control runs at the same
-rate, so the comparison is at the same false rate. So return **scored candidates**, not just the ones over
+rate, so the comparison is at the same target false rate. So return **scored candidates**, not just the ones over
 your production threshold: the engine sets the cut. A method that returns only a yes or no cannot be
 compared at a false rate.
 

@@ -36,7 +36,7 @@ References are to `research/engine.py` unless another file is named.
 
 | Record | Code files (role: function) | What is measured |
 |---|---|---|
-| `recovery` | `signal.py`: `plant`; `detector.py`: `detect` | whether the detector recovers, at the same false rate, plantings the project's own method misses (a gap) |
+| `recovery` | `signal.py`: `plant`; `detector.py`: `detect` | whether the detector recovers, each thresholded for the same target false rate, plantings the project's own method misses (a gap) |
 | `observation` | `measure.py`: `measure` | one number from the plain data, in the true arrangement less its mean over the control arrangements, with a bootstrap 95% interval |
 | `reasoning` | none | nothing: an argument, which a critic can make "argued" or "argued against", never "supported" |
 | a project's own kind | the roles named in the domain's `EXPERIMENTS` | whatever the project's `evaluate` function measures |
@@ -44,7 +44,8 @@ References are to `research/engine.py` unless another file is named.
 A recovery is the engine's main kind. It asks a specific question: is there something the project's
 method misses that this detector finds? The planting stands for the thing; the detector must find it
 knowing nothing of what was planted; the baseline is the project's own method, run on the same plantings;
-both are held to the same false rate on control arrangements of the same data.
+both are thresholded by the same rule, for the same target false rate, on control arrangements of the same
+data, and the rate each then shows on held-out controls is measured.
 
 An observation asks: does this property of the data differ between the true arrangement and the
 controls? It plants nothing.

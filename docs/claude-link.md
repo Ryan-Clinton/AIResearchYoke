@@ -5,9 +5,11 @@ session send a message to another: on the same machine, between the Linux (WSL) 
 Windows PC, or to another machine over ssh. The message is written straight into the target session's
 inbox. No model reads or relays it.
 
-The short guide beside the script, `agents/link/claude-link.md`, describes the installation it was
-written for. This page describes the tool in general, and says plainly where the code assumes that
-installation.
+It is a wrapper around Claude Code's own cross-session messaging (each session's inbox socket, and on Windows
+its named pipe): what it adds is finding a session by name, folder or process across the sides of a PC and
+other machines, the reply line, and refusing to guess between sessions. It is built for one operator's
+machines, or a team that trusts each other's: see [Security considerations](#security-considerations).
+This page describes the tool in general, and says plainly where the code assumes one installation.
 
 ## Why
 
@@ -237,6 +239,13 @@ Python traceback rather than a `claude-link:` line.
   (used for the forwarding step) sends text as given, header included. Any process that can write to an
   inbox can claim to be any session. Treat a message's sender line as a routing hint, not proof of
   identity, which is one reason a message is never the operator's approval.
+- **Delivered is not read.** "Posted to NAME" means the text reached the inbox. Whether the session has read
+  it, understood it or acted on it is known only from its reply or its work; a request that matters asks for a
+  reply, and the sender checks.
+- **One operator, or a team that trusts each other.** Across organisations, sender identity and the authority
+  a message carries would need authentication this tool does not have; within one operator's machines it
+  relies on the operating system's access control, and on the rule that a message is never the operator's
+  approval unless it carries the operator's own words, marked.
 - **The receiving session's own settings still apply**, because messages arrive as from another
   session. Keep those settings as strict as the session's work needs.
 - **Message text on Windows.** For a Windows target, the text is base64-encoded inside the PowerShell

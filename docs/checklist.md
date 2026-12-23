@@ -40,7 +40,7 @@ Status: done, open (with what it needs), or not applicable.
 | 3.2 | Worked case studies, successful and unsuccessful, traceable to register ids | done | [docs/results.md](results.md) case studies |
 | 3.3 | Discoveries, validated improvements, exploratory leads and infrastructure tests kept apart | done | results.md: none claimed as discovery; leads labelled exploratory |
 | 3.4 | What is unproven said plainly (memory's worth, the sandbox as walls not proof, no final test passed) | done | [results.md](results.md), [limitations.md](limitations.md), [reference/sandbox.md](reference/sandbox.md) "What is not protected" |
-| 3.5 | The production registers themselves readable by an outside reviewer | open | they live in the three project repositories (SungrazerYoke, SignalSearchYoke, Tradingbots), which are private; sharing them is the author's decision |
+| 3.5 | The production registers themselves readable by an outside reviewer | open | partly done: [evidence/](evidence/) holds five cases with their records (request, answer, code, measurements, verdict). The full registers live in the three project repositories: SignalSearchYoke's is public but most of its live results are not in tracked files; SungrazerYoke and Tradingbots are private. Sharing more is the author's decision |
 
 ## 4. Method and governance
 

@@ -1,119 +1,69 @@
 # AIResearchYoke
 
-**An AI research team that cannot fool itself.**
+**A domain-independent engine for AI-driven research that cannot fool itself.**
 
-Language models propose hypotheses about real data and write the code to test them. Code they cannot see
-or change decides what counts as evidence: thresholds set on controls, false rates measured on data held
-back, an independent rewrite that must reproduce the result, and the project's own reference signal as
-the last word. A team of Claude Code sessions runs it, one per project and a hub coordinating them, for
-weeks at a time.
+AIResearchYoke separates what a research field knows from the machinery of doing research. A project supplies
+its data, the method it already uses, and the controls that say what "nothing there" looks like. The engine
+supplies the rest: language models proposing hypotheses and writing the code to test them, a sandbox that
+runs that code blind to which data are controls, statistics and gates the models cannot see or change, a
+register that keeps every result (failures included) as memory for later proposals, and the operations that
+let a team of agent sessions run it for weeks across several projects.
 
-It has run on three real problems since 4 December 2026: faint comets in coronagraph images, radio
-technosignatures in Breakthrough Listen data, and trading strategies on disguised market data. **139
-entries tested (116 of them hypotheses the models wrote), every one kept, none claimed as a discovery,** because none has yet survived every gate.
-That is the point: the system's value is measured by what it refuses to believe.
+It has been exercised on three unrelated problems since 4 December 2026: faint comets in coronagraph
+images, radio technosignatures in telescope spectra, and trading strategies in disguised market data. The
+same engine served all three, with nothing of any subject in its code. **136 entries tested, 116 of them written by models, every one
+kept, none claimed as a discovery**: none has passed every gate, and the record shows exactly what stopped
+each.
 
 ![The hub's report: entries tested over time and what stopped each, across three projects](docs/img/hub-report.png)
 
-*The hub's own report on 23 December 2026, drawn from the three projects' registers.*
+*The hub's report on 23 December 2026, drawn from the three projects' registers.*
 
-## Why it exists
+## Three layers
 
-Trehan and Chopra, [Why LLMs Aren't Scientists Yet](https://arxiv.org/abs/2601.03315) (Lossfunk, 2026),
-ran four autonomous research attempts and named six failure modes: bias toward training-data defaults,
-implementation drift, memory and context degradation, overexcitement, insufficient domain intelligence,
-and weak scientific taste. Every one of them appeared here too, in daily use. The answer each time was
-the same: take the judgement away from the model and put it in code.
-[docs/failure-modes.md](docs/failure-modes.md) sets each failure mode against the mechanism that answers
-it and the incident that made it necessary.
+| Layer | What it is | Reusable on its own? |
+|---|---|---|
+| **The research engine** ([`research/`](research/)) | Hypotheses from models; experiments run sandboxed; thresholds on controls, false rates on held-out controls, independent plantings, a reference signal, a sealed final test; the register and its memory | Yes: it needs only Python, numpy and Linux |
+| **Agent operations** ([`jobs/`](jobs/), [`agents/`](agents/), [`hub/`](hub/)) | `cj` runs long jobs that outlive any session and wakes the agent when one needs it; `claude-link` carries messages between running sessions and machines; the hub coordinates projects, budget and stop/go | Yes: `cj` and `claude-link` have nothing to do with research |
+| **Governance** ([`agents/working-rules.md`](agents/working-rules.md), [docs/governance.md](docs/governance.md)) | Who decides what: the operator sets objectives and holds the outside effects; agents own the plan and its steps; another AI's review is judged, not obeyed | Yes: written for any operator |
 
-## What three weeks of it caught
+## What you can research
 
-| Deployment | Data | Looking for | Model hypotheses |
-|---|---|---|---|
-| Sungrazing comets | Coronagraph images (GOES-19 CCOR-1, SOHO LASCO) | faint comets the existing pipeline misses | 63 |
-| Radio technosignatures | Breakthrough Listen open spectra | narrowband signals a standard search misses | 40 |
-| Market strategies | Crypto candles, coin names and times disguised | an edge over random entry | 13 |
+Any problem with four things: data that come in **blocks**, a **baseline** method to beat, **controls** (the
+data rearranged so the sought thing cannot be there), and either a way to **plant** a known example or a
+**measure** to compare. Recovery (plant and detect) and observation are built in; a project can define its own
+kind of experiment, as the market project does for strategies scored against random entry.
 
-- **25 radio "leads" beat the standard search, and every one checked was traced to human interference**
-  (satellite navigation, air-route radar, Iridium, Globalstar) or to gain drift. A gap over a baseline is
-  easy to get; the gates after it are what matter.
-- **9 comet detectors won on comets they planted themselves and lost on the project's real reference
-  comets.** That gate was added on 18 December, after four such "wins" that would not have found one
-  more comet.
-- **Three changes to the engine's own controls came from results that looked too good**, each found by
-  checking a result rather than celebrating it, and every affected hypothesis was tested again.
-- **The best comet idea so far** (x0061) showed a gap in both seasons on its own plantings and in autumn
-  on the reference, and was stopped by the winter reference.
+[docs/what-you-can-research.md](docs/what-you-can-research.md) maps the four needs onto seismology,
+detector physics, epidemiology, engineering, climate records, security logs, genomics, chemistry and machine
+learning (illustrations, not deployments), and says plainly what does not fit: experiments in the physical
+world, problems with no baseline or controls, and choosing which question is worth asking.
 
-[docs/results.md](docs/results.md) has the counts and case studies.
+## Demonstrated across three domains
 
-## In its own words
+| Deployment | Data | Looking for | Baseline | Model hypotheses |
+|---|---|---|---|---|
+| Sungrazing comets | Coronagraph images (GOES-19 CCOR-1, SOHO LASCO) | faint comets the existing pipeline misses | the production pipeline | 63 |
+| Radio technosignatures | Breakthrough Listen open spectra | narrowband signals a standard search misses | the standard search | 40 |
+| Market strategies | Crypto candles, coin names and dates disguised | an edge over random entry | random entry | 13 |
 
-Redrawn from the saved sessions, word for word.
+What three weeks of them caught:
 
-![The hub asked whether anything promising is coming out: no breakthrough claimed, its own earlier statement corrected](docs/img/conversations/too-early-to-say.png)
+- **A detector that wins only on what its author planted.** Nine comet detectors beat the pipeline on comets
+  they planted themselves and found nothing on the project's reference comets. When a model argued the
+  reference was unfair (real comets have tails), the project measured the real missed comets: no tail. See
+  [evidence/comets-x0053](docs/evidence/comets-x0053/).
+- **A gap is where checking starts.** 25 radio hypotheses beat the standard search; every lead checked was
+  traced to human interference or to the receiver's gain drifting
+  ([radio-x0040](docs/evidence/radio-x0040/)).
+- **A positive number held to the right bar.** A strategy 5.1% ahead of random entry in rising markets, at
+  p = 0.12 where the bar for 17 strategies over 3 market classes is 0.00098
+  ([markets-x0013](docs/evidence/markets-x0013/)).
+- **Results that looked too good changed the engine.** Three times, checking a result (not celebrating it)
+  found a flaw in the controls; each was fixed in code and the affected hypotheses tested again.
 
-*12 December. Both comet hypotheses it named later failed their winter test; the radio leads it discounted
-were traced to interference.*
-
-![The hub tells a project that one of its assumptions is steering models to ideas that cannot pay; the project checks the arithmetic and changes it](docs/img/conversations/hub-steers-a-project.png)
-
-*21 December. The hub, reading the comet project's results, stops it wasting proposals on an assumption
-that could not pay. Pictures made with [tools/pictures](tools/pictures/).*
-
-## What it does
-
-Given a project's data and the method the project already uses on it (its **baseline**), the engine asks
-models for ideas the baseline would miss, and tests each idea as an experimental scientist would:
-
-- **Plants known examples** of what the idea proposes into real data, at a range of strengths, and
-  measures how many the model's detector finds against how many the project's own method finds, at the
-  same false rate, by the same rule.
-- **Sets every threshold on controls**: versions of the data that cannot contain the real thing (shuffled
-  times, mirrored images, wrong observation choices), defined by the project.
-- **Measures the false rate on separate held-out controls**, with exact Poisson bounds and a verdict of
-  "shown", "failed" or "insufficient". A threshold is never judged on the runs that set it.
-- **Requires an independent version**: a different model rewrites the idea from its description alone,
-  and the result must reproduce.
-- **Tests every candidate on the project's own reference signal**, so a detector that only finds shapes
-  it planted itself is stopped.
-- **Counts every hypothesis tried**, so the bar can rise with the number of attempts, and offers a single
-  final test per candidate on sealed data, under a budget declared in advance.
-- **Runs model-written code in a sandbox** (Linux user namespaces, no network, no files, no environment,
-  no threads) inside a judge process that is never told which data are controls. The tests attack it with
-  code written to escape.
-- **Keeps everything**: every hypothesis, its code, the exact request that produced it, every measurement
-  with the code hashes that made it. Failures are kept like successes, and later proposers read them.
-- **Measures whether that memory helps**: each batch asks every model the same task with and without the
-  register of past results.
-
-A model never writes or changes a threshold, a control, a gate or the final test. Its own account of its
-result is kept only if it matches the measurements, and is shown to later models as interpretation, never
-as a finding.
-
-## Run by a team of agents
-
-Each project is worked by its own Claude Code session, which knows that project's data, plan and code. One
-more session, the **hub**, coordinates them from a workspace of its own: the operator tells the hub to
-coordinate, and the hub tells each project's session when it may run live research, paces the shared
-subscription through its week, and is the one place to stop or start them all.
-
-```text
-hub status                 every project's session, jobs, pause and latest results
-hub spend                  the week used against its stop and pace; the month's API spend
-hub go all                 lift the pause and tell each project's session it may run
-hub stop all               pause every project's model calls and tell each session to stop cleanly
-hub report --pdf week.pdf  a self-contained report of what has happened, as HTML and PDF
-hub serve                  the same report as a local website
-hub alert --send           a digest of new results to a phone or inbox
-```
-
-Stopping is mechanical, not a request: `hub stop` writes a pause that the model layer checks before every
-call, so a paused project's next call is refused whatever its session does. The sessions talk through
-[`claude-link`](docs/claude-link.md), run their cells as [`cj`](docs/cj.md) jobs that outlive any session,
-and follow one set of [working rules](agents/working-rules.md). The setup, with a workspace template to copy,
-is in [Running several projects from one hub](docs/guides/hub.md).
+[docs/evidence/](docs/evidence/) holds five cases as the engine kept them: the request, the model's answer, its
+code, every measurement, and why it was stopped. [docs/results.md](docs/results.md) has the counts.
 
 ## Try it
 
@@ -125,12 +75,10 @@ python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
 cd research
 python engine.py --domain example/domain.py seed       # about 45 s, sandboxed
 python engine.py --domain example/domain.py register
-python -m pytest                                       # a few minutes, including the sandbox escape tests
 ```
 
 The example is a row of 512 sensors with noise and interference, and three hand-written hypotheses. One
-proposes faint things moving along the row, which the example's own method cannot see in any single
-reading:
+proposes faint things moving along the row, which the example's own method cannot see in any single reading:
 
 ```
 seed_drift: gap, leads (exploratory) (gap at [5.0]), 29 s
@@ -138,12 +86,90 @@ seed_nothing: no gap, 6 s
 seed_single: no gap, 6 s
 ```
 
-and the register (trimmed) shows why: at strength 5.0 the drift detector finds 90% of the planted things
-against the method's 3%, at a false rate held the same for both, and an independently written version of
-the idea finds the same gap.
+At strength 5.0 the drift detector finds 90% of the planted things against the method's 3%, each thresholded
+on controls for the same target false rate, and it finds independently written plantings too. It stays
+*exploratory*: its held-out control runs are too few to show that its false rate is within the target, and the
+engine says "insufficient" rather than rounding it up. The other two hypotheses are controls on the engine itself.
+[docs/getting-started.md](docs/getting-started.md) explains every number. Every suite runs on each push
+([.github/workflows/tests.yml](.github/workflows/tests.yml)).
 
-The other two are controls on the engine itself, and find nothing new.
-[docs/getting-started.md](docs/getting-started.md) explains every number.
+## How a hypothesis is tested
+
+- **Known examples are planted** into real data, at a range of strengths, and the model's detector is compared
+  with the project's own method on the same plantings.
+- **Every threshold is set on controls**, for a target false rate, by the same rule for detector and baseline.
+- **The false rate is measured on held-out controls**, with exact Poisson bounds, and judged "shown", "failed"
+  or "insufficient". Calibrating to the same target is not the same as firing equally often, so the measured
+  rate is reported, not assumed.
+- **Independent plantings**: a second model writes its own planting code from the idea's description alone,
+  and the detector must still show the gap on it. This guards against a detector tuned to its author's own
+  plantings; the detector itself is not re-written, so it is not an independent replication of the experiment.
+- **The project's reference signal**, modelled on the real thing, stops a detector that only finds the shapes
+  it imagined.
+- **Every hypothesis tried is counted**, so a project's bar can rise with the number of attempts. Gaps found
+  while exploring are leads, not inference: confirmation is a single final test per candidate on sealed data,
+  under a budget declared in advance ([final-test.md](docs/guides/final-test.md)).
+- **Model-written code runs in a sandbox**: Linux namespaces, no network, nothing of the file system but the
+  system's own folders, no environment, a judge process never told which data are controls. The tests attack
+  it with code written to escape.
+- **Everything is kept**: every hypothesis, its code, the exact request that produced it, every measurement
+  with the code hashes that made it. Later proposers read the failures too.
+- **Whether that memory helps is an experiment**: each batch asks every model the same task with and without
+  the register. The design is in place; the answer is not in yet.
+
+A model never writes or changes a threshold, a control, a gate or the final test. Its own account of a result
+is shown to later models only if the outcome and gap it states match the measurements, and then as
+interpretation, never as a finding.
+
+## Run by a team of agents
+
+Each project is worked by its own Claude Code session, which knows that project's data, plan and code. One
+more session, the **hub**, coordinates them: it tells each project's session when it may run live research,
+paces the shared subscription through its week, and is the one place to stop or start them all.
+
+```text
+hub status                 every project's session, jobs, pause and latest results
+hub spend                  the week used against its stop and pace; the month's API spend
+hub go all                 lift the pause and tell each project's session it may run
+hub stop all               pause every project's model calls and tell each session to stop cleanly
+hub report --pdf week.pdf  a self-contained report of what has happened, as HTML and PDF
+hub serve                  the same report as a local website
+hub alert --send           a digest of new results to a phone or inbox
+```
+
+Stopping is mechanical: `hub stop` writes a pause that the model layer checks before every call, so a paused
+project's next call is refused whatever its session does. The setup, with a workspace template to copy, is in
+[Running several projects from one hub](docs/guides/hub.md).
+
+Two real exchanges, redrawn word for word from the saved sessions:
+
+![The hub asked whether anything promising is coming out: no breakthrough claimed, its own earlier statement corrected](docs/img/conversations/too-early-to-say.png)
+
+*12 December. Both comet hypotheses it named later failed their winter test; the radio leads it discounted
+were traced to interference.*
+
+![The hub tells a project that one of its assumptions is steering models to ideas that cannot pay; the project checks the arithmetic and changes it](docs/img/conversations/hub-steers-a-project.png)
+
+*21 December. The hub, reading the comet project's results, stops it spending proposals on an assumption that
+could not pay. Pictures made with [tools/pictures](tools/pictures/).*
+
+## Why it exists, and what else is out there
+
+Trehan and Chopra, [Why LLMs Aren't Scientists Yet](https://arxiv.org/abs/2601.03315) (2026), ran four
+autonomous research attempts and named six failure modes: bias toward training-data defaults, implementation
+drift, memory and context degradation, overexcitement, insufficient domain intelligence, and weak scientific
+taste. Each appeared here too, in daily use. The answer each time was the same: take the judgement of evidence
+away from the model and put it in code. [docs/failure-modes.md](docs/failure-modes.md) sets each failure mode
+against the mechanism that answers it, and says which are only partly answered (taste is not).
+
+Other systems go further in other directions. Sakana's AI Scientist
+([Lu et al., 2024](https://arxiv.org/abs/2408.06292)) runs machine-learning research end to end, to the paper;
+Google's AI co-scientist ([Gottweis et al., 2025](https://arxiv.org/abs/2502.18864)) generates and ranks
+hypotheses for scientists to test; Coscientist ([Boiko et al., Nature, 2023](https://doi.org/10.1038/s41586-023-06792-0))
+plans and runs chemistry on laboratory hardware. AIResearchYoke does less of the scientist's job than any of
+them: it does not choose the question, read the literature or write the paper. What it does is narrower and
+mechanical: hold every model-proposed idea to the same controls, false rates and gates, keep every result,
+and keep a team of agents doing that for weeks.
 
 ## How it fits together
 
@@ -183,10 +209,10 @@ flowchart LR
 
 | Start | Build | Look up | Operate |
 |---|---|---|---|
-| [Getting started](docs/getting-started.md) | [A new domain](docs/guides/new-domain.md) | [Domain settings](docs/reference/domain.md) | [Governance](docs/governance.md) |
+| [What you can research](docs/what-you-can-research.md), [Getting started](docs/getting-started.md) | [A new domain](docs/guides/new-domain.md) | [Domain settings](docs/reference/domain.md) | [Governance](docs/governance.md) |
 | [Concepts](docs/concepts.md) | [Live runs](docs/guides/live-runs.md) | [Adapter](docs/reference/adapter.md) | [cj](docs/cj.md) |
 | [Failure modes](docs/failure-modes.md) | [The final test](docs/guides/final-test.md) | [Hypotheses](docs/reference/hypotheses.md) | [claude-link](docs/claude-link.md) |
-| [Results](docs/results.md) | [The hub](docs/guides/hub.md), [several projects](docs/guides/multi-project.md) | [Statistics](docs/reference/statistics.md) | [Hooks](docs/hooks.md) |
+| [Results](docs/results.md), [Evidence](docs/evidence/) | [The hub](docs/guides/hub.md), [several projects](docs/guides/multi-project.md) | [Statistics](docs/reference/statistics.md) | [Hooks](docs/hooks.md) |
 | [Design decisions](docs/design-decisions.md) | | [Sandbox](docs/reference/sandbox.md) | [Architecture](docs/architecture.md) |
 | [Limitations](docs/limitations.md) | | [CLI](docs/reference/cli.md), [Records](docs/reference/records.md), [Configuration](docs/reference/configuration.md) | |
 

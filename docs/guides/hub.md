@@ -65,13 +65,27 @@ call is refused before it is sent, whatever its session does.
 | `link` | claude-link's path, if it is not this checkout's `agents/link/claude-link` |
 | `projects[].name` | the domain's `NAME` (the name its model calls are logged and paused under; case is ignored) |
 | `projects[].checkout` | the project's folder; a Windows path is read through `/mnt/X` from WSL |
-| `projects[].where` | the place claude-link lists its session at (`wsl`, `windows`, `laptop`) |
+| `projects[].where` | the place claude-link lists its session at: this machine's name (see One computer), `wsl` or `windows` on a Windows PC, or another machine's ssh alias |
 | `projects[].session` | the start of its research session's name: needed when more than one session is open in the folder, since the hub never guesses which to message |
 | `projects[].register` | the register's path inside the checkout (the domain's `OUT/register.jsonl`) |
 | `projects[].when` | the project's own rule on when it may run, shown in `hub status` and sent with go |
 | `notify` | the alert command: a list, given the digest on standard input |
 
 The hub file is found from `--hub`, then `$HUB_FILE`, then `./hub.json`, then `./research/hub.json`.
+
+### One computer
+
+Nothing needs a second machine or Windows. On one Linux computer, give the machine a name for claude-link in
+`~/.config/claude-link.json`:
+
+```json
+{"here": "local", "places": []}
+```
+
+and give every project `"where": "local"` in `hub.json`. `claude-link list local` and `hub sessions` then show
+the sessions on this computer, and the budget, pause and queue are this computer's state folder. The
+components stay optional: the engine runs without the hub, `cj` or `claude-link`, and `cj` and `claude-link`
+run without the engine.
 
 ## Day to day
 
@@ -139,7 +153,14 @@ a pause on all: it says so.
 ## What the hub may and may not decide
 
 The hub decides the order and timing of live research within the budget, what each project's session is told,
-and when to report. The operator decides the budget itself (raising the weekly stop or the monthly cap), which
+and when to report. The budget is enforced where the model calls are made: the call log, the queue, the pause and the API ledger
+live in one state folder (`RESEARCH_STATE`, by default per computer, shared between WSL and Windows on one PC).
+Projects on another computer keep their own unless that folder is shared with them; messages between machines
+do not make one budget. The weekly reading itself comes from the subscription, so it is the same everywhere.
+The hub changes the shared engine only between cells: a commit to its checkout is live at once in every
+project that runs from it.
+
+The operator decides the budget itself (raising the weekly stop or the monthly cap), which
 projects exist, and anything that reaches outside the computer. The rules for both are in
 [governance](../governance.md); the hub's own instructions are `hub/template/CLAUDE.md`.
 

@@ -75,7 +75,8 @@ those tried; one that ran on any block is, whatever happened after.
 
 Model-written code runs in `worker.py`, started in `/` with an allowlisted environment, inside Linux
 user, mount, network and PID namespaces (`unshare`). Before any of the hypothesis's code is named to it,
-the worker hides home folders, drives, `/tmp`, `/var/tmp` and `/dev/shm`, then locks the hiding in a
+the worker hides every folder at the top of the file system but the system's own (`/usr`, `/etc`, `/lib`,
+`/proc`, `/sys`, `/dev`), and `/dev/shm`, then locks the hiding in a
 nested namespace with an unprivileged id and no capabilities. Each call of the hypothesis's code runs in
 a child that cannot write a file, fork or start a thread, and that reaches only its own pipes. Code whose
 answer is scored (the detector) runs in children of a judge process, forked before the block was named,
