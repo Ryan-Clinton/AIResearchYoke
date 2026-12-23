@@ -24,7 +24,9 @@ def controls(state):
 
 def view(state, arrays_, key):
     r = arrays_[0]
-    return {"readings": r if key is None else r[list(key)]}
+    # a fresh array for every arrangement, the true one too: handing back the read-only original for the true
+    # arrangement alone would let a detector tell it from a control by its `flags.writeable`
+    return {"readings": np.array(r if key is None else r[list(key)], copy=True)}
 
 
 def planted(obj):

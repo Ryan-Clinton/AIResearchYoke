@@ -117,6 +117,25 @@ def test_begin_spends_the_test_before_any_data_are_read(tmp_path):
         ft.test("a", CAND, [("m1", 1.0), ("m2", 2.0)], "x")
 
 
+def test_a_begun_test_is_taken_only_by_the_process_that_began_it(tmp_path):
+    """A run that died after `begin` (and may have read the sealed data) leaves the test spent: another process,
+    a rerun, cannot take it. A ledger begun before `began_by` was recorded behaves as before."""
+    path = tmp_path / "ledger.json"
+    ft = final.FinalTest(path, families=5, alpha=0.05)
+    ft.freeze("a", CAND)
+    ft.begin("a", CAND)
+    led = json.loads(path.read_text())
+    assert led["families"]["a"]["began_by"] == final._process()
+    led["families"]["a"]["began_by"] = "another-host:1"
+    path.write_text(json.dumps(led))
+    with pytest.raises(final.Refused, match="another process .* spent"):
+        ft.test("a", CAND, [("m1", 1.0), ("m2", 2.0)], "x")
+    assert json.loads(path.read_text())["families"]["a"]["began"]           # still recorded as begun
+    del led["families"]["a"]["began_by"]
+    path.write_text(json.dumps(led))
+    assert ft.test("a", CAND, [("m1", 1.0), ("m2", 2.0), ("m3", 1.5)], "x")["n"] == 3
+
+
 def test_power_matches_a_simulation_and_scipy():
     st = pytest.importorskip("scipy.stats")
     for d, n, level in ((0.5, 12, 0.01), (0.0667, 460, 0.01), (0.3, 40, 0.05 / 5)):

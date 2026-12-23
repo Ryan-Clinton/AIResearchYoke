@@ -15,12 +15,13 @@ agent sessions work as a team: `cj` (persistent jobs) and `claude-link` (message
 1. [README.md](README.md): what is built, what has been shown.
 2. [docs/failure-modes.md](docs/failure-modes.md): the problems it answers, mapped to Trehan and Chopra
    (2026), each with the code that answers it.
-3. [docs/tutorial.md](docs/tutorial.md): run the example, read its output, write a domain of your own.
+3. [docs/getting-started.md](docs/getting-started.md): run the example and read its output; then [docs/guides/new-domain.md](docs/guides/new-domain.md) to write a domain of your own.
 4. [docs/results.md](docs/results.md): what three real projects got from it, failures included.
-5. [docs/architecture.md](docs/architecture.md), then [research/README.md](research/README.md) (the full
-   reference: every setting, every design decision, what is tested and what is not).
-6. [agents/README.md](agents/README.md): how the agent sessions are organised, and which safeguards are
-   code and which are rules.
+5. [docs/guides/hub.md](docs/guides/hub.md): how it is run, with one session a project and a hub session
+   coordinating them; then [docs/governance.md](docs/governance.md) for who decides what, and which
+   safeguards are code and which are instructions.
+6. [docs/architecture.md](docs/architecture.md) and [docs/README.md](docs/README.md), the index of the full
+   reference: every setting, record, command and test.
 
 ## Run something (about five minutes, no credentials, no model calls)
 
@@ -38,7 +39,7 @@ forbids user namespaces (some containers do), the tests say so; `RESEARCH_EXAMPL
 code that way.
 
 What you should see: `drift` finds a gap (it finds faint moving things the example's own method misses)
-confirmed by its independent version; `single` and `nothing` find no gap. [docs/tutorial.md](docs/tutorial.md)
+confirmed by its independent version; `single` and `nothing` find no gap. [docs/getting-started.md](docs/getting-started.md)
 explains each number.
 
 ## Where to verify claims
@@ -64,11 +65,11 @@ explains each number.
   wrong, measure it from stored scores and propose the change, as the projects here have done
   (docs/results.md shows three such changes).
 - `cj` and `claude-link` act on the machine and on other sessions. Use them on your own setup; they are
-  documented in [jobs/README.md](jobs/README.md) and [agents/link/claude-link.md](agents/link/claude-link.md).
+  documented in [docs/cj.md](docs/cj.md) and [docs/claude-link.md](docs/claude-link.md).
 
 ## What is not here
 
-The three production projects' domains, adapters and registers live in their own private repositories.
-The numbers in docs/results.md are counted from those registers. The working rules in
-`agents/working-rules.md` are one person's, written for his sessions; [agents/README.md](agents/README.md)
-separates the reusable pattern from them.
+The three production deployments' domains, adapters and registers live in their own repositories,
+which are not public. The numbers in docs/results.md are counted from those registers.
+`agents/working-rules.md` is written to be adopted as it stands: "the operator" is whoever directs your
+sessions; [docs/governance.md](docs/governance.md) explains each rule.

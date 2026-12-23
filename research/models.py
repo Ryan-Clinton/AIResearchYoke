@@ -1,11 +1,11 @@
 """Asking a model, for every project's engine, under two limits shared by all of them:
 
-- `claude -p` (Ryan's subscription): no call once the newest reading of the subscription's week is at
+- `claude -p` (the operator's subscription): no call once the newest reading of the subscription's week is at
   WEEKLY_STOP or over. The reading is the account's own (every project and chat), carried by each call's
   stream, so the newest one from any project is the one that counts. Calls go one at a time on the computer,
   every project's (a queue: the lock QUEUE), and each is checked inside it, after the one before brought its
-  reading: the stop can be passed only by the one call that crosses it (and by Ryan's own use, which no engine
-  sees; 0.75 leaves a quarter of the week for that). Ryan may raise it for the rest of one week (`python
+  reading: the stop can be passed only by the one call that crosses it (and by the operator's own use, which no engine
+  sees; 0.75 leaves a quarter of the week for that). The operator may raise it for the rest of one week (`python
   models.py raise-stop 0.9`): kept in STOP_FILE with the week's reset, after which WEEKLY_STOP holds again.
 - the Anthropic API: a call's most possible cost is reserved under a lock before it is sent, and settled with
   its real cost after; no reservation is made that could take this calendar month's spend, every project's,
@@ -60,8 +60,9 @@ BLANK = STATE / "blank"     # `claude -p` runs here, away from any project's mem
 LEASE_S = 120           # a lock whose holder has not renewed it for this long is taken as abandoned
 RENEW_S = 20
 WEEKLY_STOP = 0.75
-STOP_FILE = STATE / "weekly-stop.json"     # a stop Ryan set for the rest of one week: {"stop", "until", "set"}
+STOP_FILE = STATE / "weekly-stop.json"     # a stop the operator set for the rest of one week: {"stop", "until", "set"}
 MONTHLY_CAP_USD = 100.0
+PAUSE_FILE = STATE / "pause.json"   # research paused from the hub: {"projects": ["*"] or names, "why", "by", "utc"}
 PRICES = {     # $ a million tokens: input, output, cache read, cache write (5 minutes); November 2026
     "claude-opus-5-5": (4.0, 20.0, 0.20, 5.0),
     "claude-sonnet-5-5": (2.0, 10.0, 0.10, 2.5),
@@ -177,7 +178,7 @@ def weekly_reading(rows=None):
 
 
 def weekly_stop(now=None):
-    """The stop in force: one Ryan set for this week (until the week's reset), else WEEKLY_STOP."""
+    """The stop in force: one the operator set for this week (until the week's reset), else WEEKLY_STOP."""
     try:
         got = json.loads(STOP_FILE.read_text(encoding="utf-8"))
         if (now or time.time()) < float(got["until"]):
@@ -188,7 +189,7 @@ def weekly_stop(now=None):
 
 
 def raise_stop(stop):
-    """Ryan's word only: the stop for the rest of the current week, back to WEEKLY_STOP at its reset."""
+    """The operator's word only: the stop for the rest of the current week, back to WEEKLY_STOP at its reset."""
     if not WEEKLY_STOP <= stop < 1:
         raise ValueError(f"a stop from {WEEKLY_STOP} to under 1, not {stop}")
     with locked():
@@ -217,6 +218,49 @@ def weekly_ok(stop=None):
                       f"{time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(last[1]))}. {ONLY_RESEARCH}")
 
 
+def paused(project):
+    """Why research calls for this project are paused, or None. The hub (hub/hub.py) writes the pause; a project
+    named in it, or "*", makes no model call until it is lifted. Names compare without case (a domain's NAME)."""
+    try:
+        p = json.loads(PAUSE_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    names = {str(n).lower() for n in p.get("projects", [])}
+    if "*" in names or str(project).lower() in names:
+        return f"research is paused ({p.get('why') or 'no reason given'}; {p.get('by') or 'the hub'}, {p.get('utc')})"
+    return None
+
+
+def set_pause(projects, why="", by=""):
+    """Pause research calls for these projects ("*" for all), adding to any pause in force. Returns the names now
+    paused."""
+    with locked():
+        try:
+            p = json.loads(PAUSE_FILE.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            p = {"projects": []}
+        names = sorted({*p.get("projects", []), *projects})
+        PAUSE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        PAUSE_FILE.write_text(json.dumps({"projects": names, "why": why, "by": by, "utc": _now()}), encoding="utf-8")
+        return names
+
+
+def lift_pause(projects):
+    """Lift the pause for these projects ("*" lifts it for all). Returns the names still paused."""
+    with locked():
+        try:
+            p = json.loads(PAUSE_FILE.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        drop = {str(n).lower() for n in projects}
+        names = [] if "*" in drop else [n for n in p.get("projects", []) if str(n).lower() not in drop]
+        if names:
+            PAUSE_FILE.write_text(json.dumps({**p, "projects": names}), encoding="utf-8")
+        else:
+            PAUSE_FILE.unlink(missing_ok=True)
+        return names
+
+
 def _last_window(name):
     return next((c[name] for c in reversed(_rows()) if c.get("generator") == "claude" and c.get(name)), None)
 
@@ -228,6 +272,9 @@ def call_claude(text, project, model=None, stop=None, tools="", budget_usd=None,
     for attempt in range(3):
         try:
             with locked(QUEUE, wait_s=QUEUE_WAIT_S):
+                why = paused(project)
+                if why:
+                    raise Refused(f"{why}. {ONLY_RESEARCH}")
                 weekly_ok(stop)
                 return _claude_once(text, project, model, tools, budget_usd)
         except RuntimeError:
@@ -240,8 +287,8 @@ def call_claude(text, project, model=None, stop=None, tools="", budget_usd=None,
 
 
 def _claude_once(text, project, model, tools, budget_usd):
-    # --safe-mode: none of the machine's CLAUDE.md, plugins, hooks or output styles reach the answer (Ryan's
-    # explanatory style once put an Insight box in every proposal); the subscription's sign-in is kept.
+    # --safe-mode: none of the machine's CLAUDE.md, plugins, hooks or output styles reach the answer (an
+    # explanatory output style once put an Insight box in every proposal); the subscription's sign-in is kept.
     cmd = ["claude", "-p", "--safe-mode", "--tools", tools, "--no-session-persistence", "--output-format",
            "stream-json", "--verbose"]
     if tools:
@@ -251,8 +298,11 @@ def _claude_once(text, project, model, tools, budget_usd):
     if budget_usd:
         cmd += ["--max-budget-usd", str(budget_usd)]
     BLANK.mkdir(parents=True, exist_ok=True)
-    got = subprocess.run(cmd, input=text, capture_output=True, text=True, encoding="utf-8", timeout=1800, cwd=BLANK,
-                         creationflags=NO_WINDOW)
+    try:
+        got = subprocess.run(cmd, input=text, capture_output=True, text=True, encoding="utf-8", timeout=1800,
+                             cwd=BLANK, creationflags=NO_WINDOW)
+    except subprocess.TimeoutExpired:      # a failed call like any other: the run goes on to the next request
+        raise RuntimeError("claude -p gave no answer in 30 minutes") from None
     reply, windows = {}, {}
     for line in got.stdout.splitlines():
         try:
@@ -293,7 +343,11 @@ def spent_this_month(rows=None):
 
 
 def reserve(project, amount, cap=MONTHLY_CAP_USD):
-    """The reservation's id, made under the lock only if the month's spend with it stays within the cap."""
+    """The reservation's id, made under the lock only if the month's spend with it stays within the cap and the
+    project's research is not paused."""
+    why = paused(project)
+    if why:
+        raise Refused(f"{why}. {ONLY_RESEARCH}")
     with locked():
         spent = spent_this_month()
         if spent + amount > cap:
@@ -346,7 +400,10 @@ def other_model(model):
 if __name__ == "__main__":
     import sys as _sys
     if len(_sys.argv) == 3 and _sys.argv[1] == "raise-stop":
-        until = raise_stop(float(_sys.argv[2]))
+        try:
+            until = raise_stop(float(_sys.argv[2]))
+        except (ValueError, Refused) as err:
+            _sys.exit(f"raise-stop: {err}")
         print(f"weekly stop {float(_sys.argv[2]):.0%} until {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(until))}, "
               f"then {WEEKLY_STOP:.0%}")
     else:

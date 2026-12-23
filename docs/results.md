@@ -5,7 +5,7 @@ model's hypothesis, a project's hand-written seed, or a re-test of either under 
 passed a final test on sealed data. The value so far is in what the engine has refused to call a result,
 and in what the projects learned about their own data along the way.
 
-## SungrazerYoke: 73 entries, 63 model hypotheses (live since 5 December 2026)
+## Sungrazing comets (SungrazerYoke): 73 entries, 63 model hypotheses (live since 5 December 2026)
 
 Goal: faint sungrazing comets in coronagraph pictures that the project's own pipeline misses.
 
@@ -26,7 +26,7 @@ Ideas that stack many pictures win on comets the pipeline already finds. The ref
 The strongest so far, x0061 (22 December), showed a gap in both seasons on its own plantings and in
 autumn on the reference, and was stopped by the winter reference.
 
-## SignalSearchYoke: 44 entries, 40 model hypotheses (live since 11 December 2026)
+## Radio technosignatures (SignalSearchYoke): 44 entries, 40 model hypotheses (live since 11 December 2026)
 
 Goal: narrowband radio signals in Breakthrough Listen's open data that a standard search misses.
 
@@ -47,7 +47,7 @@ arrangements were wrong (18 December), that thresholds set on one star's blocks 
 (9 of 24 against 3 of 136 for x0036). Each changed the engine or the project's settings, and the affected
 hypotheses were tested again.
 
-## Tradingbots: 19 entries, 13 model hypotheses (built 11 December 2026)
+## Market strategies (Tradingbots): 19 entries, 13 model hypotheses (built 11 December 2026)
 
 Goal: trading strategies with an edge over random entry, on quarters of market data with coin names,
 times and price levels hidden.
@@ -86,7 +86,7 @@ spent on tails.
 
 **SungrazerYoke x0055: a false-rate failure that exposed a flaw in the controls.** A gap on point comets,
 but 6 of 20 held-out control runs over the threshold: failed. Two other hypotheses failed the same way.
-The coordinator asked for a re-judgement from stored scores, which showed the arrangement split itself
+The coordinating session asked for a re-judgement from stored scores, which showed the arrangement split itself
 was the problem: thresholds set on some control arrangements, judged on others. A block split was tried
 on stored scores and failed in a different way (with ten blocks, the halves differ by a standard
 deviation). The engine gained a crossed split, and at a stricter calibration rate all three passed the

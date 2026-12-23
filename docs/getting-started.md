@@ -1,4 +1,4 @@
-# Tutorial: run the example, read its result, write your own domain
+# Getting started: run the example and read its result
 
 ## 1. Run it
 
@@ -10,7 +10,7 @@ python engine.py --domain example/domain.py seed
 python engine.py --domain example/domain.py register
 ```
 
-About 45 seconds on a desktop, with every hypothesis's code in the sandbox. Nothing is asked of a model:
+About 45 seconds on an ordinary desktop computer, with every hypothesis's code in the sandbox. Nothing is asked of a model:
 `seed` tests the hypotheses a project wrote by hand (`example/seeds/`), the same way a model's would be
 tested. Everything is written to `.cache/research-example/` in the repository.
 
@@ -76,42 +76,24 @@ Every number above is in `.cache/research-example/ledger.jsonl` with the SHA-256
 it. Run `seed` again and it reuses every stored block, since nothing changed. Edit a seed's detector and
 only that seed's trials rerun.
 
-## 4. Writing your own domain
+## 4. Where next
 
-A project gives two files. Start by copying `example/domain.py` and `example/adapter.py`.
-
-**The adapter** runs inside the sandbox. It defines:
-
-| Function | Does |
+| To | Read |
 |---|---|
-| `load(block)` | reads one block of your data from its folder into a state |
-| `arrays(state)` | the arrays a hypothesis may plant into |
-| `controls(state)` | the wrong arrangements: each destroys what a real thing would have and keeps the rest (shuffled times, mirrored images, wrong ON/OFF choices) |
-| `view(state, arrays, key)` | what a detector sees, for the true arrangement (`key` None) or a control. It must not reveal which |
-| `planted(obj)`, `truth(value)` | what a planting changed, and its list of planted things, checked |
-| `hit(item, detection)` | whether a detection lies on a planted thing |
-| `baseline(state, arrays, key, changed)` | your own method, returning scored candidates |
-| `verify(...)` (optional) | that a planting changed only what it said it planted |
+| Learn the vocabulary used everywhere else | [concepts.md](concepts.md) |
+| Build a domain for your own data | [guides/new-domain.md](guides/new-domain.md) |
+| Look up a setting | [reference/domain.md](reference/domain.md) |
+| Write the adapter | [reference/adapter.md](reference/adapter.md) |
+| Ask models for hypotheses | [guides/live-runs.md](guides/live-runs.md) |
+| Understand how evidence is judged | [reference/statistics.md](reference/statistics.md) |
+| Check what contains model-written code | [reference/sandbox.md](reference/sandbox.md) |
 
-Keep the adapter to numpy and the standard library: the sandbox forbids threads, and libraries such as
-pandas and `scipy.fft` start them.
+## If something goes wrong
 
-**The domain** says what the blocks are and how evidence is judged: `CLASSES` and `blocks(cls)` (order
-blocks so the first `TEST_BLOCKS` stand for the whole class), `BASELINE` (your method in words), the
-brief (`BRIEF_INTRO`, `BRIEF_DATA`, `BRIEF_CODE`, `BRIEF_GOOD`), the `VIEWPOINTS` and `ASSUMPTIONS` that
-requests rotate through, and `held_out(block)` for data kept for the final test. The settings that decide
-what counts (`RATE`, `CAL_RATE`, `CONTROL_SPLIT`, `REQUIRED`, `REPLICATE`, `REFERENCE`, `accept`) are in
-[research/README.md](../research/README.md), each with the incident that showed why it exists.
-
-**Then:**
-
-```bash
-python engine.py --domain path/to/domain.py seed       # your own hand-written hypotheses first
-python engine.py --domain path/to/domain.py run        # dry: writes the first request to the inbox, to read
-python engine.py --domain path/to/domain.py run --live --hypotheses 4    # asks models: costs usage
-```
-
-Write seeds before going live: a seed that should find something and two that should not (as the
-example does) show the controls and the baseline behave before a model's idea is judged by them.
-Choose `CONTROL_SPLIT = "block"` or `"crossed"` and enough blocks before claiming anything for a whole
-class. Two of the three production projects learned that from their own data.
+| Symptom | Cause and fix |
+|---|---|
+| The sandbox tests are skipped, or `unshare: ... Operation not permitted` | User namespaces are not allowed (some containers and hardened kernels). On Ubuntu with AppArmor restrictions, `sysctl kernel.apparmor_restrict_unprivileged_userns=0` (as root) allows them; in a container, run with user namespaces enabled. The example can run unsandboxed for trusted, hand-written code only: `RESEARCH_EXAMPLE_SANDBOX=none RESEARCH_UNSANDBOXED=1` |
+| `Resource temporarily unavailable` inside a hypothesis's code | The code started a thread, which the sandbox forbids. `scipy.fft` does; `numpy.fft` does not |
+| A second run of `seed` is instant | Nothing it depends on changed, so every stored block was reused. Change a seed's code and only its trials rerun |
+| `the lock .../run.lock.d is held by HOST PID ...` | Another engine process is working on the same domain (`seed`, `test`, `run` and `collect` each hold it). Locks are leases renewed while held: one left by a process that died is broken automatically once it goes unrenewed for two minutes |
+| Results go to an unexpected folder | The example writes to the repository's `.cache/research-example/`; set `RESEARCH_EXAMPLE_OUT` to move it |

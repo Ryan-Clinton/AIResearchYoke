@@ -1,5 +1,7 @@
 # Common Jobs: what it is for, and the state of each part
 
+The original specification (26 November 2026), kept as the design record. Some of it has since changed: [docs/cj.md](../docs/cj.md) describes the code as it is, and lists where this page and the code differ.
+
 The authoritative description of `common/jobs` (`cj`). Its reasons, and the incidents behind
 them, are in telescopeyoke's `docs/job-reporting-spec.md`, where it began.
 
@@ -62,9 +64,8 @@ its own decisions about what to run, and its own safety checks.
 | Telegram | Not used: a project that wants a phone alert for a failure sends it itself (`scripts/telegram.py`) |
 | Servers (no common checkout) | Not covered: copy `jobs/jobs.py` with the app if a server job needs it, naming its `CORE` |
 
-## telescopeyoke's copy
+## The telescope project's copy
 
-telescopeyoke is public and common is private, so telescopeyoke keeps its own copy (Ryan,
-24 Nov 2026). Common is the authoritative generic core: a fix lands here first, with `CORE`
-raised, and is carried to telescopeyoke's `jobs.py`, which names the core revision it
-carries. Its telescope parts (camera, mount, keeper) stay there.
+The telescope-control project this came from is public and keeps its own copy, with its telescope parts
+(camera, mount, keeper). This is the authoritative generic core: a fix lands here first, with `CORE` raised,
+and is carried to that copy, which names the core revision it carries.

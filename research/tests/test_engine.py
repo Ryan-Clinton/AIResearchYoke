@@ -1529,7 +1529,7 @@ def test_a_worker_dies_with_its_engine(tmp_path):
 
 
 def test_a_raised_weekly_stop_lasts_until_the_week_resets(tmp_path, monkeypatch):
-    """Ryan can raise the stop for the rest of one week; at the reset WEEKLY_STOP holds again. A stop under the
+    """The operator can raise the stop for the rest of one week; at the reset WEEKLY_STOP holds again. A stop under the
     default or at 100% is refused, and so is one set before the week's reset is known."""
     monkeypatch.setattr(models, "STATE", tmp_path)
     monkeypatch.setattr(models, "STOP_FILE", tmp_path / "weekly-stop.json")
@@ -1549,6 +1549,34 @@ def test_a_raised_weekly_stop_lasts_until_the_week_resets(tmp_path, monkeypatch)
     assert models.weekly_stop() == 0.9
     models.weekly_ok()                                            # 80% is under 90%
     assert models.weekly_stop(now=reset + 1) == 0.75              # the week has reset
+
+
+def test_a_paused_project_makes_no_model_call_until_the_pause_is_lifted(tmp_path, monkeypatch):
+    """The hub's pause stops a project's research calls, `claude -p` and API alike, before anything is sent; "*"
+    pauses every project; names compare without case; lifting it lets calls go again."""
+    monkeypatch.setattr(models, "STATE", tmp_path)
+    monkeypatch.setattr(models, "LOCK", tmp_path / "lock.d")
+    monkeypatch.setattr(models, "QUEUE", tmp_path / "queue.d")
+    monkeypatch.setattr(models, "CALLS", tmp_path / "calls.jsonl")
+    monkeypatch.setattr(models, "PAUSE_FILE", tmp_path / "pause.json")
+    sent = []
+    monkeypatch.setattr(models, "_claude_once", lambda text, *a: sent.append(text) or "answer")
+    assert models.paused("alpha") is None
+    assert models.call_claude("one", "alpha") == "answer"
+    assert models.set_pause(["Alpha"], why="the week's share is spent", by="hub") == ["Alpha"]
+    with pytest.raises(models.Refused, match="research is paused .the week's share is spent"):
+        models.call_claude("two", "alpha")
+    with pytest.raises(models.Refused, match="paused"):
+        models.reserve("ALPHA", 0.01)
+    assert models.call_claude("three", "beta") == "answer"        # another project is not paused
+    models.set_pause(["*"], why="everything stops")
+    with pytest.raises(models.Refused):
+        models.call_claude("four", "beta")
+    assert models.lift_pause(["*"]) == [] and not (tmp_path / "pause.json").exists()
+    assert models.call_claude("five", "alpha") == "answer"
+    assert sent == ["one", "three", "five"]
+    models.set_pause(["alpha", "beta"])
+    assert models.lift_pause(["BETA"]) == ["alpha"] and models.paused("beta") is None and models.paused("alpha")
 
 
 # --- a project's feasibility check and its findings to replicate (Tradingbots docs/37, 14 Dec 2026) ----------
@@ -1698,7 +1726,8 @@ def test_a_timeout_on_a_busy_computer_runs_the_block_once_more(tmp_path, monkeyp
         return real(src, hid, b, idxs, have)
     e.block_tests = busy_once
     r = e.test(_hyp(tmp_path, "drift"))
-    assert "quiet" in r["stages"] and tries[0] == tries[1], r.get("outcome")
+    # blocks run in parallel (WORKERS), so another block's first try may come between the busy block's two
+    assert "quiet" in r["stages"] and tries.count(tries[0]) == 2, (r.get("outcome"), tries)
 
 
 def test_a_block_read_that_fails_in_passing_is_hashed_again(tmp_path, monkeypatch):
@@ -1723,3 +1752,21 @@ def test_a_block_read_that_fails_in_passing_is_hashed_again(tmp_path, monkeypatc
     monkeypatch.setattr(builtins, "open", lambda *a, **k: (_ for _ in ()).throw(PermissionError(errno.EACCES, "no")))
     with pytest.raises(PermissionError):
         engine.file_fingerprint(f)
+
+
+def test_the_example_adapter_gives_every_arrangement_the_same_kind_of_array():
+    """A detector must not tell the true arrangement from a control by anything but the data: the worker makes the
+    plain arrays read-only, so a view that hands back the original for the true arrangement alone leaks it through
+    `flags.writeable` (and through identity). The example gives a fresh array to every arrangement."""
+    import importlib.util
+    import numpy as np
+    spec = importlib.util.spec_from_file_location("example_adapter", HERE / "example" / "adapter.py")
+    ad = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ad)
+    plain = np.arange(12.0).reshape(4, 3)
+    plain.setflags(write=False)
+    true = ad.view(None, [plain], None)["readings"]
+    control = ad.view(None, [plain], (1, 0, 3, 2))["readings"]
+    assert true is not plain
+    assert true.flags.writeable == control.flags.writeable
+    assert true.dtype == control.dtype and true.shape == control.shape

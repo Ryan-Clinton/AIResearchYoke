@@ -32,7 +32,27 @@ import sys
 from pathlib import Path
 
 SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
-SCRIPT = "~/.claude/projects/common/claude-link"   # the same path on every Linux side
+
+
+def _settings():
+    """This machine's place in the topology, from $CLAUDE_LINK_CONFIG or ~/.config/claude-link.json when there is
+    one: {"script": the path every Linux side reaches this script at (it goes in reply lines), "here": this
+    machine's place name, "pc": the ssh alias other machines reach the Windows PC's WSL by, "places": the place
+    names `--from` accepts}. Each key is optional; the defaults are the original installation's."""
+    path = Path(os.environ.get("CLAUDE_LINK_CONFIG") or Path.home() / ".config" / "claude-link.json").expanduser()
+    try:
+        got = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as err:
+        sys.exit(f"claude-link: {path} cannot be read: {err}")
+    if not isinstance(got, dict):
+        sys.exit(f"claude-link: {path} must hold a JSON object")
+    return got
+
+
+CONFIG = _settings()
+SCRIPT = CONFIG.get("script", "~/.claude/projects/common/claude-link")   # the same path on every Linux side
 
 # Runs where the sessions are. It reads only the sessions' .json files.
 LISTER = r"""
@@ -110,12 +130,12 @@ ConvertTo-Json -InputObject @($found) -Compress
 """
 
 SIDES = ("windows", "wsl")
-DESKTOP = "desktop"     # the laptop's ssh alias for the desktop's WSL
+DESKTOP = CONFIG.get("pc", "desktop")     # other machines' ssh alias for the PC's WSL
 # Over ssh the desktop's PATH has no Windows folders.
 POWERSHELL = shutil.which("powershell.exe") or "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
 HERE_ON_DESKTOP = Path(POWERSHELL).exists()
-HERE = "wsl" if HERE_ON_DESKTOP else "laptop"   # what the other side calls this one
-PLACES = ("wsl", "windows", "laptop")          # the names `send` accepts on every machine
+HERE = CONFIG.get("here") or ("wsl" if HERE_ON_DESKTOP else "laptop")   # what the other side calls this one
+PLACES = tuple(dict.fromkeys(["wsl", "windows", *CONFIG.get("places", ["laptop"]), HERE]))   # `--from` accepts these
 
 
 def fail(message):
@@ -167,9 +187,9 @@ def choose(found, wanted):
             return found[number - 1]
         match = [s for s in found if s["pid"] == number]
     else:
-        # a name, else the start of one, else the project: the last part of the session's folder (Ryan names
-        # sessions freely: on 11 Dec 2026 "common" reached none, the one in ~/common being "Tradingbots research
-        # sessions")
+        # a name, else the start of one, else the project: the last part of the session's folder (sessions are
+        # named freely: a session in a folder called "common" may be named "research coordination", and "common"
+        # must still reach it)
         folder = lambda s: re.split(r"[\\/]", (s.get("cwd") or "").rstrip("\\/"))[-1].lower()
         match = [s for s in found if s.get("name") == wanted] or \
                 [s for s in found if (s.get("name") or "").startswith(wanted)] or \

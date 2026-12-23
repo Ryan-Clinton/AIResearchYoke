@@ -48,3 +48,31 @@ def test_a_from_name_must_reach_exactly_one_session(monkeypatch):
     for bad in ('laptop:telescopeyoke', 'laptop:nobody'):
         with pytest.raises(SystemExit, match='exactly one'):
             link.sender(bad)
+
+
+def _load_with(config_path, monkeypatch):
+    monkeypatch.setenv('CLAUDE_LINK_CONFIG', str(config_path))
+    loader = importlib.machinery.SourceFileLoader('claude_link_cfg', str(SCRIPT))
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader('claude_link_cfg', loader))
+    loader.exec_module(mod)
+    return mod
+
+
+def test_another_installation_names_its_own_places_and_reply_path(tmp_path, monkeypatch):
+    """The topology is settings, not code: a machine called lab2, a PC reached as `office`, and the script at
+    another path all reach the reply line, and `--from` accepts the new place."""
+    cfg = tmp_path / 'claude-link.json'
+    cfg.write_text('{"script": "~/bin/claude-link", "here": "lab2", "pc": "office", "places": ["lab2", "lab3"]}')
+    mod = _load_with(cfg, monkeypatch)
+    assert mod.HERE == 'lab2' and mod.DESKTOP == 'office'
+    assert set(mod.PLACES) == {'wsl', 'windows', 'lab2', 'lab3'}
+    assert mod.headed('hi', ('lab2', 'alpha-1', 42)).startswith(
+        '[claude-link] From alpha-1 (pid 42) on lab2. Reply with: ~/bin/claude-link send lab2 42 "..."')
+    if not mod.HERE_ON_DESKTOP:
+        assert mod.ssh_host('wsl') == 'office' and mod.ssh_host('lab3') == 'lab3' and mod.ssh_host('lab2') is None
+
+
+def test_with_no_settings_file_the_original_places_hold(tmp_path, monkeypatch):
+    mod = _load_with(tmp_path / 'missing.json', monkeypatch)
+    assert mod.SCRIPT == '~/.claude/projects/common/claude-link' and mod.DESKTOP == 'desktop'
+    assert mod.HERE in ('wsl', 'laptop') and set(mod.PLACES) == {'wsl', 'windows', 'laptop'}

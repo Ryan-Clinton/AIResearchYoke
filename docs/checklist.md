@@ -12,7 +12,7 @@ Status: done, open (with what it needs), or not applicable.
 | # | Item | Status | Evidence |
 |---|---|---|---|
 | 1.1 | One authoritative copy of the engine, `cj`, `claude-link`, the job hooks and the working rules; the old home links here | done | `~/common/research/*`, `~/common/jobs`, `~/common/claude/link` are links into this checkout; `~/common/claude/install.sh` points every machine here |
-| 1.2 | Engine code unchanged by the move, so stored results stay valid (results are keyed by code SHA-256) | done | `engine.py`, `worker.py`, `stats.py`, `guard.py`, `models.py`, `final.py` byte-identical to common at the move |
+| 1.2 | Stored results stay valid: the files in a result's key unchanged by the move | done | `engine.py`, `worker.py`, `stats.py` and `guard.py` are byte-identical to common's before the move (`cmp`); `models.py` (the hub's pause, a timeout handled as a failed call) and `final.py` (a begun test taken only by its own process) have changed since, and are in no key |
 | 1.3 | Live research not interrupted | done | engine files replaced by atomic rename on 23 Dec 2026 while SungrazerYoke's x0064 ran; its workers started afterwards run through the linked path, and its queued jobs call the same paths |
 | 1.4 | History kept | done | `git log` back to 24 Nov 2026; private coordination records filtered out |
 | 1.5 | Every test passes from a clean checkout | open | 105 pass and 2 skip (scipy optional) from a clean clone on Python 3.14 and in the 3.12 venv; one engine test failed once in four clean runs on a heavily loaded machine, and is being identified |
@@ -26,8 +26,9 @@ Status: done, open (with what it needs), or not applicable.
 | 2.2 | An agent-facing guide: what to read first, how to run, what it may and may not do | done | [AGENTS.md](../AGENTS.md) |
 | 2.3 | Install from a clean clone with declared dependencies | done | `requirements.txt` (numpy and pytest only); `tools/check_first_use.sh` clones from GitHub into a new venv on Python 3.14 and runs tests, example, agents tests and `cj` |
 | 2.4 | A representative experiment runs with no private data, no credentials and no model calls | done | `research/example`: `seed`, then `register` |
-| 2.5 | The output of that run is explained: what each number means and why the controls come out as they do | done | [docs/tutorial.md](tutorial.md) |
-| 2.6 | How to write a new domain and adapter, step by step | done | [docs/tutorial.md](tutorial.md); full reference in [research/README.md](../research/README.md) |
+| 2.5 | The output of that run is explained: what each number means and why the controls come out as they do | done | [docs/getting-started.md](getting-started.md) |
+| 2.6 | How to write a new domain and adapter, step by step | done | [docs/guides/new-domain.md](guides/new-domain.md) (a worked seismometer array, its code run in a harness); every setting in [reference/domain.md](reference/domain.md) and [reference/adapter.md](reference/adapter.md) |
+| 2.9 | A full reference: every command, record, setting, statistic and sandbox layer, checked against the code | done | [docs/README.md](README.md); each page was written from the code, and where the code and older text disagreed the page follows the code |
 | 2.7 | No dependency on the author's machines, paths or private repositories in code or quick start | done | no home path in any tracked file; the shared state folder falls back to `~/.local/state/common-jobs` where there is no Windows side; `CJ_KEPT_ROOTS` replaces the fixed `~/common` |
 | 2.8 | Platform limits stated (Linux user namespaces) | done | README, architecture |
 
@@ -38,7 +39,7 @@ Status: done, open (with what it needs), or not applicable.
 | 3.1 | Results from all three domains, counted from the registers, failures included | done | [docs/results.md](results.md) |
 | 3.2 | Worked case studies, successful and unsuccessful, traceable to register ids | done | [docs/results.md](results.md) case studies |
 | 3.3 | Discoveries, validated improvements, exploratory leads and infrastructure tests kept apart | done | results.md: none claimed as discovery; leads labelled exploratory |
-| 3.4 | What is unproven said plainly (memory's worth, the sandbox as walls not proof, no final test passed) | done | results.md, research/README.md "Not yet" |
+| 3.4 | What is unproven said plainly (memory's worth, the sandbox as walls not proof, no final test passed) | done | [results.md](results.md), [limitations.md](limitations.md), [reference/sandbox.md](reference/sandbox.md) "What is not protected" |
 | 3.5 | The production registers themselves readable by an outside reviewer | open | they live in the three project repositories (SungrazerYoke, SignalSearchYoke, Tradingbots), which are private; sharing them is the author's decision |
 
 ## 4. Method and governance
@@ -46,16 +47,19 @@ Status: done, open (with what it needs), or not applicable.
 | # | Item | Status | Evidence |
 |---|---|---|---|
 | 4.1 | Each failure mode in Trehan and Chopra (2026) mapped to a mechanism, with the incident behind it | done | [docs/failure-modes.md](failure-modes.md) |
-| 4.2 | Which safeguards are enforced in code and which rely on instructions, said separately | done | [agents/README.md](../agents/README.md), "Enforced or instructed" |
-| 4.3 | Governance reusable without the author's personal preferences | done | agents/README.md separates the pattern from this installation |
-| 4.4 | `cj` and `claude-link` documented as contributions in their own right, with the problem each solves | done | [jobs/README.md](../jobs/README.md), [jobs/SPEC.md](../jobs/SPEC.md), [agents/link/claude-link.md](../agents/link/claude-link.md), architecture |
+| 4.2 | Which safeguards are enforced in code and which rely on instructions, said separately | done | [governance.md](governance.md), "Enforced or instructed" |
+| 4.3 | Governance reusable without the author's personal preferences | done | [agents/working-rules.md](../agents/working-rules.md) is written for any operator; the installation that names its operator, machines and dated incidents keeps them in its own private instructions |
+| 4.5 | The way it is run, several project sessions coordinated by one hub, shipped as a tool and a template | done | [hub/](../hub/) (`status`, `spend`, `go`, `stop`, `report`, `serve`, `alert`), `hub/template/`, [guides/hub.md](guides/hub.md); the stop is enforced in `models.py`; offline tests in `hub/tests` |
+| 4.6 | A readable account of what has been happening, for a person | done | `hub report` (self-contained HTML, PDF through headless Chrome), `hub serve` (local site), `hub alert --send` (a digest through any notify command) |
+| 4.4 | `cj` and `claude-link` documented as contributions in their own right, with the problem each solves | done | [cj.md](cj.md), [claude-link.md](claude-link.md), [hooks.md](hooks.md), [jobs/SPEC.md](../jobs/SPEC.md) (the original design) |
+| 4.7 | `cj` has automated tests | open | being written (`jobs/tests`); until now it was proven on real work only |
 
 ## 5. Publication readiness
 
 | # | Item | Status | Evidence |
 |---|---|---|---|
 | 5.1 | No secrets in files or history | done | history scanned for key, token and password patterns: none |
-| 5.2 | Personal infrastructure details reviewed | open | the working rules name the author and his machines by design; to be reviewed line by line before any public release |
+| 5.2 | Personal infrastructure details reviewed | open | names and home paths removed from every tracked file except the author line (`CITATION.cff`) and clone URLs; `claude-link`'s places are settings (`~/.config/claude-link.json`), with the original installation's as defaults; the history is to be reviewed before any public release |
 | 5.3 | Licence | open | the author's choice (recommendation: Apache-2.0, for its patent grant) |
 | 5.4 | Citation file | done | [CITATION.cff](../CITATION.cff) |
 | 5.5 | Contribution guidance | done | [CONTRIBUTING.md](../CONTRIBUTING.md) |

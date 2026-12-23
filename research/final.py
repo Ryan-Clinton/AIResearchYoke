@@ -45,6 +45,7 @@ import hashlib
 import json
 import math
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -67,6 +68,11 @@ def common_commit():
                               text=True, timeout=10, creationflags=NO_WINDOW).stdout.strip() or None
     except (OSError, subprocess.SubprocessError):
         return None
+
+
+def _process():
+    """This process, as a begun test records it: a test is taken only by the process that began it."""
+    return f"{socket.gethostname()}:{os.getpid()}"
 
 
 def _now():
@@ -245,6 +251,7 @@ class FinalTest:
         with self._locked() as led:
             fam = self._ready(led, family, files)
             fam["began"] = _now()
+            fam["began_by"] = _process()
             self._write(led)
             return fam["began"]
 
@@ -278,6 +285,10 @@ class FinalTest:
         with self._locked() as led:
             fam = led["families"].get(family)
             began = fam.pop("began", None) if fam is not None else None
+            if began and fam.get("began_by") not in (None, _process()):
+                fam["began"] = began
+                raise Refused(f"{family}'s test began {began} in another process ({fam['began_by']}), which left no "
+                              "result: the test is spent")
             try:
                 self._ready(led, family, files)
             finally:

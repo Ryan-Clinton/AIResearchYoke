@@ -8,7 +8,7 @@ principles: start abstract and ground later, verify everything, plan for failure
 everything.
 
 This project reached the same list from the other direction. It was not designed against the paper. It
-grew from one person running Claude sessions on real data (coronagraph images, radio spectra, market
+grew from daily use of agent sessions on real data (coronagraph images, radio spectra, market
 candles) and finding, one incident at a time, that every judgement left to the model eventually went
 wrong. Each answer below is code, not an instruction to the model, because instructions are what failed.
 The dates are when the problem showed itself and the fix went in.

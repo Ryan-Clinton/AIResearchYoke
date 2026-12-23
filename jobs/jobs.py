@@ -30,9 +30,8 @@ A project's own resources (a camera, a mount) come from its adapter, named
 in .claude/jobs.json ("adapter": "path/to/file.py", defining
 holders() -> {resource: who}, RESOURCES, and report_lines(held) -> [str]).
 
-Copied from telescopeyoke's jobs.py on 24 November 2026 (Ryan: telescopeyoke
-is public and keeps its own; this copy is for every other project). Moves
-nothing itself: a queued command keeps every protection of its own.
+Began as a telescope-control project's job reporting (November 2026) and was made
+general for any project. Moves nothing itself: a queued command keeps every protection of its own.
 """
 import argparse
 import atexit
@@ -2643,7 +2642,7 @@ def main():
             ap.error(f"unknown needs: {', '.join(unknown)} (this project's: {', '.join(resources())})")
         loose = scratch_code(argv[cut + 1:]) if os.environ.get("CLAUDECODE") else None
         if loose:
-            # Ryan, 5 Dec 2026, after telescopeyoke's ty bg proved it: a rule alone did not hold, a refusal did.
+            # December 2026: a rule alone did not keep agents from running scratch scripts; a refusal did.
             raise SystemExit(f"cj run: {loose} is code the project does not keep. Write it as a script in the "
                              "project (tracked, reporting its steps through jobs.job), then run that.")
         result = launch(args.name, argv[cut + 1:], args.after, needs, args.kind, args.why, args.wait,

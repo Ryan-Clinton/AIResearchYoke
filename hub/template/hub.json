@@ -1,0 +1,22 @@
+{
+  "title": "Research hub",
+  "operator": "The operator",
+  "projects": [
+    {
+      "name": "alpha",
+      "checkout": "~/alpha",
+      "where": "wsl",
+      "session": "alpha-",
+      "register": "research/out/register.jsonl",
+      "when": "any time its ready() passes"
+    },
+    {
+      "name": "beta",
+      "checkout": "C:\\Projects\\beta",
+      "where": "windows",
+      "register": "data/research/register.jsonl",
+      "when": "the last three days of the usage week"
+    }
+  ],
+  "notify": ["python3", "~/bin/send-alert.py", "-"]
+}

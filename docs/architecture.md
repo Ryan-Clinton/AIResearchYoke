@@ -7,16 +7,23 @@ on anything.
 
 ```
 AIResearchYoke/
-  research/      the engine: engine.py, worker.py, stats.py, guard.py, models.py, final.py
-    example/     a project with no astronomy in it, used by the tests and as a template
-    tests/       the engine's tests, including the sandbox escape tests
-  jobs/          cj: long jobs, queues, reservations, events (jobs.py; SPEC.md is authoritative)
+  research/      the engine
+    engine.py      stages, gates, register, ledger, requests to models, command line
+    worker.py      runs one block and one hypothesis's code in the sandbox; defines the adapter interface
+    stats.py       thresholds, recovery shares, false rates and their bounds
+    guard.py       refuses a model's code before it runs
+    models.py      claude -p and the Anthropic API, the call queue, the weekly stop and monthly cap
+    final.py       the sealed final test, its budget, power and exposures
+    example/       a project with no subject matter (a row of sensors), used by the tests and as a template
+    tests/         the engine's tests, including the sandbox escape tests
+  jobs/          cj: long jobs, queues, reservations, events (jobs.py; SPEC.md is its specification)
   agents/
-    working-rules.md   the rules every session loads
-    link/              claude-link and its guide
-    hooks/             Claude Code hooks for the job system
-    tests/             claude-link's addressing tests
-  docs/          this file, the failure modes, the results
+    working-rules.md   the rules agent sessions follow
+    link/              claude-link
+    hooks/             Claude Code hooks for cj
+    tests/             claude-link's tests
+  docs/          guides, reference, governance, results (docs/README.md is the index)
+  tools/         check_first_use.sh: the quick start from a clean clone
 ```
 
 ## The research engine
@@ -76,7 +83,7 @@ and is handed one view at a time: never the plain data, the truth, or whether it
 
 The tests attack it with code written to get out, past the guard: reading other processes' memory or
 environment, finding the planted truth in memory, unmounting the hiding, writing anywhere, forking,
-reaching the network, forging an answer by printing. [research/README.md](../research/README.md) lists
+reaching the network, forging an answer by printing. [reference/sandbox.md](reference/sandbox.md) lists
 what is checked and what is not (it is a set of tested walls, not a proof).
 
 ### Statistics
@@ -136,11 +143,10 @@ records the session that started it, so each session's report is its own work. F
 `claude-link send WHERE SESSION TEXT` finds the session (by name, PID or project folder) and writes the
 message into its inbox socket, or on Windows its named pipe, locally or over ssh. The message is
 prefixed with who sent it and the exact command to reply to that process. Guide:
-[agents/link/claude-link.md](../agents/link/claude-link.md).
+[claude-link.md](claude-link.md).
 
 ## Where it runs
 
-Linux, or WSL on Windows (the sandbox needs user namespaces). The job system and `claude-link` also run
-on native Windows and on a second Linux machine. `~/common/claude/install.sh` (in the private
-repository the system grew up in) installs the hooks, links `cj` and `claude-link`, and loads the
-working rules into every machine's Claude Code.
+The engine runs on Linux, or WSL on Windows: the sandbox needs unprivileged user namespaces. `cj` and
+`claude-link` also run on native Windows, and `claude-link` reaches other machines over ssh. Installation
+for each part is in its own page: [cj.md](cj.md), [hooks.md](hooks.md), [claude-link.md](claude-link.md).
