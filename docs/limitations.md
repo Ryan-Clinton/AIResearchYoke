@@ -82,5 +82,8 @@ What the engine and its tools do not do, or do not yet show. Each item says what
 - Developed and run on a small set of machines: WSL on Windows, a second Linux machine, and native Windows
   for `cj`. The quick start is checked from a clean clone on Python 3.14 and 3.12
   ([tools/check_first_use.sh](../tools/check_first_use.sh)); other setups have not been tried.
+- **One open test problem.** On 23 Dec 2026 the engine suite stalled at its start on GitHub's Python 3.14
+  runner (it passed there on 3.12, and passes on 3.14 locally); the cause is not yet known. Two local runs
+  earlier that day also hung once each. [checklist.md](checklist.md) row 2.10 has the state.
 - Some defaults reflect that history: the shared state folder is placed in the Windows user's folder when
   WSL can reach one, so that WSL and Windows share it; elsewhere it falls back to `~/.local/state`.

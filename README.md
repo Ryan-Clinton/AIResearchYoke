@@ -20,13 +20,91 @@ every check, and the record shows exactly what stopped each.
 
 *The hub's report on 23 December 2026, drawn from the three projects' registers.*
 
-## Three layers
+## What makes it different
 
-| Layer | What it is | Reusable on its own? |
+1. **A trusted evaluation boundary.** Models propose hypotheses and write candidate code. Everything that
+   decides what a result means (loading data, controls, thresholds, scoring, gates, the outcome's wording) is
+   the project's trusted code or the engine's, which the models cannot see or change. The model's opinion of
+   its own result is never the result.
+2. **Any kind of computational experiment.** Two experiment kinds are built in, with the most machinery
+   (plant-and-detect recovery, and observation). A project can define its own: the code roles a model must
+   write and the function that scores them.
+3. **Research on research.** Every batch asks each model the same task with and without the register of past
+   results, so whether research memory helps can be measured rather than assumed.
+4. **Work that outlives the session.** `cj` runs long jobs under their own supervisor, queues what must follow,
+   shares a computer's cores and memory between projects, and wakes the agent when something needs it. A new
+   session reads where everything stands.
+5. **Agents that talk directly.** `claude-link` puts a message straight into another running Claude Code
+   session's inbox, across projects, the two sides of a Windows PC and other machines, with a reply line and
+   no model in between.
+6. **A research programme, not a script.** The hub paces several projects through one shared subscription,
+   tells each session when to run, stops them all mechanically, and reports.
+7. **Governance for long-running agents.** Short working rules, refined incident by incident, that guard
+   against both failures: agents that overreach (outside effects, invented approvals, stale claims) and agents
+   that underreach (asking permission for what they own, announcing instead of doing, stopping with work left).
+
+## The whole platform
+
+```mermaid
+flowchart TB
+    OP([Operator: objectives, budget, outside effects]) --> HUB[Hub session<br/>pace, go and stop, reports]
+    HUB <-- claude-link --> PA[Project session A] & PB[Project session B] & PC[Project session C]
+    PA & PB & PC --> CJ[cj: jobs that outlive sessions,<br/>queues, reservations, events]
+    CJ --> PROP
+    subgraph ENG["Research engine: the same code for every project"]
+        PROP[Models propose<br/>hypotheses and code] --> SAND[Guard and sandbox] --> EVAL[Trusted evaluation:<br/>the project's rules] --> REG[(Register: every result,<br/>its code and provenance)]
+        REG -- memory, half of each batch --> PROP
+        REG -. a candidate, by a person's decision .-> FIN[Sealed final test]
+    end
+    HUB -. pause and budget .-> PROP
+```
+
+| Layer | Parts | Usable alone? |
 |---|---|---|
-| **The research engine** ([`research/`](research/)) | Hypotheses from models; experiments run sandboxed; thresholds on controls, false rates on held-out controls, independent plantings, a reference signal, a sealed final test; the register and its memory | Yes: it needs only Python, numpy and Linux |
-| **Agent operations** ([`jobs/`](jobs/), [`agents/`](agents/), [`hub/`](hub/)) | `cj` runs long jobs that outlive any session and wakes the agent when one needs it; `claude-link` carries messages between running sessions and machines; the hub coordinates projects, budget and stop/go | Yes: `cj` and `claude-link` have nothing to do with research |
-| **Governance** ([`agents/working-rules.md`](agents/working-rules.md), [docs/governance.md](docs/governance.md)) | Who decides what: the operator sets objectives and holds the outside effects; agents own the plan and its steps; another AI's review is judged, not obeyed | Yes: written for any operator |
+| **Research engine** | [`research/`](research/): proposing, guard and sandbox, statistics, gates, register, model budget, final test | Yes: Python, numpy, Linux or WSL |
+| **Agent operations** | [`jobs/`](jobs/) (`cj`), [`agents/link/`](agents/link/) (`claude-link`), [`agents/hooks/`](agents/hooks/), [`hub/`](hub/) | Yes: `cj` and `claude-link` have nothing to do with research |
+| **Governance** | [`agents/working-rules.md`](agents/working-rules.md), [docs/governance.md](docs/governance.md) | Yes: written for any operator |
+
+The sandbox applies to the models' candidate code. The agent sessions around the engine act with their own
+permissions, held to their work by the working rules, `cj`'s hooks and, for spending, the pause.
+[docs/architecture.md](docs/architecture.md) has the detail.
+
+## See it work
+
+**Agents coordinating.** Two real exchanges, redrawn word for word from the saved sessions. The first is the
+hub session answering its operator; the second is a project session receiving a message from the hub through
+`claude-link` and acting on it.
+
+![The hub asked whether anything promising is coming out: no breakthrough claimed, its own earlier statement corrected](docs/img/conversations/too-early-to-say.png)
+
+*12 December. Both comet hypotheses it named later failed their winter test; the radio leads it discounted
+were traced to interference.*
+
+![The hub tells a project that one of its assumptions is steering models to ideas that cannot pay; the project checks the arithmetic and changes it](docs/img/conversations/hub-steers-a-project.png)
+
+*21 December. The hub, reading the comet project's results, stops it spending proposals on an assumption that
+could not pay. Pictures made with [tools/pictures](tools/pictures/).*
+
+**Work outliving a session.** A real `cj` run in a throwaway project: one session queues two jobs and leaves;
+another, ten seconds later, finds both done and waiting to be acknowledged.
+
+```
+$ cj run fetch -- sh -c "echo downloading; sleep 6; echo 120 files"
+$ cj run analyse --after fetch -- sh -c "echo analysing 120 files; sleep 3; echo result: 7 candidates"
+
+$ cj status --all          # the second session
+Needs the agent (ack each: cj ack EVENT "what was done"):
+  ! 13:30 UT fetch done: 120 files  [20261223-133006-fetch-5b8267:end]
+  ! 13:30 UT analyse done: result: 7 candidates  [20261223-133006-analyse-6f276f:end]
+```
+
+The whole run is in [docs/adopting.md](docs/adopting.md#cj-alone).
+
+**A promising result, stopped.** Comet hypothesis x0053 beat the production pipeline on its own plantings
+(92% against 7% at one strength in winter) and found none of the project's reference comets. Its proposer had
+argued that the earlier gaps came from comets' tails; the project measured the eight real comets its pipeline
+missed and found no tail (-0.056, standard error 0.075). The record, from the request the model was given to
+the measurement that settled it, is in [docs/evidence/comets-x0053](docs/evidence/comets-x0053/).
 
 ## What you can research
 
@@ -43,6 +121,60 @@ predictive models, simulation-based design or AI training methods would be run.
 (illustrations, not deployments), says what a custom kind keeps and what it must supply itself, and says
 plainly what does not fit: experiments in the physical world, questions with no way to score an answer, and
 choosing which question is worth asking.
+
+Model code runs single-threaded, on the CPU, offline, without file access and within per-call time and memory
+limits (`CALL_S`, `MEM_GB`). That suits algorithms, heuristics, statistical models and small simulations. A
+large training run or a GPU simulation would be launched by the project's own trusted code, with the model's
+contribution limited to what that code takes from it.
+
+## Use the parts on their own
+
+Each part can be adopted without the others, and none needs you to replace your current workflow: `cj` for
+agents that lose track of long jobs, `claude-link` for sessions that need to talk, the working rules for agents
+that overreach or keep asking, and the engine for a research agent that should not judge its own results. An
+existing research agent can hand the engine only the step of testing ideas, as seeds or by hand, and go on
+choosing questions and writing papers itself. [docs/adopting.md](docs/adopting.md) shows each.
+
+## Research on research
+
+Does giving research agents a memory of past results make them better? The engine does not assume so. Each
+batch (a cell) asks every proposing model the same task twice, with and without the register, in a shuffled
+order fixed before the first request, and the same evaluation judges both. That lets a project ask whether
+memory raises the rate of results, reduces repeated ideas, anchors models on past approaches, or helps some
+models more than others, and at what cost. On 23 December 2026 there were 23 such requests with the register
+and 24 without: too few to answer, and the comparison has known imperfections. The design, the questions and
+its status are in [docs/research-on-research.md](docs/research-on-research.md).
+
+## Try it
+
+Linux or WSL, Python 3.12 or later. No credentials, no model calls.
+
+```bash
+git clone https://github.com/Ryan-Clinton/AIResearchYoke && cd AIResearchYoke
+python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
+cd research
+python engine.py --domain example/domain.py seed       # about 45 s, sandboxed
+python engine.py --domain example/domain.py register
+```
+
+The example is a row of 512 sensors with noise and interference, and three hand-written hypotheses. One
+proposes faint things moving along the row, which the example's own method cannot see in any single reading:
+
+```
+seed_drift: gap, leads (exploratory) (gap at [5.0]), 29 s
+seed_nothing: no gap, 6 s
+seed_single: no gap, 6 s
+```
+
+At strength 5.0 the drift detector finds 90% of the planted things against the method's 3%, each thresholded
+on controls for the same target false rate, and it finds independently written plantings too. It stays
+*exploratory*: its held-out control runs are too few to show that its false rate is within the target, and the
+engine says "insufficient" rather than rounding it up. The other two hypotheses are controls on the engine itself.
+[docs/getting-started.md](docs/getting-started.md) explains every number. Every suite can also be run from a fresh
+clone on GitHub, by hand ([.github/workflows/tests.yml](.github/workflows/tests.yml)).
+
+An AI agent evaluating the repository for someone should start with [AGENTS.md](AGENTS.md): it sets out how to
+verify each claim and how to judge whether the operator's own research would fit.
 
 ## Case studies: three unrelated deployments
 
@@ -73,35 +205,27 @@ What three weeks of them caught:
 [docs/evidence/](docs/evidence/) holds five cases as the engine kept them: the request, the model's answer, its
 code, every measurement, and why it was stopped. [docs/results.md](docs/results.md) has the counts.
 
-## Try it
+## Running a research programme
 
-Linux or WSL, Python 3.12 or later. No credentials, no model calls.
+Each project is worked by its own Claude Code session, which knows that project's data, plan and code. One
+more session, the **hub**, coordinates them: it tells each project's session when it may run live research,
+paces the shared subscription through its week, and is the one place to stop or start them all.
 
-```bash
-git clone https://github.com/Ryan-Clinton/AIResearchYoke && cd AIResearchYoke
-python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
-cd research
-python engine.py --domain example/domain.py seed       # about 45 s, sandboxed
-python engine.py --domain example/domain.py register
+```text
+hub status                 every project's session, jobs, pause and latest results
+hub spend                  the week used against its stop and pace; the month's API spend
+hub go all                 lift the pause and tell each project's session it may run
+hub stop all               pause every project's model calls and tell each session to stop cleanly
+hub report --pdf week.pdf  a self-contained report of what has happened, as HTML and PDF
+hub serve                  the same report as a local website
+hub alert --send           a digest of new results to a phone or inbox
 ```
 
-The example is a row of 512 sensors with noise and interference, and three hand-written hypotheses. One
-proposes faint things moving along the row, which the example's own method cannot see in any single reading:
+Stopping is mechanical: `hub stop` writes a pause that the model layer checks before every call, so a paused
+project's next call is refused whatever its session does. The setup, with a workspace template to copy, is in
+[Running several projects from one hub](docs/guides/hub.md).
 
-```
-seed_drift: gap, leads (exploratory) (gap at [5.0]), 29 s
-seed_nothing: no gap, 6 s
-seed_single: no gap, 6 s
-```
-
-At strength 5.0 the drift detector finds 90% of the planted things against the method's 3%, each thresholded
-on controls for the same target false rate, and it finds independently written plantings too. It stays
-*exploratory*: its held-out control runs are too few to show that its false rate is within the target, and the
-engine says "insufficient" rather than rounding it up. The other two hypotheses are controls on the engine itself.
-[docs/getting-started.md](docs/getting-started.md) explains every number. Every suite runs on each push
-([.github/workflows/tests.yml](.github/workflows/tests.yml)).
-
-## How a recovery hypothesis is tested
+## Reliability: how a recovery hypothesis is tested
 
 The built-in recovery experiment carries the most machinery. A project's own kinds keep the sandbox, the
 counting, the register and the final test, and supply their own evaluation.
@@ -132,85 +256,9 @@ A model never writes or changes a threshold, a control, a gate or the final test
 is shown to later models only if the outcome and gap it states match the measurements, and then as
 interpretation, never as a finding.
 
-## Run by a team of agents
-
-Each project is worked by its own Claude Code session, which knows that project's data, plan and code. One
-more session, the **hub**, coordinates them: it tells each project's session when it may run live research,
-paces the shared subscription through its week, and is the one place to stop or start them all.
-
-```text
-hub status                 every project's session, jobs, pause and latest results
-hub spend                  the week used against its stop and pace; the month's API spend
-hub go all                 lift the pause and tell each project's session it may run
-hub stop all               pause every project's model calls and tell each session to stop cleanly
-hub report --pdf week.pdf  a self-contained report of what has happened, as HTML and PDF
-hub serve                  the same report as a local website
-hub alert --send           a digest of new results to a phone or inbox
-```
-
-Stopping is mechanical: `hub stop` writes a pause that the model layer checks before every call, so a paused
-project's next call is refused whatever its session does. The setup, with a workspace template to copy, is in
-[Running several projects from one hub](docs/guides/hub.md).
-
-Two real exchanges, redrawn word for word from the saved sessions:
-
-![The hub asked whether anything promising is coming out: no breakthrough claimed, its own earlier statement corrected](docs/img/conversations/too-early-to-say.png)
-
-*12 December. Both comet hypotheses it named later failed their winter test; the radio leads it discounted
-were traced to interference.*
-
-![The hub tells a project that one of its assumptions is steering models to ideas that cannot pay; the project checks the arithmetic and changes it](docs/img/conversations/hub-steers-a-project.png)
-
-*21 December. The hub, reading the comet project's results, stops it spending proposals on an assumption that
-could not pay. Pictures made with [tools/pictures](tools/pictures/).*
-
-## Related work
-
-Several systems automate parts of research with language models. Sakana's AI Scientist
-([Lu et al., 2024](https://arxiv.org/abs/2408.06292)) runs machine-learning research end to end, to the paper;
-Google's AI co-scientist ([Gottweis et al., 2025](https://arxiv.org/abs/2502.18864)) generates and ranks
-hypotheses for scientists to test; Coscientist ([Boiko et al., Nature, 2023](https://doi.org/10.1038/s41586-023-06792-0))
-plans and runs chemistry on laboratory hardware; and studies of autonomous research attempts
-([Trehan and Chopra, 2026](https://arxiv.org/abs/2601.03315), among others) catalogue how such systems fail.
-AIResearchYoke does less of the scientist's job than the end-to-end systems: it does not choose the question,
-read the literature or write the paper. What it does is hold every model-proposed idea to the project's own
-evaluation, keep every result, and keep a team of agents doing that for weeks.
-[docs/failure-modes.md](docs/failure-modes.md) is the record of how research went wrong here and what now
-stops it.
-
-## How it fits together
-
-```mermaid
-flowchart LR
-    subgraph Project["Your project"]
-        D[domain.py<br/>settings, brief, gates]
-        A[adapter.py<br/>load, controls, plant, baseline]
-        DATA[(your data)]
-    end
-    subgraph Engine["research/"]
-        P[Proposers]
-        G[guard.py<br/>refuses code before it runs]
-        W[worker.py<br/>sandbox and judge]
-        S[stats.py<br/>thresholds, false rates]
-        R[(register, ledger)]
-        F[final.py<br/>sealed test]
-    end
-    D --> P
-    R -- what came before --> P
-    P -- hypothesis and code --> G --> W
-    A --> W
-    DATA --> W
-    W -- scores --> S --> R
-    R -- a candidate, by a person's decision --> F
-```
-
-| Part | What it is |
-|---|---|
-| [`research/`](research/) | The engine: stages and gates (`engine.py`), sandboxed worker and judge (`worker.py`), statistics (`stats.py`), code guard (`guard.py`), model calls and budget (`models.py`), sealed final test (`final.py`), an example project and the tests |
-| [`jobs/`](jobs/) | `cj`: long jobs that outlive agent sessions, queued with dependencies, sharing a computer's cores and memory, waking the agent when something needs it |
-| [`hub/`](hub/) | The coordinator: one command to see every project, keep the budget, start and stop live research, and report (HTML, PDF, local site, alerts); a workspace template |
-| [`agents/`](agents/) | `claude-link` (messages between sessions), Claude Code hooks for `cj`, and the working rules for agent sessions |
-| [`docs/`](docs/README.md) | Everything below |
+What is enforced by code and what only by instruction is set out in
+[docs/governance.md](docs/governance.md#enforced-or-instructed); what is not yet done or not yet shown is in
+[docs/limitations.md](docs/limitations.md). Related work is listed in [docs/references.md](docs/references.md).
 
 ## Documentation
 
@@ -218,10 +266,10 @@ flowchart LR
 |---|---|---|---|
 | [What you can research](docs/what-you-can-research.md), [Getting started](docs/getting-started.md) | [A new domain](docs/guides/new-domain.md) | [Domain settings](docs/reference/domain.md) | [Governance](docs/governance.md) |
 | [Concepts](docs/concepts.md) | [Live runs](docs/guides/live-runs.md) | [Adapter](docs/reference/adapter.md) | [cj](docs/cj.md) |
-| [Failure modes](docs/failure-modes.md) | [The final test](docs/guides/final-test.md) | [Hypotheses](docs/reference/hypotheses.md) | [claude-link](docs/claude-link.md) |
+| [Failure modes](docs/failure-modes.md), [Research on research](docs/research-on-research.md) | [The final test](docs/guides/final-test.md) | [Hypotheses](docs/reference/hypotheses.md) | [claude-link](docs/claude-link.md) |
 | [Results](docs/results.md), [Evidence](docs/evidence/) | [The hub](docs/guides/hub.md), [several projects](docs/guides/multi-project.md) | [Statistics](docs/reference/statistics.md) | [Hooks](docs/hooks.md) |
-| [Design decisions](docs/design-decisions.md) | | [Sandbox](docs/reference/sandbox.md) | [Architecture](docs/architecture.md) |
-| [Limitations](docs/limitations.md) | | [CLI](docs/reference/cli.md), [Records](docs/reference/records.md), [Configuration](docs/reference/configuration.md) | |
+| [Design decisions](docs/design-decisions.md) | [Adopting one part](docs/adopting.md) | [Sandbox](docs/reference/sandbox.md) | [Architecture](docs/architecture.md) |
+| [Limitations](docs/limitations.md), [References](docs/references.md) | | [CLI](docs/reference/cli.md), [Records](docs/reference/records.md), [Configuration](docs/reference/configuration.md) | |
 
 An AI agent reading this repository should start with [AGENTS.md](AGENTS.md).
 

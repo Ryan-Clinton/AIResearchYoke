@@ -167,7 +167,8 @@ ln -sfn /path/to/AIResearchYoke/agents/link/claude-link ~/.claude/projects/commo
 ```
 
 The reply command, and the forwarding step from a non-PC machine to Windows, both call that exact path
-(`SCRIPT`). If you put the script elsewhere, change `SCRIPT` to match, or replies will not run.
+(`SCRIPT`). If you put the script elsewhere, set `script` in `~/.config/claude-link.json` to match ([WHERE](#where)),
+or replies will not run.
 
 **Native Windows.** There is no Windows copy. A Windows session runs WSL's copy through `wsl.exe`, and
 must say who it is, since WSL cannot see Windows' sessions:

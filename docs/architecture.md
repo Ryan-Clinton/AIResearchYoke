@@ -2,8 +2,49 @@
 
 Four parts, each usable alone: the research engine (`research/`), the job system (`jobs/`), messages
 between sessions (`agents/link/`) and the hooks and rules that hold agent sessions to their work
-(`agents/`). The engine uses the job system for its one budget and its long runs; nothing else depends
-on anything.
+(`agents/`), with the hub (`hub/`) coordinating projects that use them. The engine uses the job system for
+its long runs and shares one model budget; the hub uses `claude-link` and the engine's pause; nothing else
+depends on anything.
+
+## The platform
+
+```mermaid
+flowchart TB
+    OP([Operator: objectives, budget, outside effects])
+    HUB[Hub session<br/>pace, go and stop, reports, alerts]
+    OP --> HUB
+    subgraph Sessions["One agent session a project"]
+        PA[Project A]
+        PB[Project B]
+        PC[Project C]
+    end
+    HUB <-- claude-link --> PA & PB & PC
+    subgraph Machine["Each computer"]
+        CJ[cj: jobs that outlive sessions,<br/>queues, reservations, events]
+        BUD[Model layer: one call queue,<br/>weekly stop, monthly cap, pause]
+    end
+    PA & PB & PC --> CJ
+    CJ --> ENG
+    subgraph ENG["Research engine (the same code for every project)"]
+        PROP[Models propose<br/>hypotheses and code]
+        SAND[Guard and sandbox]
+        EVAL[Trusted evaluation:<br/>the project's rules, controls, gates]
+        REG[(Register, ledger, cells:<br/>every result, its code and provenance)]
+        FIN[Sealed final test]
+    end
+    PROP --> BUD
+    PROP --> SAND --> EVAL --> REG
+    REG -- memory, half of each cell --> PROP
+    REG -. a candidate, by a person's decision .-> FIN
+    HUB -. pause .-> BUD
+    HUB -. reads .-> REG
+    RULES[[Working rules: who decides what]] -.- HUB & PA & PB & PC
+```
+
+The boundary that matters most runs through the engine: models write hypotheses and candidate code; the
+project's trusted code (its domain, adapter and evaluation) and the engine decide what a result is. The
+sandbox applies to the candidate code only. The agent sessions around it act with their own permissions,
+held to their work by the working rules, `cj`'s hooks and, for spending, the pause.
 
 ```
 AIResearchYoke/
@@ -41,12 +82,19 @@ Two files of its own, in its own repository:
 - **An adapter** (`adapter.py`), run inside the sandbox: load a block, give its arrays, make control
   arrangements of it, plant what a hypothesis asks for, say where the truth is and whether a detection
   hit it, and run the project's own method (the baseline).
+- **Optionally, kinds of experiment of its own** (`EXPERIMENTS`): the code roles a hypothesis of that kind
+  must supply, and an `evaluate` function that runs them on the project's blocks (with or without controls)
+  and decides the outcome. A project that offers only its own kinds needs no planting and no baseline in its
+  adapter. Tradingbots' strategies are one: `entries` and `exits`, scored against random entry.
 
 The engine knows nothing of what the data are: arrays, arrangements of them, scores, and whether a
 detection lies on what was planted. `research/example/` is a row of sensors, and the same engine runs
 coronagraph pictures, radio spectra and market candles.
 
 ### A hypothesis's path
+
+For the built-in recovery kind (a project's own kind goes from the guard and the feasibility check to its
+`evaluate`, and from there to the register):
 
 ```mermaid
 flowchart TD

@@ -31,6 +31,7 @@ Status: done, open (with what it needs), or not applicable.
 | 2.9 | A full reference: every command, record, setting, statistic and sandbox layer, checked against the code | done | [docs/README.md](README.md); each page was written from the code, and where the code and older text disagreed the page follows the code |
 | 2.7 | No dependency on the author's machines, paths or private repositories in code or quick start | done | no home path in any tracked file; the shared state folder falls back to `~/.local/state/common-jobs` where there is no Windows side; `CJ_KEPT_ROOTS` replaces the fixed `~/common` |
 | 2.8 | Platform limits stated (Linux user namespaces) | done | README, architecture |
+| 2.10 | Every suite passes from a fresh clone on the supported Pythons, after the latest code change | open | last full runs, 23 Dec 2026 (after the sandbox and `cj` changes): on GitHub, Python 3.12 passed every suite and the example; locally, Python 3.14 passed the engine suite (108 passed, 2 skipped). On GitHub's Python 3.14 runner the engine suite stalled before printing anything and was cancelled; not yet diagnosed. The next full run is due when the current documentation work ends |
 
 ## 3. Evidence
 

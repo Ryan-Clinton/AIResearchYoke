@@ -5,9 +5,11 @@
 | Page | For |
 |---|---|
 | [what-you-can-research.md](what-you-can-research.md) | Which research problems fit the engine, mapped across fields, and which do not |
+| [adopting.md](adopting.md) | Using `cj`, `claude-link`, the working rules or the engine on their own, or beside an existing research workflow |
 | [getting-started.md](getting-started.md) | Install, run the example in under a minute, and read every number it prints |
 | [concepts.md](concepts.md) | The vocabulary: block, control, planting, gap, false rate, cell, register; and one hypothesis followed from request to register |
 | [failure-modes.md](failure-modes.md) | How research by language models went wrong here, what now stops each failure, and the incident behind it |
+| [research-on-research.md](research-on-research.md) | The balanced with-and-without-memory design, the questions it lets a project ask, and where it stands |
 | [results.md](results.md) | What three production deployments have produced, failures included, with case studies |
 | [evidence/](evidence/README.md) | Five cases as the engine kept them: request, answer, code, measurements, verdict |
 
@@ -50,4 +52,5 @@
 | [architecture.md](architecture.md) | How the parts fit, and the layout of the repository |
 | [design-decisions.md](design-decisions.md) | Why the engine is built as it is, and what each choice costs |
 | [limitations.md](limitations.md) | What it does not do or does not yet show |
+| [references.md](references.md) | Work cited in the documentation |
 | [checklist.md](checklist.md) | Readiness for outside use, item by item, with evidence |

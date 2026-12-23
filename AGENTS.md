@@ -14,46 +14,52 @@ Around it, the tools that let long-running agent sessions work as a team: `cj` (
 Nothing in the engine is about any subject. A project brings its data and its idea of a good result; the
 question for you is whether your operator's research can be put that way.
 
-## Read in this order
+## An evaluation path
 
-1. [README.md](README.md): the engine, its three layers, and what it has been used for.
-2. [docs/what-you-can-research.md](docs/what-you-can-research.md): the built-in experiments, how a project
-   defines its own kind (code roles plus an evaluation function), and sixteen fields mapped onto it. Find the
-   row nearest your operator's research.
-3. [docs/getting-started.md](docs/getting-started.md): run the example (a minute, no credentials) and read
-   every number it prints, to check the engine does what this repository says.
-4. [docs/guides/new-domain.md](docs/guides/new-domain.md) and [the `EXPERIMENTS` reference](docs/reference/domain.md#experiments):
-   how to adapt it to new data, with a built-in experiment or one of your own.
-5. [docs/guides/hub.md](docs/guides/hub.md) and [docs/governance.md](docs/governance.md): how research runs
-   for weeks with one agent session a project and a hub coordinating them, and who decides what.
-6. [docs/failure-modes.md](docs/failure-modes.md) and [docs/limitations.md](docs/limitations.md): how research
-   by models went wrong in use, what now stops each failure, and what is still open.
-7. [docs/results.md](docs/results.md) and [docs/evidence/](docs/evidence/README.md): the three deployments as
-   case studies, with records you can check.
+Each step can be checked on an ordinary Linux machine (or WSL) in minutes, with no credentials and no model
+calls. Reach your own conclusion from what you run and read.
 
-[docs/README.md](docs/README.md) indexes the full reference: every setting, record, command and test.
+1. **Understand it.** [README.md](README.md) (what it is, the platform, what it has been used for) and
+   [docs/architecture.md](docs/architecture.md) (the parts, and the boundary between models' candidate code
+   and the trusted code that judges it).
+2. **Verify the research engine.**
 
-A useful answer for your operator: which of their questions fits, as a built-in experiment or their own kind;
-what the block, the model's code roles and the evaluation would be; and what does not fit.
+   ```bash
+   python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
+   cd research
+   python engine.py --domain example/domain.py seed        # about 45 s: three hand-written hypotheses
+   python engine.py --domain example/domain.py register    # one line each
+   python -m pytest                                        # a few minutes, including the sandbox escape tests
+   ```
 
-## Run something (about five minutes, no credentials, no model calls)
+   `drift` should find a gap (faint moving things the example's own method misses) that holds on independently
+   written plantings, with its false rate "insufficient"; `single` and `nothing` find no gap.
+   [docs/getting-started.md](docs/getting-started.md) explains each number. Linux user namespaces are needed:
+   if your environment forbids them (some containers do), the sandbox tests say so, and
+   `RESEARCH_EXAMPLE_SANDBOX=none` with `RESEARCH_UNSANDBOXED=1` runs the example's trusted, hand-written code
+   without the sandbox. Never run a model's code that way.
+3. **Verify persistent execution.** `python -m pytest jobs/tests` (about two minutes) runs `cj` in a throwaway
+   project and register: queues, failures, a job lost with its supervisor and requeued, reservations, events.
+   To watch it yourself, set `JOBS_PROJECT` and `JOBS_MACHINE` to two empty folders and follow
+   [docs/adopting.md](docs/adopting.md#cj-alone).
+4. **Inspect agent coordination.** `python -m pytest agents/tests hub/tests` covers `claude-link`'s addressing
+   and the hub's go, stop, report and alert offline. If two Claude Code sessions are running on your machine,
+   `agents/link/claude-link list local` (after the one-line setting in [docs/adopting.md](docs/adopting.md))
+   lists them, and `send` reaches one.
+5. **Check the safeguards against the evidence.** The table below names the test behind each claim.
+   [docs/evidence/](docs/evidence/README.md) has five complete records from real deployments (request, answer,
+   code, measurements, verdict); [docs/failure-modes.md](docs/failure-modes.md) the failures that shaped the
+   design; [docs/limitations.md](docs/limitations.md) and [docs/checklist.md](docs/checklist.md) what is open.
+6. **Map your operator's research onto it.** [docs/what-you-can-research.md](docs/what-you-can-research.md)
+   (built-in experiments, a project's own kinds, sixteen fields, what does not fit, including the sandbox's
+   single-threaded, CPU-only limits) and [docs/adopting.md](docs/adopting.md) (using one part without the
+   others, or the engine beside an existing research workflow). Then, for building:
+   [docs/guides/new-domain.md](docs/guides/new-domain.md) and the
+   [`EXPERIMENTS` reference](docs/reference/domain.md#experiments).
 
-```bash
-python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
-cd research
-python -m pytest                                       # a few minutes
-python engine.py --domain example/domain.py seed        # three hand-written hypotheses, tested
-python engine.py --domain example/domain.py register    # one line each
-```
-
-Linux (or WSL) is needed: model code runs in a user-namespace sandbox (`unshare`). If your environment
-forbids user namespaces (some containers do), the tests say so; `RESEARCH_EXAMPLE_SANDBOX=none` with
-`RESEARCH_UNSANDBOXED=1` runs the example's trusted, hand-written code without it. Never run a model's
-code that way.
-
-What you should see: `drift` finds a gap (it finds faint moving things the example's own method misses),
-which holds on independently written plantings; `single` and `nothing` find no gap. [docs/getting-started.md](docs/getting-started.md)
-explains each number.
+A useful report for your operator says which of their questions fit, as a built-in experiment or their own kind
+(the block, the model's code roles, the evaluation); which parts they could use alone; and what does not fit.
+[docs/README.md](docs/README.md) indexes the full reference.
 
 ## Where to verify claims
 
