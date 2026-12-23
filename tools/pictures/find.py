@@ -28,7 +28,8 @@ def clean(text):
     for old, new in REDACT:
         text = text.replace(old, new)
     text = re.sub(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|\Z)", "[key]", text, flags=re.S)
-    text = re.sub(r"(\w+://)[^\s\"'<>]+@", r"\1[sign-in]@", text)
+    text = re.sub(r"(\w+://)[^\s/@]+@", r"\1[sign-in]@", text)   # user:password@
+    text = re.sub(r"(\w+://)[^\s]+@", r"\1[sign-in]@", text)      # a password holding / or @: to the last @
     text = re.sub(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b|\b(sk-ant-|sk-|ghp_|gho_|ghs_|github_pat_|xox[abpr]-|apify_api_|apify_ui_)[\w-]{10,}", "[key]", text)
     text = re.sub(r"[A-Za-z0-9+/]{40,}={0,2}", "[key]", text)   # long base64 runs
     text = re.sub(r"\b[\w.+-]+@[\w-]+\.[\w.]+\b", "[e-mail]", text)
