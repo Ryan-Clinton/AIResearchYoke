@@ -58,6 +58,10 @@ The adapter (a project's file) defines:
 """
 import importlib
 import importlib.util
+try:
+    import ctypes._layout  # noqa: F401  Python 3.14 imports it on the first ctypes.Structure, which _lock defines
+except ImportError:        # after the hiding: with Python outside /usr (GitHub's runners, pyenv) it is hidden by then
+    pass
 import json
 import math
 import os
