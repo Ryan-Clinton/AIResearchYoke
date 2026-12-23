@@ -20,6 +20,7 @@ SESSIONS = [Path(p) for g in os.environ.get("PICTURE_SESSIONS", str(Path.home() 
 
 def files(session="*"):
     return sorted(f for d in SESSIONS for f in d.glob(f"{session}*.jsonl"))
+PEER = "Another Claude session sent a message:"
 NOT_HIS = ("<", "[Request", "This session is being continued", "Stop hook", "Caveat")
 
 
@@ -34,8 +35,9 @@ def lines(files):
             if d.get("type") == "attachment" and a.get("type") == "queued_command":
                 # typed, or sent by another session, while Claude was at work: kept as a message all the same
                 d = {**d, "type": "user", "message": {"content": a.get("prompt")}}
-            if d.get("timestamp") and not d.get("isSidechain") and not d.get("isMeta"):
-                yield f.stem[:8], d
+            meta = d.get("isMeta") and not str((d.get("message") or {}).get("content", "")).startswith(PEER)
+            if d.get("timestamp") and not d.get("isSidechain") and not meta:  # a peer's message is kept, though
+                yield f.stem[:8], d                                             # some versions mark it meta
 
 
 def exchanges(session="*"):
