@@ -1,153 +1,142 @@
-# The six failure modes, and what answers each here
+# How AI research goes wrong here, and what stops it
 
-Trehan and Chopra, [Why LLMs Aren't Scientists Yet: Lessons from Four Autonomous Research
-Attempts](https://arxiv.org/abs/2601.03315) (Lossfunk, 6 January 2026), built a six-agent research
-pipeline (Gemini 2.5 Pro for the agents, Claude Code for implementation) and ran it on four ideas. Three
-failed and one was accepted at Agents4Science 2025. They name six failure modes and four design
-principles: start abstract and ground later, verify everything, plan for failure and recovery, and log
-everything.
+This page is the engineering record behind the engine's design. Each section is a way that research done by
+language models went wrong, or nearly did, during daily use on real data (coronagraph images, radio spectra,
+market candles) from December 2026; what now stops it; and the incident that showed it was needed. The
+dates are when the problem showed itself and the fix went in.
 
-This project reached the same list from the other direction. It was not designed against the paper. It
-grew from daily use of agent sessions on real data (coronagraph images, radio spectra, market
-candles) and finding, one incident at a time, that every judgement left to the model eventually went
-wrong. Each answer below is code, not an instruction to the model, because instructions are what failed.
-The dates are when the problem showed itself and the fix went in.
+One lesson runs through all of it: every judgement left to the model eventually went wrong, and instructions
+to the model did not hold. So almost every answer below is code the model cannot see or change.
 
-## 1. Bias toward training-data defaults
+## 1. Claiming success the measurements do not support
 
-*The paper: models "consistently defaulted to popular alternatives from their training data" and
-"overrode explicit instructions with presumably memorized training patterns".*
+The model that proposed an idea is the worst judge of it. Left to describe its own result, it reports the
+encouraging part.
 
-- **The brief states facts of the data, measured, and prescribes no method.** On 23 December 2026
-  SungrazerYoke's brief had been nudging proposers towards long image stacks, the textbook approach. Two
-  long-stack ideas in a row were stopped by the project's reference. The project then measured the comets
-  its pipeline really misses (seen in 0 to 8 pictures, median 3), and the brief now states that and
-  nothing about how to search.
-- **Requests rotate through viewpoints and assumptions** that the project writes (`VIEWPOINTS`,
-  `ASSUMPTIONS`), so a batch of proposals isn't ten versions of the most familiar idea.
-- **Two model families propose** (Opus and Sonnet by default), balanced in every batch.
-- **What the sandbox allows is stated, not discovered.** `scipy.fft` starts threads, which the sandbox
-  forbids; `numpy.fft` doesn't. The brief says so, rather than leaving the model to reach for the library
-  it has seen most.
+- **Outcomes are written by the engine, from the measurements.** "gap", "no gap", "screened out", "gap, but
+  its false rate failed in clean". No outcome says "validated" or "discovered", and a model writes none of
+  them.
+- **A model's own account is checked against two numbers.** After a test the proposer states the outcome
+  and the strengths with a gap, then writes its lessons. The lessons are shown to later proposers only if
+  those two structured fields match the measurements, and then labelled as interpretation, provisional and
+  untested: any other number or cause the lessons mention is not checked.
+- **A pass is a lead, not a result.** SignalSearchYoke has 25 hypotheses with a gap over its own search.
+  Every lead checked so far either lies inside a known band of human radio interference (satellite
+  navigation, air-route radar, Iridium) or was closed on inspection as the receiver's gain drifting
+  ([evidence/radio-x0040](evidence/radio-x0040/)). The register calls them "leads (exploratory)".
 
-## 2. Implementation drift
+## 2. Winning on a test the model designed for itself
 
-*The paper: "systematic deviation from original research specifications toward simpler, more familiar
-solutions when AI systems encounter technical complexity or execution barriers".*
+A model that writes both the thing to find and the finder can make them fit each other perfectly, and learn
+nothing about the real world.
 
-- **The model writes the hypothesis, never the harness.** Its code fills named roles (what to plant, how
-  to detect it). Loading data, controls, thresholds, scoring and gates are the project's code and the
-  engine's, and the model has no way to change them. A detector that quietly simplifies itself is still
-  scored against the same controls and the same baseline.
-- **An independent version.** When a hypothesis shows a gap, a second model is given only its words, not
-  its code, and writes its own planting code (`signal.py`); the original detector must still show the gap on
-  those plantings where the project requires it. A detector that wins only on the shapes its own author
-  planted does not survive. The detector itself is not re-written: this is independent injection, not an
-  independent replication of the whole experiment.
-- **The planting is checked.** The adapter's `verify` confirms that what a hypothesis planted is what it
-  said it planted. SungrazerYoke's x0059 (22 December) planted a comet 167 degrees from the lane it
-  described; the check failed it before anything was measured.
-- **A detector that finds nothing anywhere is flagged as broken, not weak.** SungrazerYoke's x0063
-  (23 December) returned no detections on real data or on any control. Its code had six silent exits. The
-  engine now records that as "silent", and the project ran a traced copy to find which exit fired.
+- **A reference signal the project writes.** SungrazerYoke (18 December 2026) had four gaps on faint shapes
+  the models had chosen themselves, none of which would have added a reported comet. Every detector with a
+  gap is now also run on the project's own plantings, modelled on the real missed comets, and can be required
+  to work there. Nine detectors have since been stopped by it
+  ([evidence/comets-x0053](evidence/comets-x0053/)).
+- **Independent plantings.** When a hypothesis shows a gap, a second model is given only its words, not its
+  code, and writes its own planting code (`signal.py`); the original detector must still show the gap on
+  those plantings where the project requires it. The detector itself is not re-written: this is independent
+  injection, not an independent replication of the whole experiment.
+- **The project's existing method is the baseline.** Every detector is compared with it, each thresholded by
+  the same rule on the same controls for the same target false rate. A gap means doing better than what the
+  project already does, not better than nothing.
 
-## 3. Memory and context degradation
+## 3. Drifting from the idea to something easier
 
-*The paper: over long tasks, agents "lost track of previous decisions, established configurations, and
-completed work".*
+Faced with a hard implementation, a model quietly simplifies: the code no longer does what the idea says.
 
-- **The state is on disk, never in a context window.** The register holds every hypothesis and its
-  outcome; the ledger holds every measurement with the code hashes and commit that produced it; `cj`
-  holds every job, its log and what is queued after it. A session that restarts, or is summarised, reads
-  these rather than remembering.
-- **A request is fixed when its batch begins.** Each cell of requests records its task, its memory text
-  and its parents as they were at its first request, so results arriving mid-batch change nothing in it.
-- **Results are keyed by everything that could change them**: the hypothesis's code, each data file's
-  SHA-256, the adapter, the engine's code, limits, interpreter and sandbox. A run interrupted after six
-  hours resumes at the blocks not yet kept, and a change reruns exactly what it touches. No one has to
-  remember what has been done.
-- **The working rules start from "check how things stand now"**: a summary, a note or the agent's own
-  earlier message is a claim to check against the files, the jobs list and the clock
-  ([agents/working-rules.md](../agents/working-rules.md)).
+- **The model writes the hypothesis, never the harness.** Its code fills named roles (what to plant, how to
+  detect it, or a project's own roles). Loading data, controls, thresholds, scoring and gates are the
+  project's code and the engine's. A detector that simplifies itself is still scored against the same
+  controls and the same baseline.
+- **The planting is checked.** The adapter's `verify` confirms that what a hypothesis planted is what it said
+  it planted. SungrazerYoke's x0059 (22 December) planted a comet 167 degrees from the lane it described; the
+  check failed it before anything was measured.
+- **Code that finds nothing anywhere is flagged as broken, not weak.** SungrazerYoke's x0063 (23 December)
+  returned no detections on real data or any control. Its code had six silent exits. The engine now records
+  that as "silent", and the project ran a traced copy to find which exit fired.
 
-## 4. Overexcitement and the eureka instinct
+## 4. Statistics that look right and are not
 
-*The paper: "The models consistently reported success despite clear failures and overstated the
-significance of their research contributions."*
+The commonest failures were not the model's: they were in controls and splits that seemed reasonable until
+a result looked too good.
 
-- **Outcomes are written by the engine.** A hypothesis's outcome comes from its measurements: "gap",
-  "no gap", "screened out", "gap, but its false rate failed in clean". No outcome says "validated" or
-  "discovered".
-- **A model's own account is checked against two numbers.** After a test the proposer states the
-  outcome and the strengths with a gap, then writes its lessons. The lessons are shown to later proposers
-  only if those two structured fields match the measurements, and then labelled as interpretation,
-  provisional and untested: any other number or cause the lessons mention is not checked.
-- **A pass is a lead, not a result.** SignalSearchYoke has 25 hypotheses with a gap over its own
-  search. Every lead checked so far either lies inside a known band of human radio interference
-  (satellite navigation, air-route radar, Iridium) or was closed on inspection as the receiver's gain
-  drifting. The register calls them "leads (exploratory)", and nothing has been claimed.
-
-## 5. Insufficient domain intelligence
-
-*The paper: plans "ignored the mathematical and conceptual hurdles", and agents lacked "judgment about
-experimental validity thresholds".*
-
-- **The expert's method is the baseline.** Every detector is compared with the project's own method, each
-  thresholded by the same rule on the same controls for the same target false rate. A gap means doing better than what the project already does, not
-  better than nothing.
-- **A reference signal the project writes.** A detector can win on shapes it planted itself while finding
-  nothing anyone wants. SungrazerYoke (18 December 2026) had four gaps on self-chosen faint shapes, none
-  of which would have added a reported comet. Now every detector with a gap is also run on the
-  project's own plantings, modelled on the real missed comets, and can be required to work there.
-- **A feasibility check before any data are touched.** The project can refuse a proposal that cannot be
-  judged at all (Tradingbots: too few trades in a block to tell an edge from luck). A refused proposal is
-  asked once more, told why.
-
-## 6. Weak scientific taste
-
-*The paper: models "consistently failed to recognize fundamental flaws in experimental design and
-statistical methodology", for example a run with a single seed.*
-
-- **Thresholds are never tested on the data that set them.** The detector's threshold is set on
-  calibration controls; its false rate is measured on held-out controls, with exact Poisson bounds and a
-  verdict of "shown", "failed" or "insufficient".
-- **The split itself was found wanting, twice, and changed by measurement.** On 19 December 2026
-  SignalSearchYoke found thresholds set on ten blocks of one star let 39 to 45 of 120 runs of other blocks
-  over, against a target of 12; the engine gained a split by block. On 22 December SungrazerYoke showed
-  that with ten blocks the block split moves the threshold by a standard deviation, and the engine gained
-  a crossed split (each half sets the threshold the other half tests). Both were decided from stored
+- **Thresholds are never tested on the data that set them.** A detector's threshold is set on calibration
+  controls; its false rate is measured on held-out controls, with exact Poisson bounds and a verdict of
+  "shown", "failed" or "insufficient". Most verdicts are "insufficient", and the records say so.
+- **The control split was found wanting, twice, and changed by measurement.** On 19 December 2026
+  SignalSearchYoke found that thresholds set on ten blocks of one star let 39 to 45 of 120 runs of other
+  blocks over, against a target of 12; the engine gained a split by block. On 22 December SungrazerYoke
+  showed that with ten blocks the block split moves the threshold by a standard deviation, and the engine
+  gained a crossed split (each half sets the threshold the other half tests). Both were decided from stored
   scores before any live batch switched.
+- **A control that differs from the real data in some other way is a leak.** SungrazerYoke's "turned half
+  round" control (20 December) made stars drift the wrong way, and three detectors fired on it alone. It now
+  turns and reverses time, so stars drift as in the sky.
 - **The blocks tested must stand for the whole class.** Sorting test blocks by name once made every test
   block one star's (19 December). Projects now interleave sources, sites or dates.
 
-**How far each is answered.** The mechanisms above answer drift, overexcitement and statistical rigour in
-code. Bias toward familiar ideas and thin domain knowledge are answered only in part (rotating viewpoints and
-assumptions, the project's reference signal and measurements fed in as facts): the models still propose
-what they propose. Taste in the paper's wider sense, choosing which question is worth asking, is not
-answered at all: the project's people write the brief.
+## 5. Trying until something passes
 
-## And one the paper's list doesn't name: how many things were tried
+The more hypotheses are tried, the likelier one passes by chance, and an agent running for weeks tries a lot.
 
-The more hypotheses are tried, the likelier one passes by chance. The engine counts every hypothesis
-tried, per kind and per class, from the register (screened-out ones included, since a screen is a draw
-from the same pool), and gives that count to the project's acceptance rule so the bar can rise with it.
-The final test (`final.py`) runs once per candidate on sealed data, under a budget of tests declared
-before the first candidate arrives, at alpha divided by that budget. It refuses a changed candidate, a
-second test, or a changed budget. It computes the test's power before a candidate is frozen, so a test
-isn't spent on an answer known in advance, and it records every accidental read of sealed data
-(Tradingbots lost two sealed months to a 60-day warm-up that reached into them).
+- **Every hypothesis tried is counted**, per kind and per class, from the register (screened-out ones
+  included, since a screen is a draw from the same pool), and the count goes to the project's acceptance rule
+  so its bar can rise. Tradingbots' bar for 17 strategies over 3 market classes was p < 0.00098; a strategy
+  5.1% ahead of random entry at p = 0.12 was refused ([evidence/markets-x0013](evidence/markets-x0013/)).
+- **Confirmation is a single, sealed test.** `final.py` runs once per candidate on data sealed from the
+  start, under a budget of tests declared before the first candidate arrives, at alpha divided by that budget.
+  It refuses a changed candidate, a second test or a changed budget; it computes the test's power before a
+  candidate is frozen; and it records every accidental read of sealed data (Tradingbots lost two sealed months
+  to a 60-day warm-up that reached into them).
+- **Exploring is kept apart from inference.** A gap found by adaptive search over reused data is a lead.
+  Only the final test is evidence of an effect.
 
-## The paper's four principles, here
+## 6. Forgetting across long work
 
-| Principle | Here |
-|---|---|
-| Start abstract, ground later | The brief gives facts of the data and the goal; viewpoints and assumptions rotate; a project's own measurements are fed in as facts once they exist |
-| Verify everything | Guard, sandbox, planting check, controls, held-out false rate, independent version, reference signal, final test. Each is code |
-| Plan for failure and recovery | Results resume block by block; locks are leases that die with their holder; `cj` queues what follows each job and wakes the agent when one fails |
-| Log everything | Register, ledger, provenance keys, every request's text and every answer kept beside it; failures and negative results kept as data |
+Over days, sessions restart, contexts are summarised, and an agent's memory of what was done drifts from
+what was done.
 
-The paper also calls for "records of failed attempts and the 'negative space' of why obvious approaches
-don't work". The register is that record: 136 entries across three domains, each with its
-measurements, most of them failures, all readable by the next proposer. Whether reading it makes
-proposals better is measured (half of each batch is asked without it) rather than assumed. There are not
-yet enough results to say.
+- **The state is on disk, never in a context window.** The register holds every hypothesis and its outcome;
+  the ledger holds every measurement with the code hashes and commit that produced it; `cj` holds every job,
+  its log and what is queued after it. A session that restarts reads these rather than remembering.
+- **A request is fixed when its batch begins.** Each cell of requests records its task, its memory text and
+  its parents as they were at its first request, so results arriving mid-batch change nothing in it.
+- **Results are keyed by everything that could change them**: the hypothesis's code, each data file's
+  SHA-256, the adapter, the engine's code, limits, interpreter and sandbox. A run interrupted after six hours
+  resumes at the blocks not yet kept, and a change reruns exactly what it touches.
+- **The working rules start from "check how things stand now"**: a summary, a note or the agent's own earlier
+  message is a claim to check against the files, the jobs list and the clock
+  ([agents/working-rules.md](../agents/working-rules.md)).
+
+## 7. Proposing the familiar
+
+Models reach for the method they have seen most, whatever the data say.
+
+- **The brief states facts of the data, measured, and prescribes no method.** On 23 December 2026
+  SungrazerYoke's brief had been nudging proposers towards long image stacks, the textbook approach. Two
+  long-stack ideas in a row were stopped by the project's reference. The project measured the comets its
+  pipeline really misses (seen in 0 to 8 pictures, median 3), and the brief now states that and nothing about
+  how to search.
+- **Requests rotate through viewpoints and assumptions** that the project writes (`VIEWPOINTS`,
+  `ASSUMPTIONS`), so a batch is not ten versions of the most familiar idea. An assumption that keeps leading
+  nowhere is replaced: on 21 December the comet project swapped one that steered models to ideas that could
+  not reach its thresholds.
+- **Several models propose** (Opus and Sonnet by default), balanced in every batch.
+- **What the sandbox allows is stated, not discovered.** `scipy.fft` starts threads, which the sandbox
+  forbids; `numpy.fft` does not. The brief says so.
+
+## How far this goes
+
+The mechanisms answer overclaiming, self-serving tests, drift, statistical error and repeated trying in
+code. Proposing the familiar and thin domain knowledge are answered only in part: rotating viewpoints and the
+project's own measurements help, but the models still propose what they propose. Choosing which question is
+worth asking is not answered at all: the project's people write the brief. Whether reading the register makes
+proposals better is measured (half of each batch is asked without it) rather than assumed; there are not yet
+enough results to say.
+
+Most of these mechanisms apply to the engine's built-in recovery experiments. A project that defines its own
+kind of experiment ([what-you-can-research.md](what-you-can-research.md#your-own-kind-of-experiment)) keeps the
+sandbox, the counting, the register and the final test, and builds its own controls into its evaluation.

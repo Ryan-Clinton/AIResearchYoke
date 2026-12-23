@@ -5,10 +5,14 @@ pages. This page defines it, then follows one hypothesis through a study.
 
 ## The shape of a study
 
-A **project** has data it understands and a method it already uses on that data. It wants to know whether
-there is something real in the data that its method misses. Models propose what that might be and write
-code to find it. The engine's job is to tell a method that finds something real from one that has only
-found a way to look good.
+A **project** has data or a problem set it understands, and a way of judging what is better than what it
+already has. Models propose hypotheses and write code; the engine runs the code and the project's rules
+judge it. The engine's job is to tell an idea that works from one that has only found a way to look good.
+
+A project can define its own kind of experiment (the code roles a model writes, and the trusted function that
+evaluates them: see [what-you-can-research.md](what-you-can-research.md#your-own-kind-of-experiment)). The rest
+of this page follows the built-in kind with the most machinery, **recovery**: there is something real in the
+data that the project's existing method misses, and models propose what it might be and write code to find it.
 
 It does that the way an experimental scientist would. It plants known examples of the proposed thing into
 real data, at a range of strengths, and asks whether the proposed detector finds them where the project's

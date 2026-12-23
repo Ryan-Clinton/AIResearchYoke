@@ -1,69 +1,104 @@
 # What you can research with it
 
-The engine knows nothing about comets, radio or markets. Everything it knows about a subject comes from two
-files a project writes: a **domain** (settings, a brief for the models, the gates a result must pass) and an
-**adapter** (how to load a piece of data, rearrange it so the sought thing cannot be there, plant a known
-example, and run the project's existing method). Everything else is the same for every subject: the models
-proposing, the sandbox, the controls and statistics, the gates, the register, the memory, and the agent
-operations around them. This page is about which research problems fit that shape, and which do not.
+AIResearchYoke runs computational research: models propose a hypothesis and write the code that tests it,
+and the project's own trusted code decides what the result means. The engine knows nothing about any subject.
+Everything it knows comes from two files a project writes: a **domain** (settings, a brief for the models,
+what an experiment is and what counts as a result) and an **adapter** (how to load a piece of the project's
+data and hand it to the models' code).
 
-## What a problem needs
+If your research question can be put as "here is some data or a problem set; propose code that does X; here
+is how we score X against what we already have", the engine can run it.
 
-Four things. If you can answer all four for your data, the engine can test models' ideas on it.
+## Two ways to define an experiment
 
-| Need | The question to answer | Comets | Radio | Markets |
-|---|---|---|---|---|
-| **Blocks** | What unit of data is loaded at once, and counted by every statistic? | 16 consecutive coronagraph pictures (4 hours) | one star's six-look ON/OFF cadence, one frequency slice | one quarter of trading (candles on a list of coins) |
-| **A baseline** | What method do you already use, which an idea has to beat? | the production comet pipeline | the standard narrowband search | random entry, with the strategy's own trades |
-| **Controls** | How can a block be rearranged so the sought thing cannot be there, while everything else stays as it was? | pictures reordered in time, or mirrored or turned and run backwards, so a moving comet's path breaks while stars still drift as in the sky | wrong choices of which three of the six looks were ON the star | (strategies are judged against random entry instead) |
-| **A way to plant, or a measure** | Can a known example be added at a chosen strength? Or, is there one number whose real-versus-control difference matters? | synthetic comets on Kreutz paths | synthetic drifting lines | (a project kind of its own: a strategy is scored, not planted) |
+### Built-in experiments
 
-Three ways of asking are built in, and a project can add its own:
+Two kinds come ready-made, with the most machinery behind them:
 
-- **Recovery** (plant and detect): does a model's detector find planted examples that the baseline misses, at
-  thresholds set on controls? This is the main kind, and the one with the most machinery: screening, held-out
-  false rates, independent plantings, a reference signal written by the project.
+- **Recovery** (plant and detect): does a model's detector find known examples, planted into real data at a
+  range of strengths, that the project's existing method misses? Thresholds are set on **controls** (the data
+  rearranged so the sought thing cannot be there), false rates are measured on held-out controls, a second
+  model writes independent plantings, and the project's own reference signal has the last word. For this the
+  adapter also supplies the controls, a planting check and the existing method (the **baseline**).
 - **Observation**: does one measured property of the real data differ from the same property on controls?
   Nothing is planted.
-- **A project's own kind**: the project names the code roles a hypothesis must supply and writes the function
-  that evaluates them. Tradingbots uses this: a strategy supplies `entries.py` and `exits.py`, and the project
-  scores it against random entry, by market class, with a significance bar that rises with the number of
-  strategies tried.
 
-Everything else (models proposing, the sandbox, the register, counting attempts, memory, the final test, the
-hub, `cj`) works the same way for all three.
+The three deployments so far use these, and one kind of their own.
 
-## Where the pattern applies
+### Your own kind of experiment
 
-These are illustrations, not deployments. None has been built; each would need its own adapter, data and
-judgement about controls. They are here to show how a research question maps onto the four needs above.
-The three that have been built are in [results.md](results.md) and [evidence/](evidence/).
+A domain can define any number of experiment kinds of its own (`EXPERIMENTS` in
+[the domain reference](reference/domain.md#experiments)). For each, it names:
+
+- **the code roles** a hypothesis must supply: files the model writes, each defining one function (an
+  algorithm's `solve`, a strategy's `entries` and `exits`, a model's `predict`, a heuristic's `choose`);
+- **an `evaluate` function**, the project's own trusted code, which runs those roles on the project's data in
+  the sandbox (`engine.call_blocks`, on every control arrangement or, with `controls=False`, on none) and
+  returns the outcome and any measurements to keep.
+
+No planting, no baseline function and no particular statistics are required: the evaluation is whatever the
+project's science needs. Tradingbots uses this: a strategy supplies `entries.py` and `exits.py`, and the
+project scores it against random entry, by market class, with a significance bar that rises with the number of
+strategies tried.
+
+**What a custom kind keeps, and what it must supply.** It keeps everything that is not about planting: the
+models proposing in balanced batches, the guard and the sandbox around every line of model code, the count of
+hypotheses tried (handed to `evaluate`), the register and its memory, the sealed final test, and the agent
+operations. It does not get thresholds on controls, independent plantings or the reference gate for free:
+those are built for recovery. A custom evaluation is as rigorous as the project writes it, and the
+[final test](guides/final-test.md) is where a custom kind's candidate is confirmed.
+
+## Potential applications
+
+These are illustrations, not deployments: none has been built, and each would need its own adapter, data and
+evaluation. They show how different kinds of research map onto the engine. What has been built is in
+[results.md](results.md) and [evidence/](evidence/README.md).
+
+### Your own kind of experiment: propose code, score it
+
+| Field | A question | A block (one unit of data) | What the model writes | What `evaluate` measures, against what |
+|---|---|---|---|---|
+| Algorithm discovery | a faster or better algorithm for a known problem | a set of problem instances | `solve(instance)` | correctness on every instance, then cost or quality against the best known algorithm, on held-out instance sets |
+| Operations research and logistics | a scheduling or routing heuristic that beats the current one | a day of orders, vehicles and constraints | `plan(day)` | constraint violations (must be none), then cost against the heuristic in use, across many days |
+| Computational mathematics | a counterexample to a conjecture, or a construction beating a known bound | a range of the search space | `search(range)` returning candidates | exact verification of each candidate by trusted code; nothing a model claims counts until verified |
+| AI and machine learning | a training, prompting or memory technique that beats the current recipe | a dataset and seed | the change, as code | held-out score against the current recipe over several seeds, with shuffled labels to show what chance gives |
+| Predictive modelling (materials, chemistry, biology) | a structure-property relation an existing model misses | a set of compounds or samples | `predict(features)` | error on held-out samples against the existing model; labels scrambled (y-scrambling) as the control |
+| Simulation-based engineering | a design rule that improves a simulated system | a batch of simulation cases | `design(spec)` | the simulator's verdict (trusted code) against the current design, on cases held back |
+| Energy systems | a storage or demand strategy that cuts cost | a month of load and price data | `dispatch(hour)` | cost and constraint violations against the current strategy, month by month |
+| Economics and social science | which of two explanatory models fits existing data better | a period or a cohort | `model(data)` | out-of-sample fit against the incumbent model; placebo periods as controls |
+| Software engineering | a change that makes a program faster without breaking it | a benchmark suite | a patch or a function | the test suite (must pass), then timing against the current code, repeated |
+| Education and psychology | which explanation of an effect in an existing dataset holds up | a study's records | `predict(record)` | held-out fit of competing explanations; shuffled conditions as controls |
+
+### Built-in recovery: find what an existing method misses
 
 | Field | A question | Block | Baseline | Controls | Plant |
 |---|---|---|---|---|---|
 | Seismology (the worked example in [the new-domain guide](guides/new-domain.md)) | small earthquakes too faint for any one station | one hour of eight stations | per-station STA/LTA trigger | each station shifted in time by a different amount | a small event arriving at every station in turn |
-| Gravitational-wave or particle-detector physics | coincident events below single-detector thresholds | a stretch of several detectors' data | the existing trigger | time slides between detectors (a long-standing method in the field) | a simulated waveform injected into every detector |
-| Epidemiology | outbreaks that surveillance alerts miss | a region's weekly case counts for a season | the current alert algorithm | weeks permuted, or regions swapped | a synthetic outbreak added to the counts (how alert algorithms are evaluated) |
-| Engineering | early signs of a mechanical fault | one machine-day of vibration data | an RMS or envelope threshold | segments reordered so slow changes cannot build up | a simulated fault signature at a chosen amplitude |
-| Climate science | breakpoints or trends in station records | one station's series | the homogenisation method in use | years shuffled within the record | a synthetic step or trend (as homogenisation benchmarks do) |
-| Cybersecurity | intrusion patterns that existing rules miss | one host-day of logs | the rule set | timestamps shuffled per host, which breaks sequences | a synthetic attack trace |
-| Genomics | enrichment a standard caller misses | one chromosome region per sample | the standard peak caller | sample labels permuted | spiked-in synthetic reads |
-| Chemistry and materials (a project kind) | a structure-property relation that beats an existing model | a set of compounds | the existing predictive model | property labels scrambled (y-scrambling, a standard check) | (scored on held-out compounds, not planted) |
-| Machine learning (a project kind) | a training change that beats the current recipe | one dataset and seed | the current recipe | labels shuffled, to show what chance gives | (scored on held-out splits, with the final test on a sealed one) |
-| Economics (as Tradingbots does) | an effect around events | one period | a placebo or naive model | placebo event dates | (scored, not planted) |
+| Detector physics | coincident events below single-detector thresholds | a stretch of several detectors' data | the existing trigger | time slides between detectors | a simulated waveform in every detector |
+| Epidemiology | outbreaks that surveillance alerts miss | a region's weekly case counts for a season | the current alert algorithm | weeks permuted, or regions swapped | a synthetic outbreak added to the counts |
+| Engineering monitoring | early signs of a mechanical fault | one machine-day of vibration data | an RMS or envelope threshold | segments reordered so slow changes cannot build up | a simulated fault signature |
+| Climate records | breakpoints or trends in station series | one station's series | the homogenisation method in use | years shuffled within the record | a synthetic step or trend |
+| Cybersecurity | intrusion patterns that existing rules miss | one host-day of logs | the rule set | timestamps shuffled per host | a synthetic attack trace |
+
+### The demonstrated three
+
+| Deployment | Kind | Block | Baseline |
+|---|---|---|---|
+| Sungrazing comets | recovery | 16 consecutive coronagraph pictures (4 hours) | the production pipeline; controls reorder pictures in time, or mirror or turn them and run them backwards, so a moving comet's path breaks while stars still drift as in the sky |
+| Radio technosignatures | recovery | one star's six-look ON/OFF cadence, one frequency slice | the standard narrowband search; controls are wrong choices of which looks were ON the star |
+| Market strategies | its own (`strategy`) | one quarter of trading on a list of coins | random entry with the strategy's own trades |
 
 ## What does not fit, or not yet
 
-- **Experiments in the physical world.** The engine tests ideas on data that already exist. It does not run a
-  laboratory, a telescope or a survey; a project can feed new data in as it arrives, but the loop from
+- **Experiments in the physical world.** The engine tests ideas on data and computations that exist. It does
+  not drive a laboratory, a telescope or a survey; new data can be fed in as they arrive, but the loop from
   hypothesis to new measurement is not built.
-- **Problems with no baseline and no controls.** If there is no existing method to beat and no way to make
-  data where the sought thing is absent, the engine has nothing to measure an idea against. Most pure
-  mathematics is here: a counterexample search has no noise and no controls.
-- **Literature-led questions.** Choosing an important question, reviewing what is known and writing a paper
-  are not what this engine does. It tests hypotheses; a person or another system chooses what is worth
-  testing and writes the brief.
-- **Data that will not fit a block in memory**, unless the adapter can serve views of it piece by piece.
+- **A question with no way to score an answer.** If the project cannot write trusted code that says how good
+  a proposal is, there is nothing for the engine to measure.
+- **Choosing the question, reading the literature, writing the paper.** The engine tests hypotheses. People,
+  or another system, decide what is worth testing and write the brief.
+- **Model code that needs threads, the network or files.** Model code runs single-threaded, offline and
+  without file access; its inputs come through the adapter's view.
 - **Native Windows.** The sandbox needs Linux user namespaces (WSL works).
 
 ## What the engine supplies and what you supply
@@ -71,14 +106,14 @@ The three that have been built are in [results.md](results.md) and [evidence/](e
 | The engine (the same for every subject) | Your domain and adapter |
 |---|---|
 | Asking models for hypotheses, in balanced cells, with and without the register | The brief: what you are looking for, in your words |
-| Refusing code before it runs; running it sandboxed, blind to which data are controls | Loading a block; the control arrangements |
-| Thresholds set on controls; false rates on held-out controls, with exact bounds | What counts as a detection; the target false rate |
-| The gap rule; independent planting code from a second model | Which classes must show a gap, and where it must replicate |
-| The reference gate, run on your plantings | The reference signal: what the real thing looks like |
-| Counting every hypothesis tried, so bars can rise with it | A project kind's own evaluation, if you use one |
-| The register, memory, lessons checked against measurements | The baseline: your existing method |
+| Refusing unsafe code before it runs; running it sandboxed, blind to which data are controls | Loading a block and giving the models' code its view |
+| For recovery: thresholds on controls, held-out false rates, the gap rule, independent plantings, the reference gate | For recovery: controls, the baseline, the reference signal |
+| For your own kinds: running each role on every block and control, and keeping what `evaluate` returns | For your own kinds: the roles and the `evaluate` function |
+| Counting every hypothesis tried, so bars can rise with it | What counts as a pass, given that count |
+| The register, memory, lessons checked against measurements | |
 | The sealed final test's ledger and budget | Which data are sealed, and keeping other code away from them |
 | `cj`, `claude-link`, the hub and the working rules | Your sessions, machines and budget |
 
-To start: [the new-domain guide](guides/new-domain.md) builds a complete domain for seismic data from nothing,
-and [getting-started.md](getting-started.md) runs the example in a minute.
+To start: [getting-started.md](getting-started.md) runs the example in a minute; [the new-domain
+guide](guides/new-domain.md) builds a complete recovery domain from nothing; the
+[domain reference](reference/domain.md#experiments) has a minimal custom kind.

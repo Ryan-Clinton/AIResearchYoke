@@ -7,7 +7,7 @@
 | [what-you-can-research.md](what-you-can-research.md) | Which research problems fit the engine, mapped across fields, and which do not |
 | [getting-started.md](getting-started.md) | Install, run the example in under a minute, and read every number it prints |
 | [concepts.md](concepts.md) | The vocabulary: block, control, planting, gap, false rate, cell, register; and one hypothesis followed from request to register |
-| [failure-modes.md](failure-modes.md) | The problems the engine exists to answer, set against the six failure modes in Trehan and Chopra (2026) |
+| [failure-modes.md](failure-modes.md) | How research by language models went wrong here, what now stops each failure, and the incident behind it |
 | [results.md](results.md) | What three production deployments have produced, failures included, with case studies |
 | [evidence/](evidence/README.md) | Five cases as the engine kept them: request, answer, code, measurements, verdict |
 

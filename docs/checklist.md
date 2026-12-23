@@ -46,7 +46,7 @@ Status: done, open (with what it needs), or not applicable.
 
 | # | Item | Status | Evidence |
 |---|---|---|---|
-| 4.1 | Each failure mode in Trehan and Chopra (2026) mapped to a mechanism, with the incident behind it | done | [docs/failure-modes.md](failure-modes.md) |
+| 4.1 | Each way research by models went wrong in use recorded with the mechanism that now stops it and the incident behind it | done | [docs/failure-modes.md](failure-modes.md) |
 | 4.2 | Which safeguards are enforced in code and which rely on instructions, said separately | done | [governance.md](governance.md), "Enforced or instructed" |
 | 4.3 | Governance reusable without the author's personal preferences | done | [agents/working-rules.md](../agents/working-rules.md) is written for any operator; the installation that names its operator, machines and dated incidents keeps them in its own private instructions |
 | 4.5 | The way it is run, several project sessions coordinated by one hub, shipped as a tool and a template | done | [hub/](../hub/) (`status`, `spend`, `go`, `stop`, `report`, `serve`, `alert`), `hub/template/`, [guides/hub.md](guides/hub.md); the stop is enforced in `models.py`; offline tests in `hub/tests` |

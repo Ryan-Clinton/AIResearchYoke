@@ -3,25 +3,38 @@
 You have probably been asked whether this could help someone's research, and to try it. This page gets
 you there in the right order.
 
-## What it is, in three lines
+## What it is
 
-A research engine where language models propose hypotheses and write the code to test them, and code the
-models cannot reach decides what counts as evidence (controls, held-out false rates, plantings written
-independently by another model, a fixed-budget final test on sealed data). Around it, the tools that let long-running
-agent sessions work as a team: `cj` (persistent jobs) and `claude-link` (messages between sessions).
+A general-purpose engine for computational research run by AI agents. Language models propose hypotheses and
+write the code to test them; the engine runs that code sandboxed and evaluates it with the project's own
+trusted rules, which the models cannot see or change; every result is kept as memory for later proposals.
+Around it, the tools that let long-running agent sessions work as a team: `cj` (persistent jobs),
+`claude-link` (messages between sessions) and a hub that coordinates projects and their budget.
+
+Nothing in the engine is about any subject. A project brings its data and its idea of a good result; the
+question for you is whether your operator's research can be put that way.
 
 ## Read in this order
 
-1. [README.md](README.md): what is built, what has been shown.
-2. [docs/failure-modes.md](docs/failure-modes.md): the problems it answers, mapped to Trehan and Chopra
-   (2026), each with the code that answers it.
-3. [docs/getting-started.md](docs/getting-started.md): run the example and read its output; then [docs/guides/new-domain.md](docs/guides/new-domain.md) to write a domain of your own.
-4. [docs/results.md](docs/results.md): what three real projects got from it, failures included.
-5. [docs/guides/hub.md](docs/guides/hub.md): how it is run, with one session a project and a hub session
-   coordinating them; then [docs/governance.md](docs/governance.md) for who decides what, and which
-   safeguards are code and which are instructions.
-6. [docs/architecture.md](docs/architecture.md) and [docs/README.md](docs/README.md), the index of the full
-   reference: every setting, record, command and test.
+1. [README.md](README.md): the engine, its three layers, and what it has been used for.
+2. [docs/what-you-can-research.md](docs/what-you-can-research.md): the built-in experiments, how a project
+   defines its own kind (code roles plus an evaluation function), and sixteen fields mapped onto it. Find the
+   row nearest your operator's research.
+3. [docs/getting-started.md](docs/getting-started.md): run the example (a minute, no credentials) and read
+   every number it prints, to check the engine does what this repository says.
+4. [docs/guides/new-domain.md](docs/guides/new-domain.md) and [the `EXPERIMENTS` reference](docs/reference/domain.md#experiments):
+   how to adapt it to new data, with a built-in experiment or one of your own.
+5. [docs/guides/hub.md](docs/guides/hub.md) and [docs/governance.md](docs/governance.md): how research runs
+   for weeks with one agent session a project and a hub coordinating them, and who decides what.
+6. [docs/failure-modes.md](docs/failure-modes.md) and [docs/limitations.md](docs/limitations.md): how research
+   by models went wrong in use, what now stops each failure, and what is still open.
+7. [docs/results.md](docs/results.md) and [docs/evidence/](docs/evidence/README.md): the three deployments as
+   case studies, with records you can check.
+
+[docs/README.md](docs/README.md) indexes the full reference: every setting, record, command and test.
+
+A useful answer for your operator: which of their questions fits, as a built-in experiment or their own kind;
+what the block, the model's code roles and the evaluation would be; and what does not fit.
 
 ## Run something (about five minutes, no credentials, no model calls)
 
@@ -38,8 +51,8 @@ forbids user namespaces (some containers do), the tests say so; `RESEARCH_EXAMPL
 `RESEARCH_UNSANDBOXED=1` runs the example's trusted, hand-written code without it. Never run a model's
 code that way.
 
-What you should see: `drift` finds a gap (it finds faint moving things the example's own method misses)
-confirmed by its independent version; `single` and `nothing` find no gap. [docs/getting-started.md](docs/getting-started.md)
+What you should see: `drift` finds a gap (it finds faint moving things the example's own method misses),
+which holds on independently written plantings; `single` and `nothing` find no gap. [docs/getting-started.md](docs/getting-started.md)
 explains each number.
 
 ## Where to verify claims
@@ -69,7 +82,8 @@ explains each number.
 
 ## What is not here
 
-The three production deployments' domains, adapters and registers live in their own repositories,
-which are not public. The numbers in docs/results.md are counted from those registers.
+The three production deployments' domains, adapters and full registers live in their own repositories
+(SignalSearchYoke's is public; the other two are not). The numbers in docs/results.md are counted from those
+registers, and [docs/evidence/](docs/evidence/README.md) holds five complete records from them.
 `agents/working-rules.md` is written to be adopted as it stands: "the operator" is whoever directs your
 sessions; [docs/governance.md](docs/governance.md) explains each rule.

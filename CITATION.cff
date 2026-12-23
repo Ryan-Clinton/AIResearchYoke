@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use AIResearchYoke, please cite it as below."
-title: "AIResearchYoke: a research engine for language-model hypotheses under controls the models cannot reach"
+title: "AIResearchYoke: a general-purpose engine for autonomous, evidence-driven AI research"
 authors:
   - family-names: Clinton
     given-names: Ryan

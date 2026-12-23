@@ -1,19 +1,20 @@
 # AIResearchYoke
 
-**A domain-independent engine for AI-driven research that cannot fool itself.**
+**A general-purpose engine for autonomous, evidence-driven AI research.**
 
-AIResearchYoke separates what a research field knows from the machinery of doing research. A project supplies
-its data, the method it already uses, and the controls that say what "nothing there" looks like. The engine
-supplies the rest: language models proposing hypotheses and writing the code to test them, a sandbox that
-runs that code blind to which data are controls, statistics and gates the models cannot see or change, a
-register that keeps every result (failures included) as memory for later proposals, and the operations that
-let a team of agent sessions run it for weeks across several projects.
+AIResearchYoke is reusable infrastructure for running research with AI agents: language models propose
+hypotheses and write the code to test them; the engine runs that code sandboxed, evaluates it with rules the
+models cannot see or change, keeps every result (failures included) as memory for later proposals, and keeps a
+team of long-running agent sessions working across projects for weeks.
+
+Researchers define the problem, the data and how a result is judged. The engine handles the rest of the
+workflow: proposing, executing, evaluating, recording, coordinating and confirming. Nothing in its code is about
+any subject, so a new field needs a domain and an adapter of its own, not a change to the engine.
 
 It has been exercised on three unrelated problems since 4 December 2026: faint comets in coronagraph
-images, radio technosignatures in telescope spectra, and trading strategies in disguised market data. The
-same engine served all three, with nothing of any subject in its code. **136 entries tested, 116 of them written by models, every one
-kept, none claimed as a discovery**: none has passed every gate, and the record shows exactly what stopped
-each.
+images, radio technosignatures in telescope spectra, and trading strategies in disguised market data. **136
+entries tested, 116 of them written by models, every one kept, none claimed as a discovery**: none has passed
+every check, and the record shows exactly what stopped each.
 
 ![The hub's report: entries tested over time and what stopped each, across three projects](docs/img/hub-report.png)
 
@@ -29,17 +30,24 @@ each.
 
 ## What you can research
 
-Any problem with four things: data that come in **blocks**, a **baseline** method to beat, **controls** (the
-data rearranged so the sought thing cannot be there), and either a way to **plant** a known example or a
-**measure** to compare. Recovery (plant and detect) and observation are built in; a project can define its own
-kind of experiment, as the market project does for strategies scored against random entry.
+Any computational research where a model can propose code and the project can score it. Two kinds of
+experiment are built in: **recovery** (plant known examples in real data and see whether a model's detector
+finds what the existing method misses, with thresholds on controls, held-out false rates and independent
+plantings) and **observation** (a measured property of the real data against controls). Beyond those, a
+project defines **its own kinds**: the code roles a model must write (`solve`, `predict`, `plan`, a strategy's
+entries and exits) and the trusted function that evaluates them. That is how the market project scores
+strategies against random entry, and how algorithm discovery, optimisation heuristics, counterexample searches,
+predictive models, simulation-based design or AI training methods would be run.
 
-[docs/what-you-can-research.md](docs/what-you-can-research.md) maps the four needs onto seismology,
-detector physics, epidemiology, engineering, climate records, security logs, genomics, chemistry and machine
-learning (illustrations, not deployments), and says plainly what does not fit: experiments in the physical
-world, problems with no baseline or controls, and choosing which question is worth asking.
+[docs/what-you-can-research.md](docs/what-you-can-research.md) maps sixteen fields onto the engine
+(illustrations, not deployments), says what a custom kind keeps and what it must supply itself, and says
+plainly what does not fit: experiments in the physical world, questions with no way to score an answer, and
+choosing which question is worth asking.
 
-## Demonstrated across three domains
+## Case studies: three unrelated deployments
+
+The value of these three is that they share nothing but the engine: images, radio spectra and market prices,
+two built-in recovery domains and one with its own kind of experiment.
 
 | Deployment | Data | Looking for | Baseline | Model hypotheses |
 |---|---|---|---|---|
@@ -93,7 +101,10 @@ engine says "insufficient" rather than rounding it up. The other two hypotheses 
 [docs/getting-started.md](docs/getting-started.md) explains every number. Every suite runs on each push
 ([.github/workflows/tests.yml](.github/workflows/tests.yml)).
 
-## How a hypothesis is tested
+## How a recovery hypothesis is tested
+
+The built-in recovery experiment carries the most machinery. A project's own kinds keep the sandbox, the
+counting, the register and the final test, and supply their own evaluation.
 
 - **Known examples are planted** into real data, at a range of strengths, and the model's detector is compared
   with the project's own method on the same plantings.
@@ -153,23 +164,19 @@ were traced to interference.*
 *21 December. The hub, reading the comet project's results, stops it spending proposals on an assumption that
 could not pay. Pictures made with [tools/pictures](tools/pictures/).*
 
-## Why it exists, and what else is out there
+## Related work
 
-Trehan and Chopra, [Why LLMs Aren't Scientists Yet](https://arxiv.org/abs/2601.03315) (2026), ran four
-autonomous research attempts and named six failure modes: bias toward training-data defaults, implementation
-drift, memory and context degradation, overexcitement, insufficient domain intelligence, and weak scientific
-taste. Each appeared here too, in daily use. The answer each time was the same: take the judgement of evidence
-away from the model and put it in code. [docs/failure-modes.md](docs/failure-modes.md) sets each failure mode
-against the mechanism that answers it, and says which are only partly answered (taste is not).
-
-Other systems go further in other directions. Sakana's AI Scientist
+Several systems automate parts of research with language models. Sakana's AI Scientist
 ([Lu et al., 2024](https://arxiv.org/abs/2408.06292)) runs machine-learning research end to end, to the paper;
 Google's AI co-scientist ([Gottweis et al., 2025](https://arxiv.org/abs/2502.18864)) generates and ranks
 hypotheses for scientists to test; Coscientist ([Boiko et al., Nature, 2023](https://doi.org/10.1038/s41586-023-06792-0))
-plans and runs chemistry on laboratory hardware. AIResearchYoke does less of the scientist's job than any of
-them: it does not choose the question, read the literature or write the paper. What it does is narrower and
-mechanical: hold every model-proposed idea to the same controls, false rates and gates, keep every result,
-and keep a team of agents doing that for weeks.
+plans and runs chemistry on laboratory hardware; and studies of autonomous research attempts
+([Trehan and Chopra, 2026](https://arxiv.org/abs/2601.03315), among others) catalogue how such systems fail.
+AIResearchYoke does less of the scientist's job than the end-to-end systems: it does not choose the question,
+read the literature or write the paper. What it does is hold every model-proposed idea to the project's own
+evaluation, keep every result, and keep a team of agents doing that for weeks.
+[docs/failure-modes.md](docs/failure-modes.md) is the record of how research went wrong here and what now
+stops it.
 
 ## How it fits together
 
