@@ -4,3 +4,4 @@ pytest>=7.4
 # Optional: live runs through the Anthropic API (--generator api). Live runs through `claude -p` need the
 # Claude Code CLI on the PATH instead. Neither is needed for the tests or the example.
 # anthropic>=0.40
+# Optional: scipy, which two tests of final.py use to cross-check its statistics (they are skipped without it).

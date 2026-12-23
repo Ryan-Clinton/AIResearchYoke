@@ -27,7 +27,7 @@ agent sessions work as a team: `cj` (persistent jobs) and `claude-link` (message
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 cd research
-../.venv/bin/python -m pytest                                        # about two minutes
+../.venv/bin/python -m pytest                                        # a few minutes
 ../.venv/bin/python engine.py --domain example/domain.py seed        # three hand-written hypotheses, tested
 ../.venv/bin/python engine.py --domain example/domain.py register    # one line each
 ```

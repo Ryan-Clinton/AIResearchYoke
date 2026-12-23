@@ -12,9 +12,9 @@ link = importlib.util.module_from_spec(importlib.util.spec_from_loader('claude_l
 _loader.exec_module(link)
 
 FOUND = [
-    {'pid': 2189673, 'name': 'telescopeyoke-1e', 'cwd': '/home/facepipe/telescopeyoke'},
-    {'pid': 1968137, 'name': 'telescopeyoke-f1', 'cwd': '/home/facepipe/telescopeyoke'},
-    {'pid': 2144332, 'name': 'Tradingbots research sessions', 'cwd': '/home/facepipe/common'},
+    {'pid': 2189673, 'name': 'telescopeyoke-1e', 'cwd': '/home/user/telescopeyoke'},
+    {'pid': 1968137, 'name': 'telescopeyoke-f1', 'cwd': '/home/user/telescopeyoke'},
+    {'pid': 2144332, 'name': 'Tradingbots research sessions', 'cwd': '/home/user/common'},
     {'pid': 44284, 'name': 'signalsearchyoke-31', 'cwd': 'C:\\Projects\\SignalSearchYoke'},
 ]
 

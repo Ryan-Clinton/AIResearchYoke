@@ -110,7 +110,7 @@ The example project has nothing of astronomy in it: a row of sensors, with hand-
 ```bash
 git clone https://github.com/Ryan-Clinton/AIResearchYoke && cd AIResearchYoke
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-cd research && ../.venv/bin/python -m pytest          # about two minutes; includes the sandbox escape tests
+cd research && ../.venv/bin/python -m pytest          # a few minutes; includes the sandbox escape tests
 ../.venv/bin/python engine.py --domain example/domain.py seed       # test the example's hand-made hypotheses
 ../.venv/bin/python engine.py --domain example/domain.py register   # one line each: what was found
 ```

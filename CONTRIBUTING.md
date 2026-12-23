@@ -20,7 +20,7 @@ decided from stored results before any new model calls.
 **Running the checks:**
 
 ```bash
-cd research && python -m pytest        # the engine, about two minutes
+cd research && python -m pytest        # the engine, a few minutes
 python -m pytest agents/tests          # claude-link's addressing, from the repository root
 python jobs/jobs.py --version          # cj imports and runs
 ```

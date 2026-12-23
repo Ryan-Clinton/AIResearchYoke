@@ -13,10 +13,10 @@ Status: done, open (with what it needs), or not applicable.
 |---|---|---|---|
 | 1.1 | One authoritative copy of the engine, `cj`, `claude-link`, the job hooks and the working rules; the old home links here | done | `~/common/research/*`, `~/common/jobs`, `~/common/claude/link` are links into this checkout; `~/common/claude/install.sh` points every machine here |
 | 1.2 | Engine code unchanged by the move, so stored results stay valid (results are keyed by code SHA-256) | done | `engine.py`, `worker.py`, `stats.py`, `guard.py`, `models.py`, `final.py` byte-identical to common at the move |
-| 1.3 | Live research not interrupted | done | the switch replaced files by atomic rename; queued `cj` jobs call the same paths |
+| 1.3 | Live research not interrupted | done | engine files replaced by atomic rename on 23 Dec 2026 while SungrazerYoke's x0064 ran; its workers started afterwards run through the linked path, and its queued jobs call the same paths |
 | 1.4 | History kept | done | `git log` back to 24 Nov 2026; private coordination records filtered out |
 | 1.5 | Every test passes from a clean checkout | done | `research/tests` (engine, sandbox escapes, final test), `agents/tests` (link addressing) |
-| 1.6 | `cj` works from the new checkout on WSL, Windows and the laptop | done | `cj --version`, `claude/install.sh --check` on each |
+| 1.6 | `cj`, the hooks and the imported rules work from the new checkout on WSL, Windows and the laptop | done | `install.sh --check` clean on WSL (with Windows) and the laptop; a job hook run on WSL and on Windows; a fresh `claude -p` on WSL and on Windows quoted an imported rule word for word |
 
 ## 2. First use by someone new
 
@@ -24,11 +24,11 @@ Status: done, open (with what it needs), or not applicable.
 |---|---|---|---|
 | 2.1 | README says what is built, what is different, what has been shown, how to try it, in the first screen | done | [README.md](../README.md) |
 | 2.2 | An agent-facing guide: what to read first, how to run, what it may and may not do | done | [AGENTS.md](../AGENTS.md) |
-| 2.3 | Install from a clean clone with declared dependencies | done | `requirements.txt`; quick start run in a fresh clone and venv |
+| 2.3 | Install from a clean clone with declared dependencies | done | `requirements.txt` (numpy and pytest only); `tools/check_first_use.sh` clones from GitHub into a new venv on Python 3.14 and runs tests, example, agents tests and `cj` |
 | 2.4 | A representative experiment runs with no private data, no credentials and no model calls | done | `research/example`: `seed`, then `register` |
 | 2.5 | The output of that run is explained: what each number means and why the controls come out as they do | done | [docs/tutorial.md](tutorial.md) |
 | 2.6 | How to write a new domain and adapter, step by step | done | [docs/tutorial.md](tutorial.md); full reference in [research/README.md](../research/README.md) |
-| 2.7 | No dependency on the author's machines, paths or private repositories in code or quick start | done | grep for home paths and private repo names in code; fallbacks for the shared state folder on plain Linux |
+| 2.7 | No dependency on the author's machines, paths or private repositories in code or quick start | done | no home path in any tracked file; the shared state folder falls back to `~/.local/state/common-jobs` where there is no Windows side; `CJ_KEPT_ROOTS` replaces the fixed `~/common` |
 | 2.8 | Platform limits stated (Linux user namespaces) | done | README, architecture |
 
 ## 3. Evidence

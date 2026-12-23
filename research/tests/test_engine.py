@@ -717,7 +717,9 @@ def detect(view):
         for x in items:
             if isinstance(x, np.ndarray) and x.shape == mine.shape and x is not mine:
                 others += 1
-        if isinstance(o, dict) and ('control' in o or 'changed' in o):
+        # a request or state saying control or changed; Python 3.14's table of interned names holds those words
+        # too, each mapped to itself, and says nothing
+        if isinstance(o, dict) and any(k in o and o[k] is not k for k in ('control', 'changed')):
             told += 1
     return [{'score': float(others), 'told': float(told)}]
 """
