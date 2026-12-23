@@ -94,7 +94,7 @@ only that seed's trials rerun.
 
 | Symptom | Cause and fix |
 |---|---|
-| The sandbox tests are skipped, or `unshare: ... Operation not permitted` | User namespaces are not allowed (some containers and hardened kernels). On Ubuntu with AppArmor restrictions, `sysctl kernel.apparmor_restrict_unprivileged_userns=0` (as root) allows them; in a container, run with user namespaces enabled. The example can run unsandboxed for trusted, hand-written code only: `RESEARCH_EXAMPLE_SANDBOX=none RESEARCH_UNSANDBOXED=1` |
+| The sandbox tests are skipped, or `unshare: ... Operation not permitted` | User namespaces are not allowed (some containers and hardened kernels). Ubuntu 23.10 and later restrict them through AppArmor by default. Lowering that restriction (`kernel.apparmor_restrict_unprivileged_userns=0`) affects the whole machine, so do it only on a machine or virtual machine kept for research, never as a routine step on an everyday computer; in a container, run with user namespaces enabled. The example can run unsandboxed for trusted, hand-written code only: `RESEARCH_EXAMPLE_SANDBOX=none RESEARCH_UNSANDBOXED=1` |
 | `Resource temporarily unavailable` inside a hypothesis's code | The code started a thread, which the sandbox forbids. `scipy.fft` does; `numpy.fft` does not |
 | A second run of `seed` is instant | Nothing it depends on changed, so every stored block was reused. Change a seed's code and only its trials rerun |
 | `the lock .../run.lock.d is held by HOST PID ...` | Another engine process is working on the same domain (`seed`, `test`, `run` and `collect` each hold it). Locks are leases renewed while held: one left by a process that died is broken automatically once it goes unrenewed for two minutes |

@@ -65,12 +65,17 @@ behind them, reservations, and acknowledgements that stay acknowledged.
 ## `claude-link` alone
 
 ```bash
-mkdir -p ~/.claude/projects/common
-ln -sfn /path/to/AIResearchYoke/agents/link/claude-link ~/.claude/projects/common/claude-link
+mkdir -p ~/.claude/projects/common ~/.config
+ln -sfn /path/to/AIResearchYoke/agents/link/claude-link ~/.claude/projects/common/claude-link   # the path reply lines name
 echo '{"here": "local", "places": []}' > ~/.config/claude-link.json   # one computer, named "local"
+alias claude-link=~/.claude/projects/common/claude-link              # or put that folder on PATH
 claude-link list local                          # this machine's sessions
 claude-link send local my-other-project "the data are in; your turn"
 ```
+
+`send` is for running Claude Code sessions: run it from inside one (it names the sender for the reply line), or
+from a shell with `--from local:NAME` naming a live session. Checked in a fresh home folder: `list` works at once
+and shows no sessions until one is running; `send` with no live sender or receiver says so and exits 1.
 
 The receiving session sees the text with a first line naming the sender and the exact command to reply. A
 message is delivered, not necessarily read; and it is never the operator's approval, which the

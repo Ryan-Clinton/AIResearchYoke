@@ -18,6 +18,17 @@ SESSIONS = [Path(p) for g in os.environ.get("PICTURE_SESSIONS", str(Path.home() 
             for p in sorted(Path("/").glob(str(Path(g).expanduser()).lstrip("/")))]
 
 
+
+def clean(text):
+    """What replies.json may hold, since it is committed: notes.REDACT's names, then e-mail addresses, home
+    folders and key-like strings, each replaced by a bracketed word. Not a guarantee: read before committing."""
+    from notes import REDACT
+    for old, new in REDACT:
+        text = text.replace(old, new)
+    text = re.sub(r"\b[\w.+-]+@[\w-]+\.[\w.]+\b", "[e-mail]", text)
+    text = re.sub(r"(/home/|/Users/|/mnt/c/Users/|[A-Z]:\\Users\\)[^/\\\s]+", r"\1[user]", text)
+    return re.sub(r"\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{32,}\b", "[key]", text)
+
 def files(session="*"):
     return sorted(f for d in SESSIONS for f in d.glob(f"{session}*.jsonl"))
 PEER = "Another Claude session sent a message:"
@@ -106,10 +117,11 @@ def main(do, *args):
         kept = json.loads((HERE / "replies.json").read_text())
         if args[0] in kept:
             sys.exit(f"{args[0]} is there already")
-        turns = [{"time": x["time"], "question": x["question"], "reply": x["replies"][nth]} for x, nth in map(get, args[1:])]
+        turns = [{"time": x["time"], "question": clean(x["question"]), "reply": clean(x["replies"][nth])} for x, nth in map(get, args[1:])]
         session = args[1].split("/")[0]
         kept[args[0]] = {"session": session, **turns[0]} if len(turns) == 1 else {"session": session, "time": turns[0]["time"], "turns": turns}
         (HERE / "replies.json").write_text(json.dumps(kept, indent=1, ensure_ascii=False))
+        print(f"kept {args[0]}: names, e-mail addresses, home paths and key-like strings replaced; read it in replies.json before committing")
     else:
         sys.exit(__doc__)
 

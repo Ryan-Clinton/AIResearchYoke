@@ -1,6 +1,6 @@
 """cj's core promises, each test named for what it proves.
 
-Run: /home/facepipe/CTPaperTradingDashboard/venv/bin/python3 -m pytest jobs/tests   (or python3 -m pytest)
+Run: python -m pytest jobs/tests   (or python3 -m pytest)
 Every job runs in a throwaway project with a throwaway register (conftest.py); no network.
 """
 import json

@@ -83,7 +83,7 @@ permissions, held to their work by the working rules, `cj`'s hooks and, for spen
 
 <img src="docs/img/conversations/nine-days-of-research.png" alt="Sustained autonomy: nine days of research with no message from the operator" width="720">
 
-*Sustained autonomy: nine days of research with no message from the operator.* One standing instruction, relayed by the hub through claude-link on 14 December; nine days later the same session, through five context summaries, still running experiments with the next queued. **Outcome:** 0 operator messages to this session in 9 days; 74 messages from other sessions, 5 context summaries, 55 register entries. **Limits:** No direct operator messages to this session; the operator was active elsewhere in the programme. None of the 55 entries became an adopted detector. [As text](tools/pictures/pictures.md#3-sustained-autonomy-nine-days-of-research-with-no-message-from-the-operator) · mechanisms: [cj](docs/cj.md), [claude-link](docs/claude-link.md), [the hub](docs/guides/hub.md)
+*Sustained autonomy: nine days of research with no message from the operator.* One standing instruction, relayed by the hub through claude-link on 14 December; nine days later the same session, through five context summaries, still running experiments with the next queued. **Outcome:** 0 operator messages to this session in 9 days; 74 messages from other sessions, 5 context summaries; project-wide in the same nine days, 55 register entries analysed. **Limits:** No direct operator messages to this session; the operator was active elsewhere in the programme. None of the 55 entries became an adopted detector. [As text](tools/pictures/pictures.md#3-sustained-autonomy-nine-days-of-research-with-no-message-from-the-operator) · mechanisms: [cj](docs/cj.md), [claude-link](docs/claude-link.md), [the hub](docs/guides/hub.md)
 
 <img src="docs/img/conversations/agents-challenge-a-method.png" alt="Research agents criticising each other's method: the project rejects the hub's fix, then finds the flaw in its second design" width="720">
 
@@ -91,7 +91,7 @@ permissions, held to their work by the working rules, `cj`'s hooks and, for spen
 
 <img src="docs/img/conversations/agent-as-customer.png" alt="Beyond research: one agent as another agent's customer, across machines" width="720">
 
-*Beyond research: one agent as another agent's customer, across machines.* A telescope project's session on the laptop, using an Apify product another session owns, corrects its own bug report; the owning session finds and fixes a slow step. **Outcome:** 446 s to 168 s and $0.0089 to $0.0027 for the same 67 results. **Limits:** The session's "penny test runs, which you've approved" (20:08, not drawn) refers to a standing go whose original wording has not been located; the runs cost under a cent each. [As text](tools/pictures/pictures.md#5-beyond-research-one-agent-as-another-agents-customer-across-machines) · mechanism: [claude-link](docs/claude-link.md); the cj job records hold both runs
+*Beyond research: one agent as another agent's customer, across machines.* A telescope project's session on the laptop, using an Apify product another session owns, corrects its own bug report; the owning session finds and fixes a slow step. **Outcome:** 446 s to 168 s and $0.0089 to $0.0027 for the same 67 results. **Limits:** a single measured comparison, one input, one run each. [As text](tools/pictures/pictures.md#5-beyond-research-one-agent-as-another-agents-customer-across-machines) · mechanism: [claude-link](docs/claude-link.md); the cj job records hold both runs
 
 **Work outliving a session.** A real `cj` run in a throwaway project: one session queues two jobs and leaves;
 another, ten seconds later, finds both done and waiting to be acknowledged.
@@ -156,6 +156,12 @@ its status are in [docs/research-on-research.md](docs/research-on-research.md).
 ## Try it
 
 Linux or WSL, Python 3.12 or later. No credentials, no model calls.
+
+**Before running model-written code on your own computer**, read [SECURITY.md](SECURITY.md). The sandbox is a
+research preview: it hides the network, the home folder and other processes, but some system folders stay
+readable and the host's IPC namespace is shared ([sandbox reference](docs/reference/sandbox.md)). Run live
+research as an ordinary user, in a machine or virtual machine kept for it, never as root. The example below
+runs only hand-written code.
 
 ```bash
 git clone https://github.com/Ryan-Clinton/AIResearchYoke && cd AIResearchYoke

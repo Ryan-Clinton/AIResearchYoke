@@ -6,3 +6,4 @@ __pycache__/
 *.pyc
 .env
 .jobs/
+tools/pictures/redact.json

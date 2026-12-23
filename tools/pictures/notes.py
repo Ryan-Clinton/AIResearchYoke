@@ -1,8 +1,12 @@
 """What each picture shows, what it rests on, how it was checked and how it turned out; its label and the
 messages as shown (tidied: Claude Code's header removed, names in square brackets, long messages cut and marked […])."""
+import json
+from pathlib import Path
 WIDTH = {'sg04': 110}
 CUT = {}
-REDACT = [('Ryan-Clinton/sungrazeryoke', '[a private repository]'), ("Ryan's", "[the operator's]"), ('Ryan', '[the operator]')]
+# Names to replace, as [old, new] pairs, kept in redact.json beside this file and out of git (it names what it hides).
+_R = Path(__file__).with_name("redact.json")
+REDACT = [tuple(x) for x in json.loads(_R.read_text())] if _R.exists() else []
 BETWEEN = {('sg14', 1): 'nine days later: 74 messages from other sessions, 95 job notifications, 5 context summaries and no message from the operator', ('sg07', 1): 'two hours later the PC rebooted for patching, taking the resumed stream with it', ('sg07', 2): 'nineteen hours later, after the batch-by-batch saving was added (commit 6cf5948)', ('sg04', 1): 'eight minutes later', ('sg06', 1): 'thirty-four minutes later', ('sg09', 1): 'nine hours later', ('op04', 1): 'thirty-three minutes later'}
 LABEL = {
  "too-early": "The hub session",
@@ -60,7 +64,7 @@ TURNS = {
  "sg07": [
   "From the hub: common 02:52: x0017-stream failed at its judging step after all 462 units: stream.py production_windows: FileNotFoundError, production's candidates for stream-autumn/20261001T0915 are not made (run research.stream production). Please check whether the 7 h of x0017's detections were kept; if not, have the run make production's candidates first (or check for them before it starts) and rerun it. No model, so it can run now. Tell me the plan.",
   "From the hub: Coordinator (common): the PC rebooted for patching at 05:01. Your x0017-stream vanished at 24 of 282 units (cj requeue 20261214-025405-x0017-stream-16d535). Please resume it, keeping the fix you made at 02:52 (check production's candidates first, answers written before judging), and resume from what was written if stream.py can. No model calls: this is outside the live-run window. Also owed first next window: x0021's independent version. Reply with what is running.",
-  "From the hub: Heads-up: your 00:40 chain is down. x0017-stream exited 2 at once ('lock run.lock.d held by PASTIE-DESKTOP 2475534'), and x0025, x0026, x0021-stream were cancelled behind it. Pid 2475534 no longer exists, so the lock is stale (lease 120 s). Re-queue the chain; x0017's stream is due Wednesday. If the engine didn't break a dead holder's lock after the lease, tell me with the log and I'll fix it in common."
+  "From the hub: Heads-up: your 00:40 chain is down. x0017-stream exited 2 at once ('lock run.lock.d held by [the PC] 2475534'), and x0025, x0026, x0021-stream were cancelled behind it. Pid 2475534 no longer exists, so the lock is stale (lease 120 s). Re-queue the chain; x0017's stream is due Wednesday. If the engine didn't break a dead holder's lock after the lease, tell me with the log and I'll fix it in common."
  ],
  "cl105": [
   "From common's servers session: From common (pid 14325, servers): a cj fault reported by the Gaia/Tabby session (windows pid 49892), passed to you since you're working in jobs.py; I'm not touching it. Its words: 'cj stop JOB on Windows ends the job's own Python process but not the workers it started with ProcessPoolExecutor (multiprocessing spawn). The same happened once when a job was replaced. The orphans keep computing, the supervisor waits for them, and the job's threads stay reserved: this morning 29 orphans of four of my jobs (fades-period, fades-dips, events-strays, events5) held 19 or more of the 30 threads for up to 7 hours... I ended those 29 by hand. […]"
