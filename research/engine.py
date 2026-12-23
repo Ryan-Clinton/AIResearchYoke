@@ -750,7 +750,11 @@ class Engine:
         g = self.gap(sh)
         fr = dict(stats.false_rate(held, cal, t, self.d.RATE, counts, held_t), unit=self.split_unit(),
                   calibrated_at=cal_rate)
-        out = {"blocks": [b["block"] for b in done], "threshold": _finite(t), "threshold_given": given,
+        # Nothing reported on any run, planted or control: usually a detector that did not run as meant, not a weak idea
+        silent = bool(done) and all(x is None for b in done for x in b["controls"]) \
+            and not any(x.get("score") is not None for b in done for x in b["plain"]) \
+            and all(d_ == 0 for _, d_, _ in sh.values())
+        out = {"blocks": [b["block"] for b in done], "threshold": _finite(t), "threshold_given": given, "silent": silent,
                "baseline_cut": _finite(c),
                "by_strength": {str(s): {"baseline": b, "detector": d_, "items": n} for s, (b, d_, n) in sh.items()},
                "gap": g, "false_rate": fr, "baseline_false_rate": stats.false_rate(bheld, bcal, c, self.d.RATE, bcounts, bheld_t),
@@ -893,7 +897,9 @@ class Engine:
         d = self.d
         thrs, cuts, passed, verdicts = {}, {}, {}, {}
         if self._screened_out(row, folder, hid, sources, by_class, workers):
-            row["outcome"] = (f"screened out (not fully tested): the detector found under {d.GAP_DETECTOR:.0%} at "
+            row["outcome"] = ("screened out (not fully tested): the detector reported nothing on any run, planted "
+                              "or control; check that it ran as meant" if row["screen"].get("silent") else
+                              f"screened out (not fully tested): the detector found under {d.GAP_DETECTOR:.0%} at "
                               f"every screen strength")
             return
         for c, blocks in by_class.items():

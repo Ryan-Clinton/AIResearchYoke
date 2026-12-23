@@ -1103,6 +1103,18 @@ def test_a_screen_stops_a_weak_idea_and_its_trials_count_in_the_full_test(tmp_pa
     assert alone["stages"]["quiet"]["by_strength"] == strong["stages"]["quiet"]["by_strength"]   # seeds unchanged
 
 
+def test_a_detector_that_reports_nothing_anywhere_is_called_silent(tmp_path):
+    """A detector with no output on any run, planted or control, is screened out as silent, not as weak: its code
+    most likely did not run as meant (SungrazerYoke x0063, 23 Dec 2026). A weak one is not called silent."""
+    e = _engine(tmp_path, TEST_BLOCKS=3, SCREEN={"strengths": (8.0, 16.0), "blocks": 2})
+    mute = _hyp(tmp_path, "nothing", "mute")
+    (mute / "detector.py").write_text("def detect(view):\n    return []\n", encoding="utf-8")
+    r = e.test(mute)
+    assert r["screen"]["silent"] and "reported nothing on any run" in r["outcome"]
+    weak = e.test(_hyp(tmp_path, "nothing"))
+    assert not weak["screen"]["silent"] and "found under" in weak["outcome"]
+
+
 def test_a_screen_can_be_audited_and_is_checked(tmp_path):
     """One in audit_every of the screened-out is tested in full anyway, so the screen's misses can be counted;
     SCREEN's settings are checked when the domain loads."""
