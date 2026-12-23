@@ -7,7 +7,7 @@ reference pages say how each works; this page says why.
 
 What a project lets its models investigate is wide: an idea is not ruled out because an earlier version
 of it failed. What the engine accepts as evidence is narrow: controls, held-out data, a bar that rises
-with the number tried, an independent re-implementation, and a person's decision before anything is
+with the number tried, independently written plantings, and a person's decision before anything is
 used.
 
 *Rules out*: a research memory that hardens into dogma ("that was tried"), and the opposite, a pile of
@@ -26,8 +26,8 @@ stored results.
 
 ## Results are relative to the project's own method
 
-Every detector is compared with the project's baseline, on the same views, at the same false rate, by the
-same rule. A gap means finding what the project's method essentially cannot (at least half against at
+Every detector is compared with the project's baseline, on the same views, each thresholded by the same rule
+on the same controls for the same target false rate. A gap means finding what the project's method essentially cannot (at least half against at
 most a fifth, by default), not doing a little better.
 
 *Rules out*: "better than nothing" results, and small improvements that are within the noise of choosing

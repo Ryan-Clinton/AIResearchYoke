@@ -40,8 +40,10 @@ solutions when AI systems encounter technical complexity or execution barriers".
   engine's, and the model has no way to change them. A detector that quietly simplifies itself is still
   scored against the same controls and the same baseline.
 - **An independent version.** When a hypothesis shows a gap, a second model is given only its words, not
-  its code, and writes its own. The gap must replicate where the project requires it. A result that came
-  from one implementation's accident does not survive.
+  its code, and writes its own planting code (`signal.py`); the original detector must still show the gap on
+  those plantings where the project requires it. A detector that wins only on the shapes its own author
+  planted does not survive. The detector itself is not re-written: this is independent injection, not an
+  independent replication of the whole experiment.
 - **The planting is checked.** The adapter's `verify` confirms that what a hypothesis planted is what it
   said it planted. SungrazerYoke's x0059 (22 December) planted a comet 167 degrees from the lane it
   described; the check failed it before anything was measured.
@@ -76,9 +78,10 @@ significance of their research contributions."*
 - **Outcomes are written by the engine.** A hypothesis's outcome comes from its measurements: "gap",
   "no gap", "screened out", "gap, but its false rate failed in clean". No outcome says "validated" or
   "discovered".
-- **A model's own account is checked against the numbers.** After a test the proposer writes its
-  lessons. They are kept only if the outcome and the size of the gap they state match the measurements,
-  and they are shown to later proposers labelled as interpretation, provisional and untested.
+- **A model's own account is checked against two numbers.** After a test the proposer states the
+  outcome and the strengths with a gap, then writes its lessons. The lessons are shown to later proposers
+  only if those two structured fields match the measurements, and then labelled as interpretation,
+  provisional and untested: any other number or cause the lessons mention is not checked.
 - **A pass is a lead, not a result.** SignalSearchYoke has 25 hypotheses with a gap over its own
   search. Every lead checked so far either lies inside a known band of human radio interference
   (satellite navigation, air-route radar, Iridium) or was closed on inspection as the receiver's gain
@@ -89,8 +92,8 @@ significance of their research contributions."*
 *The paper: plans "ignored the mathematical and conceptual hurdles", and agents lacked "judgment about
 experimental validity thresholds".*
 
-- **The expert's method is the baseline.** Every detector is compared with the project's own method at
-  the same false rate by the same rule. A gap means doing better than what the project already does, not
+- **The expert's method is the baseline.** Every detector is compared with the project's own method, each
+  thresholded by the same rule on the same controls for the same target false rate. A gap means doing better than what the project already does, not
   better than nothing.
 - **A reference signal the project writes.** A detector can win on shapes it planted itself while finding
   nothing anyone wants. SungrazerYoke (18 December 2026) had four gaps on self-chosen faint shapes, none

@@ -1,0 +1,91 @@
+{
+ "record": "recovery",
+ "name": "Sliding wideband box (position-tolerant fluence)",
+ "idea": "A wideband ON-only emission of 6,000 channels (about 17 kHz) whose position slides steadily across frequency over the whole ON cadence, as a chirped or Doppler-swept wideband emitter would, so that no channel is lit in more than a fraction of the 48 ON spectra. Signal: n = number of channels; W = 6000, span S = 24000. Draw lo0 uniformly in [1000, n-1000-S-W]. Draw a direction sign at random. Number the 48 ON spectra m = 0..47 in time order (ON looks sorted by tstart, then spectrum index within the look). Spectrum m has its box start at lo0 + round(S*m/47), or lo0 + S - round(S*m/47) for the reverse direction. In that spectrum only, multiply the raw power of channels [start, start+W) by (1+e), with e = 5 * 3e-4 * strength. The factor 5 equals 30000/W, so the total ON fluence matches x0003's flat 30,000-channel band at the same strength. OFF looks are untouched. Return the single union band [lo0, lo0+S+W) in MHz, 30,000 channels or about 0.084 MHz. Detector (blind): per look, average the 16 spectra. Clip each channel at 3x the median of its 32,768-channel block. For widths Wd in {32768, 65536}, take window sums at stride Wd/2, skipping 512 channels at each end. For each window, d = (mean ON sum - mean OFF sum) / (mean of all sums). Subtract the median of d over windows, divide by 1.4826 x MAD over windows to get z, and subtract sqrt(2 ln N) for N windows at that width so the noise maxima of the two widths match. Pool both widths, sort by score and report up to 1000 window centres. The hypothesis: x0003's detector, and so x0001's ripple, succeed because the statistic is a position-tolerant energy sum. Any ON-only excess whose energy lands inside one window is found, wherever it sits in each look or spectrum. The signal need not occupy the same channels in every ON look or even within a look, so a sliding band should be found at the same strength as a fixed one. A cadence test that requires one frequency (or one drift line) in all ON looks should miss it.",
+ "assumption_broken": "That an emitter occupies the same channels, or one straight drift line, throughout the cadence, so that evidence accumulates per channel along a track. Here the lit channels change in every spectrum, and a wideband sweep shares no channel across the three ON looks.",
+ "why_real": "A wideband emitter on a rotating or accelerating platform, or a deliberately swept or chirped beacon, moves in frequency by far more than its own per-channel width. Radar-like sweeps and spread-spectrum links with slow carrier agility produce this. The signal's only stable property is where its energy lands over the whole cadence, which a total-power ON-OFF band sum measures directly.",
+ "prior_art": "Chirped and swept-frequency signals are standard in radar, and dedoppler searches cover narrow drifts. Wideband total-power SETI ideas exist (Messerschmitt 2012). The earlier look-hopping slab (x0030) is a close relative, but this signal is a continuous slide, not a jump between looks. I know of no ON-OFF band-fluence search of Breakthrough Listen fine-channel data for sweeping wideband emitters.",
+ "strength_unit": "Strength 1 is a fractional power excess of 1.5e-3 (5 x 3e-4) in the 6,000 channels lit in a given spectrum. That equals a mean excess of 3e-4 of the noise floor spread over the 30,000-channel union band across all 48 ON spectra, the same fluence as x0003's strength 1.",
+ "kind": "explain",
+ "viewpoint": "astrophysics and plasma physics",
+ "assumption_key": "power is the evidence",
+ "parents": [
+  "x0003_new",
+  "x0001_new"
+ ],
+ "saw_register": true,
+ "memory": "full",
+ "proposer": "claude-sonnet-5-5",
+ "cell": 5,
+ "position": 5,
+ "cell_shown": [
+  "x0031_explain",
+  "x0032_explain",
+  "x0033_explain",
+  "x0034_explain",
+  "x0035_explain"
+ ],
+ "memory_sha": "7f474d039d43b1e4",
+ "question": "explain:x0003_new:x0001_new",
+ "trigger": {
+  "cross": {
+   "0.3": {
+    "baseline": 0.0,
+    "detector": 0.0
+   },
+   "1.2": {
+    "baseline": 0.0,
+    "detector": 0.0
+   },
+   "4.8": {
+    "baseline": 0.0,
+    "detector": 0.6667
+   },
+   "19.0": {
+    "baseline": 0.0,
+    "detector": 1.0
+   },
+   "75.0": {
+    "baseline": 0.0,
+    "detector": 1.0
+   },
+   "300.0": {
+    "baseline": 0.0,
+    "detector": 1.0
+   }
+  },
+  "own": {
+   "0.3": {
+    "baseline": 0.0,
+    "detector": 0.0,
+    "items": 10
+   },
+   "1.2": {
+    "baseline": 0.0,
+    "detector": 0.0,
+    "items": 10
+   },
+   "4.8": {
+    "baseline": 0.0,
+    "detector": 0.3,
+    "items": 10
+   },
+   "19.0": {
+    "baseline": 0.0,
+    "detector": 1.0,
+    "items": 10
+   },
+   "75.0": {
+    "baseline": 0.0,
+    "detector": 1.0,
+    "items": 10
+   },
+   "300.0": {
+    "baseline": 0.1,
+    "detector": 1.0,
+    "items": 10
+   }
+  }
+ },
+ "request_sha": "cb1a00bfe72a49f6"
+}

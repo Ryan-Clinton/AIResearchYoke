@@ -14,8 +14,8 @@ It does that the way an experimental scientist would. It plants known examples o
 real data, at a range of strengths, and asks whether the proposed detector finds them where the project's
 own method does not. It sets the detector's threshold on **controls**, which are versions of the data that
 cannot contain the real thing. It then checks, on separate controls held back for the purpose, that the
-threshold does not fire too often by chance. A second implementation, written independently from the
-idea's description alone, must find the same thing. A candidate that survives all that is still only a
+threshold does not fire too often by chance. Planting code written independently, by another model from
+the idea's description alone, must show the same gap. A candidate that survives all that is still only a
 lead, until it passes a single test on data sealed away from the start.
 
 ## Terms
@@ -106,8 +106,11 @@ anyway, so the screen's own misses can be counted.
 rate (`FALSE_RATE_GATE`), the project's own acceptance (`accept`), no gap on the reference signal
 (`REFERENCE_GATE`).
 
-**Independent version**: a second implementation of the same idea, written by a different model from
-the idea's words alone, never its code. The gap must reproduce in the classes `REPLICATE` names.
+**Independent version**: a second planting code (`signal.py`) for the same idea, written by a different
+model from the idea's words alone, never its code. The original detector must show the gap on these
+plantings too, in the classes `REPLICATE` names. Only the planting is re-written, not the detector: it guards
+against a detector tuned to its own author's plantings, and is not an independent replication of the
+experiment.
 
 **Reference signal**: plantings the project writes itself, modelled on the real thing it is after. Every
 detector with a gap is also run on them, so a detector that only finds shapes it chose for itself is seen
@@ -177,10 +180,10 @@ sealed data and hands in. The final test reads no data itself.
 6. The full test, per class: for each test block, the true arrangement planted at each strength, and every
    control arrangement, are given to the detector and the baseline in the sandbox. Thresholds are set,
    recovery shares measured, the false rate judged, the gap rule applied.
-7. The gates decide whether it goes on. If it does, a different model writes the independent version and
-   the gap must reproduce; then the reference signal; then the search, which lists leads.
-8. The outcome goes into the register, with every measure. The proposer is asked for lessons, which are
-   checked against the numbers.
+7. The gates decide whether it goes on. If it does, a different model writes independent planting code and
+   the detector's gap must reproduce on it; then the reference signal; then the search, which lists leads.
+8. The outcome goes into the register, with every measure. The proposer is asked for lessons; the outcome and gap it states with
+   them are checked against the measured ones (the lessons' own text is not).
 9. If the project's session judges a candidate worth confirming, it freezes it for the final test, once.
 
 Every path ends in the register, including a refusal at step 3.

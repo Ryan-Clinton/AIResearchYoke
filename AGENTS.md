@@ -6,8 +6,8 @@ you there in the right order.
 ## What it is, in three lines
 
 A research engine where language models propose hypotheses and write the code to test them, and code the
-models cannot reach decides what counts as evidence (controls, held-out false rates, independent
-re-implementation, a fixed-budget final test on sealed data). Around it, the tools that let long-running
+models cannot reach decides what counts as evidence (controls, held-out false rates, plantings written
+independently by another model, a fixed-budget final test on sealed data). Around it, the tools that let long-running
 agent sessions work as a team: `cj` (persistent jobs) and `claude-link` (messages between sessions).
 
 ## Read in this order

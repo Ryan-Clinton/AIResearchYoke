@@ -1,0 +1,751 @@
+{
+ "id": "x0053_explain",
+ "utc": "2026-12-21T15:11:29Z",
+ "project": "sungrazeryoke",
+ "record": "recovery",
+ "idea": {
+  "record": "recovery",
+  "name": "along-track light behind the head: one-sided tail sum with an optional head",
+  "idea": "WHY THE TWO SHARE A PROPERTY. x0016's ridge and x0017's smudge put most of each picture's light in a straight line 14-34 px long. The line starts at the orbit's place or a few px behind it, and points into the wedge between anti-sunward and anti-velocity. For an inbound Kreutz comet that wedge is within about 35 deg of the track, behind the head. x0016's detector sums each picture along a centred 30 px segment at f = 0, 0.5, 1 in that wedge, then stacks along the orbit family. Wherever its segment lands on an x0017 ridge it covers most of it. It loses some to x0017's shorter ridges (18 px), the fade to k, and the head-or-gap offset, so it needs strength 2.5-3 rather than 1.5. The project scores one map pixel a picture, so it collects only the brightest pixel of the line. The shared property is therefore not 'headless' or 'smudge'. It is that per-picture light lies along a short line anchored at the head and trailing it in the tail wedge, and only a within-picture line sum collects it. HYPOTHESIS: real faint Kreutz comets reported at 2.2-3.7 sigma have a head the hunters measure, plus a short faint tail behind it, below one-pixel noise. A one-sided line sum anchored at the head, with the head weighted extra, collects head plus tail. It reaches threshold in fewer pictures than the one-pixel stack, and finds headless ridges as a special case. NOMINAL ORBIT and FAMILY: parabola q=0.0055 AU, i=144, node=2, argument of perihelion=82 (ecliptic J2000), inbound, projected through the header WCS for the date. The lane is the median position angle of its points 460-1250 px from the Sun. Against distance rho it gives speed s(rho) px/picture, the turn(rho) of the velocity from sunward, and the sunward acceleration pull(rho). SIGNAL: three comets per block. For each, draw the head at the first picture at rho uniform 650-1100 px and position angle lane + uniform(-12,12) deg. The velocity direction is sunward rotated by turn(rho) + uniform(-6,6) deg, speed s(rho) x uniform(0.8,1.25), acceleration sunward of size pull(rho). It moves as x = x0 + v t + a t^2/2 (t in pictures). Keep drawing (up to 600) until the head, the tail's middle and 8 px past the tail's end are on valid pixels in all 16 pictures, and the path is at least 90 px from earlier comets. Otherwise use the draw with the most valid pictures; never raise. Tail direction: anti-sunward + f x (angle from anti-sunward to anti-velocity), f uniform 0-1, fixed through the block. Tail length L uniform 14-30 px. With probability 0.7 there is a head: a Gaussian point of sigma 1.2 px at the head, raw height 0.35 x strength x units. The tail then starts g px behind the head, g uniform 0-3. With probability 0.3 there is no head (nothing drawn there) and g is uniform 4-10. The tail is a straight segment from g to g+L along the tail direction. Its cross-section is a Gaussian of sigma 1.2 px, its ends are softened by the same blur (erf), and its raw height is 0.30 x strength x units at its start, falling linearly to k times that at its end, k uniform 0.4-1. Return five comets evenly spaced from the head (0) to g+L-2 px along the tail, all with the head's velocity and acceleration. DETECTOR: clip the maps at +-3 and resample them on a grid aligned with the lane (2.0 px along, 1.6 px across). Take out each grid pixel's mean over the block, and drop pixels with fewer than 6 valid pictures. Build seven per-picture channels. Six are ONE-SIDED tail sums: from the anchor (q=0) to q=14 or q=26 px in 2 px steps, at f = 0, 0.5, 1 between anti-sunward and anti-velocity. The seventh is the anchor pixel alone. Stack all channels over the 16 pictures along accelerating family paths (speed factors 0.70, 0.85, 1.0, 1.18, 1.40 on s(rho); direction offsets -9..9 deg in 3 deg steps; acceleration factor squared x pull), separately in the first and second halves of the block. For each trial, tail channel and head weight w in {0, 2}, form S = tail + w x point. Its variance is count_tail + (w^2 + 2w) count_point, because the anchor pixel is in both. Score = S/sqrt(var), normalised by the robust scatter in local blocks of cells. Subtract max(0, |half1 - half2| / sd - 1.5). Keep the best score per cell within 29 deg of the lane and 410-1250 px from the Sun. Take local maxima above 3 (window 21 x 15 cells), top 40. Report each at the anchor, at L/2 and at L along the tail, at the last picture, with the trial's velocity and acceleration and n=16.",
+  "assumption_broken": "That a comet's light in one picture is collected by one map pixel at the orbit's place. The project's orbit and velocity stacks add one pixel a picture. A head at 1-1.5 sigma with a tail of comparable height per pixel trailing it puts most of its light where the stack never looks. x0016's and x0017's detectors share exactly one thing that explains their cross-recovery: a within-picture line sum in the tail wedge behind the predicted place.",
+  "why_real": "Sungrazers in coronagraph pictures commonly show a short tail pointing away from the Sun. For inbound Kreutz comets the tail lies near the track behind the head, between the anti-sunward and anti-velocity directions as radiation pressure and orbital motion set it. Hunters' reports measure the head, so a comet reported at 2.2-3.7 sigma a picture may carry a tail too faint per pixel to notice. Summed over 15-25 px it carries as much light as the head, or more. Some small nuclei fade or disintegrate on the way in and keep the dust: these are x0016's headless ridges, here the 30% no-head case. It is not known how many reported faint Kreutz comets have such a tail at CCOR-1's scale. That is what the real-sky run would show. If none have, this detector reduces to the head-weighted point stack plus noise, and it should lose to production on the reference points.",
+  "prior_art": "Close: matched filters for trailed sources (Veres et al. 2012; Nir, Zackay & Ofek 2018), shift-and-stack (Shao et al. 2014; Heinze et al. 2015), sungrazer dust-tail modelling (Sekanina 2000; Knight et al. 2010), and here x0015 (string along track), x0016 (centred headless ridge) and x0017 (centred smudge family). New here: the line is one-sided and anchored at the head, with an explicit head weight and the right covariance, so head-plus-tail comets are scored as one object.",
+  "strength_unit": "Strength 1: a head whose raw height would read 0.35 sigma in the map (when present), and a tail whose raw height at its start would read 0.30 sigma a pixel, both before the running background takes any of it. Strengths 1-4 are a head of 0.35-1.4 sigma and a tail of 0.3-1.2 sigma a pixel over 14-30 px.",
+  "kind": "explain",
+  "viewpoint": "statistics of faint signals",
+  "assumption_key": "a comet is brightest at the place the orbit family predicts",
+  "parents": [
+   "x0016_new",
+   "x0017_combine"
+  ],
+  "saw_register": false,
+  "memory": "parents",
+  "proposer": "claude-opus-5-5",
+  "cell": 13,
+  "position": 0,
+  "cell_shown": [],
+  "memory_sha": null,
+  "question": "explain:x0016_new:x0017_combine",
+  "trigger": {
+   "cross": {
+    "1.0": {
+     "baseline": 0.0,
+     "detector": 0.0
+    },
+    "1.5": {
+     "baseline": 0.0,
+     "detector": 0.3333
+    },
+    "2.0": {
+     "baseline": 0.0,
+     "detector": 0.3333
+    },
+    "2.5": {
+     "baseline": 0.0,
+     "detector": 0.7556
+    },
+    "3.0": {
+     "baseline": 0.0889,
+     "detector": 0.9778
+    },
+    "4.0": {
+     "baseline": 0.8222,
+     "detector": 0.9778
+    }
+   },
+   "own": {
+    "1.0": {
+     "baseline": 0.0,
+     "detector": 0.1733,
+     "items": 150
+    },
+    "1.5": {
+     "baseline": 0.0,
+     "detector": 0.72,
+     "items": 150
+    },
+    "2.0": {
+     "baseline": 0.0,
+     "detector": 0.8533,
+     "items": 150
+    },
+    "2.5": {
+     "baseline": 0.12,
+     "detector": 0.9467,
+     "items": 150
+    },
+    "3.0": {
+     "baseline": 0.14,
+     "detector": 0.9533,
+     "items": 150
+    },
+    "4.0": {
+     "baseline": 0.52,
+     "detector": 0.9867,
+     "items": 150
+    }
+   }
+  },
+  "request_sha": "3e1a8e8890923f53"
+ },
+ "folder": "~/SungrazerYoke/data/research/hypotheses/x0053_explain",
+ "stages": {
+  "ccor1-autumn": {
+   "blocks": [
+    "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261001T1200",
+    "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261007T1200",
+    "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261012T2000",
+    "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261017T1200",
+    "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261021T2000",
+    "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261025T2000",
+    "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261029T2000",
+    "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261104T0400",
+    "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261108T1200",
+    "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261113T0400"
+   ],
+   "threshold": 6.835668087005615,
+   "threshold_given": false,
+   "baseline_cut": 1.3244441032409668,
+   "by_strength": {
+    "1.0": {
+     "baseline": 0.0,
+     "detector": 0.0,
+     "items": 150
+    },
+    "1.5": {
+     "baseline": 0.0,
+     "detector": 0.0333,
+     "items": 150
+    },
+    "2.0": {
+     "baseline": 0.0,
+     "detector": 0.16,
+     "items": 150
+    },
+    "2.5": {
+     "baseline": 0.0,
+     "detector": 0.6533,
+     "items": 150
+    },
+    "3.0": {
+     "baseline": 0.0,
+     "detector": 0.7933,
+     "items": 150
+    },
+    "4.0": {
+     "baseline": 0.0,
+     "detector": 0.94,
+     "items": 150
+    }
+   },
+   "gap": [
+    2.5,
+    3.0,
+    4.0
+   ],
+   "false_rate": {
+    "runs_over": {
+     "count": 0,
+     "runs": 20,
+     "per_run": 0.0,
+     "lower95": 0.0,
+     "upper95": 0.1498
+    },
+    "verdict": "insufficient",
+    "target": 0.08,
+    "runs_needed_to_show": 38,
+    "calibration_runs": 20,
+    "calibration_over": 1,
+    "false_candidates": {
+     "count": 0,
+     "runs": 20,
+     "per_run": 0.0,
+     "lower95": 0.0,
+     "upper95": 0.1498
+    },
+    "unit": "arrangement: the odd control runs of the same blocks (screening: runs of one block are not independent)",
+    "calibrated_at": 0.08
+   },
+   "baseline_false_rate": {
+    "runs_over": {
+     "count": 2,
+     "runs": 20,
+     "per_run": 0.1,
+     "lower95": 0.0178,
+     "upper95": 0.3148
+    },
+    "verdict": "insufficient",
+    "target": 0.08,
+    "runs_needed_to_show": 38,
+    "calibration_runs": 20,
+    "calibration_over": 1,
+    "false_candidates": {
+     "count": 4,
+     "runs": 20,
+     "per_run": 0.2,
+     "lower95": 0.0683,
+     "upper95": 0.4577
+    }
+   },
+   "gate": {
+    "rule": "stop_failed",
+    "passes": true,
+    "project": null
+   },
+   "true_arrangement_over": 6,
+   "over_by_arrangement": [
+    1,
+    0,
+    0,
+    0
+   ],
+   "copied_control_runs": {
+    "detector": 0,
+    "baseline": 0
+   },
+   "cost": {
+    "block_seconds": [
+     1373.2,
+     1373.9,
+     1447.1,
+     1485.6,
+     1554.1,
+     1513.6,
+     1496.8,
+     1351.2,
+     1370.5,
+     1335.0
+    ],
+    "baseline_reused": 10
+   },
+   "tried": {
+    "kind": 50,
+    "class": {
+     "ccor1-autumn": 50,
+     "ccor1-winter": 22
+    }
+   }
+  },
+  "ccor1-winter": {
+   "blocks": [
+    "~/SungrazerYoke/data/research/blocks/ccor1-winter/20251201T1200",
+    "~/SungrazerYoke/data/research/blocks/ccor1-winter/20251203T2000",
+    "~/SungrazerYoke/data/research/blocks/ccor1-winter/20251206T2000",
+    "~/SungrazerYoke/data/research/blocks/ccor1-winter/20251209T2000",
+    "~/SungrazerYoke/data/research/blocks/ccor1-winter/20251213T1200",
+    "~/SungrazerYoke/data/research/blocks/ccor1-winter/20251216T0400",
+    "~/SungrazerYoke/data/research/blocks/ccor1-winter/20251218T2000",
+    "~/SungrazerYoke/data/research/blocks/ccor1-winter/20251223T0400",
+    "~/SungrazerYoke/data/research/blocks/ccor1-winter/20251226T1200",
+    "~/SungrazerYoke/data/research/blocks/ccor1-winter/20251229T1200"
+   ],
+   "threshold": 6.180429935455322,
+   "threshold_given": false,
+   "baseline_cut": 1.1026666666666667,
+   "by_strength": {
+    "1.0": {
+     "baseline": 0.12,
+     "detector": 0.1133,
+     "items": 150
+    },
+    "1.5": {
+     "baseline": 0.1333,
+     "detector": 0.3867,
+     "items": 150
+    },
+    "2.0": {
+     "baseline": 0.0933,
+     "detector": 0.5733,
+     "items": 150
+    },
+    "2.5": {
+     "baseline": 0.0667,
+     "detector": 0.92,
+     "items": 150
+    },
+    "3.0": {
+     "baseline": 0.08,
+     "detector": 0.92,
+     "items": 150
+    },
+    "4.0": {
+     "baseline": 0.2067,
+     "detector": 0.9133,
+     "items": 150
+    }
+   },
+   "gap": [
+    2.0,
+    2.5,
+    3.0
+   ],
+   "false_rate": {
+    "runs_over": {
+     "count": 2,
+     "runs": 20,
+     "per_run": 0.1,
+     "lower95": 0.0178,
+     "upper95": 0.3148
+    },
+    "verdict": "insufficient",
+    "target": 0.08,
+    "runs_needed_to_show": 38,
+    "calibration_runs": 20,
+    "calibration_over": 1,
+    "false_candidates": {
+     "count": 6,
+     "runs": 20,
+     "per_run": 0.3,
+     "lower95": 0.1306,
+     "upper95": 0.5921
+    },
+    "unit": "arrangement: the odd control runs of the same blocks (screening: runs of one block are not independent)",
+    "calibrated_at": 0.08
+   },
+   "baseline_false_rate": {
+    "runs_over": {
+     "count": 5,
+     "runs": 20,
+     "per_run": 0.25,
+     "lower95": 0.0985,
+     "upper95": 0.5256
+    },
+    "verdict": "failed",
+    "target": 0.08,
+    "runs_needed_to_show": 38,
+    "calibration_runs": 20,
+    "calibration_over": 1,
+    "false_candidates": {
+     "count": 9,
+     "runs": 20,
+     "per_run": 0.45,
+     "lower95": 0.2348,
+     "upper95": 0.7853
+    }
+   },
+   "gate": {
+    "rule": "stop_failed",
+    "passes": true,
+    "project": null
+   },
+   "true_arrangement_over": 6,
+   "over_by_arrangement": [
+    1,
+    1,
+    0,
+    1
+   ],
+   "copied_control_runs": {
+    "detector": 0,
+    "baseline": 0
+   },
+   "cost": {
+    "block_seconds": [
+     1351.0,
+     1344.8,
+     1437.7,
+     1413.2,
+     1729.9,
+     1751.1,
+     2003.9,
+     2008.7,
+     1646.9,
+     1622.4
+    ],
+    "baseline_reused": 10
+   },
+   "tried": {
+    "kind": 50,
+    "class": {
+     "ccor1-autumn": 50,
+     "ccor1-winter": 22
+    }
+   }
+  },
+  "reference": {
+   "ccor1-autumn": {
+    "blocks": [
+     "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261001T1200",
+     "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261007T1200",
+     "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261012T2000",
+     "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261017T1200",
+     "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261021T2000",
+     "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261025T2000",
+     "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261029T2000",
+     "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261104T0400",
+     "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261108T1200",
+     "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261113T0400"
+    ],
+    "threshold": 6.835668087005615,
+    "threshold_given": true,
+    "baseline_cut": 1.3244441032409668,
+    "by_strength": {
+     "1.0": {
+      "baseline": 0.0,
+      "detector": 0.0,
+      "items": 20
+     },
+     "1.5": {
+      "baseline": 0.0,
+      "detector": 0.0,
+      "items": 20
+     },
+     "2.0": {
+      "baseline": 0.0,
+      "detector": 0.0,
+      "items": 20
+     },
+     "2.5": {
+      "baseline": 0.0,
+      "detector": 0.0,
+      "items": 20
+     },
+     "3.0": {
+      "baseline": 0.0,
+      "detector": 0.0,
+      "items": 20
+     },
+     "4.0": {
+      "baseline": 0.2,
+      "detector": 0.0,
+      "items": 20
+     }
+    },
+    "gap": [],
+    "false_rate": {
+     "runs_over": {
+      "count": 0,
+      "runs": 20,
+      "per_run": 0.0,
+      "lower95": 0.0,
+      "upper95": 0.1498
+     },
+     "verdict": "insufficient",
+     "target": 0.08,
+     "runs_needed_to_show": 38,
+     "calibration_runs": 20,
+     "calibration_over": 1,
+     "false_candidates": {
+      "count": 0,
+      "runs": 20,
+      "per_run": 0.0,
+      "lower95": 0.0,
+      "upper95": 0.1498
+     },
+     "unit": "arrangement: the odd control runs of the same blocks (screening: runs of one block are not independent)",
+     "calibrated_at": 0.08
+    },
+    "baseline_false_rate": {
+     "runs_over": {
+      "count": 2,
+      "runs": 20,
+      "per_run": 0.1,
+      "lower95": 0.0178,
+      "upper95": 0.3148
+     },
+     "verdict": "insufficient",
+     "target": 0.08,
+     "runs_needed_to_show": 38,
+     "calibration_runs": 20,
+     "calibration_over": 1,
+     "false_candidates": {
+      "count": 4,
+      "runs": 20,
+      "per_run": 0.2,
+      "lower95": 0.0683,
+      "upper95": 0.4577
+     }
+    },
+    "gate": {
+     "rule": "stop_failed",
+     "passes": true
+    },
+    "true_arrangement_over": 6,
+    "over_by_arrangement": [
+     1,
+     0,
+     0,
+     0
+    ],
+    "copied_control_runs": {
+     "detector": 0,
+     "baseline": 0
+    },
+    "cost": {
+     "block_seconds": [
+      909.8,
+      980.6,
+      938.9,
+      922.1,
+      860.0,
+      960.5,
+      885.4,
+      799.7,
+      872.1,
+      758.2
+     ],
+     "baseline_reused": 10
+    },
+    "signal_sha": "1e8ecf591cae4e4a"
+   },
+   "ccor1-winter": {
+    "blocks": [
+     "~/SungrazerYoke/data/research/blocks/ccor1-winter/20251201T1200",
+     "~/SungrazerYoke/data/research/blocks/ccor1-winter/20251203T2000",
+     "~/SungrazerYoke/data/research/blocks/ccor1-winter/20251206T2000",
+     "~/SungrazerYoke/data/research/blocks/ccor1-winter/20251209T2000",
+     "~/SungrazerYoke/data/research/blocks/ccor1-winter/20251213T1200",
+     "~/SungrazerYoke/data/research/blocks/ccor1-winter/20251216T0400",
+     "~/SungrazerYoke/data/research/blocks/ccor1-winter/20251218T2000",
+     "~/SungrazerYoke/data/research/blocks/ccor1-winter/20251223T0400",
+     "~/SungrazerYoke/data/research/blocks/ccor1-winter/20251226T1200",
+     "~/SungrazerYoke/data/research/blocks/ccor1-winter/20251229T1200"
+    ],
+    "threshold": 6.180429935455322,
+    "threshold_given": true,
+    "baseline_cut": 1.1026666666666667,
+    "by_strength": {
+     "1.0": {
+      "baseline": 0.0,
+      "detector": 0.0,
+      "items": 19
+     },
+     "1.5": {
+      "baseline": 0.0,
+      "detector": 0.0,
+      "items": 19
+     },
+     "2.0": {
+      "baseline": 0.0,
+      "detector": 0.0,
+      "items": 18
+     },
+     "2.5": {
+      "baseline": 0.1579,
+      "detector": 0.0,
+      "items": 19
+     },
+     "3.0": {
+      "baseline": 0.1053,
+      "detector": 0.0,
+      "items": 19
+     },
+     "4.0": {
+      "baseline": 0.3684,
+      "detector": 0.0,
+      "items": 19
+     }
+    },
+    "gap": [],
+    "false_rate": {
+     "runs_over": {
+      "count": 2,
+      "runs": 20,
+      "per_run": 0.1,
+      "lower95": 0.0178,
+      "upper95": 0.3148
+     },
+     "verdict": "insufficient",
+     "target": 0.08,
+     "runs_needed_to_show": 38,
+     "calibration_runs": 20,
+     "calibration_over": 1,
+     "false_candidates": {
+      "count": 6,
+      "runs": 20,
+      "per_run": 0.3,
+      "lower95": 0.1306,
+      "upper95": 0.5921
+     },
+     "unit": "arrangement: the odd control runs of the same blocks (screening: runs of one block are not independent)",
+     "calibrated_at": 0.08
+    },
+    "baseline_false_rate": {
+     "runs_over": {
+      "count": 5,
+      "runs": 20,
+      "per_run": 0.25,
+      "lower95": 0.0985,
+      "upper95": 0.5256
+     },
+     "verdict": "failed",
+     "target": 0.08,
+     "runs_needed_to_show": 38,
+     "calibration_runs": 20,
+     "calibration_over": 1,
+     "false_candidates": {
+      "count": 9,
+      "runs": 20,
+      "per_run": 0.45,
+      "lower95": 0.2348,
+      "upper95": 0.7853
+     }
+    },
+    "gate": {
+     "rule": "stop_failed",
+     "passes": true
+    },
+    "true_arrangement_over": 6,
+    "over_by_arrangement": [
+     1,
+     1,
+     0,
+     1
+    ],
+    "copied_control_runs": {
+     "detector": 0,
+     "baseline": 0
+    },
+    "cost": {
+     "block_seconds": [
+      896.2,
+      704.9,
+      880.6,
+      975.0,
+      831.8,
+      967.8,
+      990.5,
+      1002.0,
+      1122.3,
+      957.8
+     ],
+     "baseline_reused": 10
+    },
+    "signal_sha": "1e8ecf591cae4e4a"
+   }
+  }
+ },
+ "gap_against": "SungrazerYoke's stacked search, its detection stage as production runs it: the orbit search over 4- and 8-frame windows (5.0) and the velocity search over 8-frame windows (7.5) in the Kreutz lane, on significance maps of full-resolution CCOR-1 frames",
+ "required": [
+  "ccor1-autumn",
+  "ccor1-winter"
+ ],
+ "replicate": [
+  "ccor1-autumn",
+  "ccor1-winter"
+ ],
+ "false_rate_gate": "stop_failed",
+ "format": 3,
+ "analysed": {
+  "utc": "2026-12-21T15:11:29Z",
+  "common": "ba107dc",
+  "code": {
+   "adapter": "2e11062c94802543",
+   "worker": "59e8c17438091f83",
+   "domain": "3492b7a7b99684b6",
+   "depends": "edf71634b46b4ebd"
+  }
+ },
+ "shas": {
+  "signal": "fd9f04312fd64a5f",
+  "detector": "81d286730ebc2da3"
+ },
+ "screen": {
+  "blocks": [
+   "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261001T1200",
+   "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261007T1200",
+   "~/SungrazerYoke/data/research/blocks/ccor1-autumn/20261012T2000"
+  ],
+  "threshold": 6.835668087005615,
+  "threshold_given": false,
+  "baseline_cut": 1.3244441032409668,
+  "by_strength": {
+   "2.5": {
+    "baseline": 0.0,
+    "detector": 0.6444,
+    "items": 45
+   }
+  },
+  "gap": [
+   2.5
+  ],
+  "false_rate": {
+   "runs_over": {
+    "count": 0,
+    "runs": 6,
+    "per_run": 0.0,
+    "lower95": 0.0,
+    "upper95": 0.4993
+   },
+   "verdict": "insufficient",
+   "target": 0.08,
+   "runs_needed_to_show": 38,
+   "calibration_runs": 6,
+   "calibration_over": 0,
+   "false_candidates": {
+    "count": 0,
+    "runs": 6,
+    "per_run": 0.0,
+    "lower95": 0.0,
+    "upper95": 0.4993
+   },
+   "unit": "arrangement: the odd control runs of the same blocks (screening: runs of one block are not independent)",
+   "calibrated_at": 0.08
+  },
+  "baseline_false_rate": {
+   "runs_over": {
+    "count": 0,
+    "runs": 6,
+    "per_run": 0.0,
+    "lower95": 0.0,
+    "upper95": 0.4993
+   },
+   "verdict": "insufficient",
+   "target": 0.08,
+   "runs_needed_to_show": 38,
+   "calibration_runs": 6,
+   "calibration_over": 0,
+   "false_candidates": {
+    "count": 0,
+    "runs": 6,
+    "per_run": 0.0,
+    "lower95": 0.0,
+    "upper95": 0.4993
+   }
+  },
+  "gate": {
+   "rule": "stop_failed",
+   "passes": true
+  },
+  "true_arrangement_over": 0,
+  "over_by_arrangement": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "copied_control_runs": {
+   "detector": 0,
+   "baseline": 0
+  },
+  "cost": {
+   "block_seconds": [
+    391.0,
+    391.0,
+    304.6
+   ],
+   "baseline_reused": 3
+  },
+  "screen": true,
+  "screened_out": false,
+  "audited": false
+ },
+ "outcome": "gap, but no gap on the project's reference signal in ccor1-autumn, ccor1-winter",
+ "measures": {
+  "gap": [
+   2.5,
+   3.0,
+   4.0
+  ],
+  "ccor1-winter_gap": [
+   2.0,
+   2.5,
+   3.0
+  ],
+  "false_rate": {
+   "ccor1-autumn": "insufficient",
+   "ccor1-winter": "insufficient"
+  }
+ },
+ "seconds": 24795
+}

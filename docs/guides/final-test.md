@@ -290,9 +290,17 @@ project's part:
 - **It tests above zero, one-sided.** The value a unit must therefore be an excess over the project's own
   comparison (its baseline, its benchmark), so that zero means no effect.
 - **It does not compare the planned and actual number of units.**
-- **`begin` is enforced only for a run that calls it.** After a `begin` with no result, `begin` is refused but a
-  later `test` is still accepted, once: the code lets the run that began finish, and it cannot tell that run from
-  a new one that skips `begin`. Make every test script call `begin` first.
+- **`begin` is enforced only for a run that calls it.** `begin` records the process that called it, and after a
+  `begin` with no result only that process may `test`: another is refused and the test is spent. A script that
+  never calls `begin` is not stopped by this, so make every test script call it first. (Ledgers written before
+  23 Dec 2026 hold no process and keep the older rule: one later `test` is accepted.)
+- **It is accounting, not a vault.** The ledger is a file. It makes every spent test, frozen hash and exposure a
+  matter of record, and refuses a second test through its own interface, but anything with write access to the
+  project (its own code, an agent session, a person) can edit the ledger, its budget or the sealed data, and
+  `test` accepts whatever unit values its caller hands it. What it guarantees is that honest use leaves a
+  complete, checkable trail, not that dishonest use is impossible. Keeping sealed data out of reach is the
+  project's part (above); a deployment that needs more keeps the ledger and the sealed data where the research
+  sessions cannot write.
 - **Timestamps are to the second and compared as text.** An exposure recorded in the same second as `begin`
   counts as before it.
 - **It needs `fcntl`**, so it runs on Linux and other Unix systems, not native Windows.

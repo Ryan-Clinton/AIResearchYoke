@@ -241,7 +241,7 @@ def _peaks(score, k, apart):
 def baseline(state, arrays_, key, changed):
     # The project's trigger: STA/LTA on each station alone. It returns scored candidates (the 20 highest
     # ratios a station, 10 s apart), not only those over the production threshold: the engine sets its cut
-    # at the same false rate as the detector's threshold.
+    # at the same target false rate as the detector's threshold.
     x = view(state, arrays_, key)["traces"].astype(np.float64)
     ns, nl = STA_S * RATE_HZ, LTA_S * RATE_HZ
     out = []
@@ -602,7 +602,7 @@ for name, st in row.get("stages", {}).items():
 
 How to read each part:
 
-- **`by_strength`**: the share of planted items each found, at the same false rate. The gap is where the
+- **`by_strength`**: the share of planted items each found, each at its threshold for the same target false rate. The gap is where the
   detector reaches 0.5 and the baseline stays at or under 0.2 (and the detector holds 0.5 pooled over that
   strength and every stronger one).
 - **`false_rate.verdict`**: whether the threshold holds on runs it was not set on. With 40 held-out runs

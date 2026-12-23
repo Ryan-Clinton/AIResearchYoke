@@ -91,9 +91,10 @@ what is checked and what is not (it is a set of tested walls, not a proof).
 `stats.py` sets each detector's threshold so that a set share of calibration control runs go over it,
 then counts held-out control runs over that threshold, with exact Poisson bounds, and gives a verdict:
 "shown" (the upper bound within the rate), "failed" (the lower bound over it) or "insufficient". The
-baseline is cut at the same false rate by the same rule, so the comparison is like for like. A gap is
+baseline's threshold is set by the same rule on the same controls, to the same target rate, so the comparison is
+like for like; that both then fire equally often is measured, and often "insufficient", not assumed. A gap is
 the detector finding at least `GAP_DETECTOR` of the plantings (0.5 by default) where the baseline finds at most
-`GAP_BASELINE` (0.2), at the same false rate.
+`GAP_BASELINE` (0.2), each at its threshold for the same target rate.
 
 ### Records
 

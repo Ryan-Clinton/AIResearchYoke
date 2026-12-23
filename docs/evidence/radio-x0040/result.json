@@ -1,0 +1,952 @@
+{
+ "id": "x0040_new",
+ "utc": "2026-12-19T22:05:36Z",
+ "project": "SignalSearchYoke",
+ "record": "recovery",
+ "idea": {
+  "record": "recovery",
+  "name": "Relaxed-selection wanderer: a random-walking line",
+  "idea": "A faint emission line whose centre frequency performs an unbiased random walk (no mean drift), as a free-running oscillator does, seen only in ON looks. Per block plant 8 lines at well-separated places (at least 15,000 channels apart, at least 20,000 channels from either end of the slice). Each line has a centre position p[k] in channels, where k counts 18.25 s steps of real clock time from the start of the first look (k for spectrum t of look j is round((tstart_j - tstart_0)*86400/tsamp) + t). p[k+1] = p[k] + a Gaussian step of standard deviation 12 channels (about 33 Hz), independent each step; the walk runs on through the OFF looks, where nothing is planted. In ON spectrum k the line covers the path it travelled during that integration plus an intrinsic width of 8 channels: channels round(min(p[k],p[k+1]))-4 to round(max(p[k],p[k+1]))+3 inclusive, w channels in all (typically 10-30). Add to each of those channels the raw power strength*sigma/w, where sigma is the per-channel noise standard deviation of that single spectrum near the line (robust: 1.4826*MAD of adjacent-channel differences over +-2048 channels, divided by sqrt(2)). The total added power per spectrum is therefore strength*sigma, whatever the smear. OFF looks are untouched. Report one band per line: the channels it touched in the ON looks, padded by 64 channels (well under 2 kHz in practice). Detector: per look, divide by a smooth band shape, scale to unit noise per fine channel and clip each fine channel at +3.5 sigma, so a true narrow tone can contribute almost nothing. Sum in bins of 8 channels; zero bins that are bright in 13 or more of the 16 spectra (steady carriers); subtract each spectrum's median in blocks of 256 bins; smooth with a 3-bin box (24 channels). Run a Viterbi (dynamic-programming) search for the best-scoring connected path through the 16 spectra, allowing the path to move up to +-4 bins (32 channels) per spectrum in either direction at every step, with no straight-line constraint. Take the best path-end score in overlapping cells of 1024 channels (hop 512) and standardise it over all cells of the look (median, MAD). Score of a cell = smallest standardised score among the ON looks minus the largest among the OFF looks (when that is positive). One detection per cell after suppressing neighbours, at the mean path-end frequency of the ON looks.",
+  "assumption_broken": "That a signal's frequency follows a straight line in time, which is the signature of a stabilised carrier seen through smooth orbital Doppler, and so presumes a transmitter built to be received. Here every step is in a new random direction: a straight drift line of any slope collects 1-3 of 16 pixels, each already smeared over ~20 channels, and the cadence test's drift extrapolation between ON looks points nowhere. It also breaks 'communication is the purpose': nothing in this signal is designed for a receiver.",
+  "why_real": "Evolutionary biology's rule of relaxed selection: a costly trait decays when nothing selects for it (cave fish lose their eyes) and then wanders by neutral drift, a random walk whose variance grows linearly in time. Holding a carrier inside one 2.79 Hz channel at 1.5 GHz is a stability of 2 parts in a billion, a costly trait that exists only where a narrowband receiver rewards it. Emission that is a by-product of doing something else (heating, power transfer, propulsion, plasma processing, ranging, unlocked oscillators such as magnetrons) is under no such selection, and free-running oscillators show random-walk frequency noise. Most radiation from a technosphere is plausibly of this unselected kind, as most of ours is. The same test separates purpose from by-product: selected carriers are straight, unselected ones diffuse.",
+  "prior_art": "Close in method, not known in this application. Hidden-Markov/Viterbi tracking of wandering tones is standard in sonar (Streit & Barrett 1990) and in continuous gravitational-wave searches for spin-wandering neutron stars (Suvorova et al. 2016). Random-walk FM is textbook oscillator noise (Allan variance literature). In SETI, non-linear drift has been discussed as a nuisance (Sheikh et al. 2019 on drift rates), and machine-learning searches (Ma et al. 2023) tolerate some curvature. I know of no ON/OFF cadence search of Breakthrough Listen fine-channel data for random-walk lines, nor of the relaxed-selection argument for them, though I may be unaware of some.",
+  "strength_unit": "Strength 1 = the line adds, in each 18.25 s ON spectrum, a total power equal to one per-channel noise standard deviation of that single spectrum, spread evenly over the |step|+8 channels it crossed (about 20 on average). At strength 10 each lit channel is raised about 0.5 sigma, and the summed true path is about 7 sigma per look.",
+  "kind": "new",
+  "viewpoint": "evolutionary biology",
+  "assumption_key": "communication is the purpose",
+  "parents": [],
+  "saw_register": true,
+  "memory": "full",
+  "proposer": "claude-fable-5-2",
+  "cell": 6,
+  "position": 3,
+  "cell_shown": [
+   "x0037_new",
+   "x0038_new",
+   "x0039_new"
+  ],
+  "memory_sha": "098fce113d0e0b60",
+  "request_sha": "0fe0ed33ca78e230"
+ },
+ "folder": "/mnt/c/Projects/SignalSearchYoke/data/explore_common_pass2/hypotheses/x0040_new",
+ "stages": {
+  "clean": {
+   "blocks": [
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-017",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-032",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-039",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-054",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-068",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-072",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-108",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-113",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-119",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-121"
+   ],
+   "threshold": 1.5658468008041382,
+   "threshold_given": false,
+   "baseline_cut": null,
+   "by_strength": {
+    "0.3": {
+     "baseline": 0.0,
+     "detector": 0.0,
+     "items": 80
+    },
+    "1.2": {
+     "baseline": 0.0,
+     "detector": 0.0,
+     "items": 80
+    },
+    "4.8": {
+     "baseline": 0.0,
+     "detector": 0.0125,
+     "items": 80
+    },
+    "19.0": {
+     "baseline": 0.0375,
+     "detector": 0.9625,
+     "items": 80
+    },
+    "75.0": {
+     "baseline": 0.5,
+     "detector": 0.9375,
+     "items": 80
+    },
+    "300.0": {
+     "baseline": 0.4625,
+     "detector": 0.975,
+     "items": 80
+    }
+   },
+   "gap": [
+    19.0
+   ],
+   "false_rate": {
+    "runs_over": {
+     "count": 4,
+     "runs": 20,
+     "per_run": 0.2,
+     "lower95": 0.0683,
+     "upper95": 0.4577
+    },
+    "verdict": "insufficient",
+    "target": 0.1,
+    "runs_needed_to_show": 30,
+    "calibration_runs": 20,
+    "calibration_over": 2,
+    "false_candidates": {
+     "count": 4,
+     "runs": 20,
+     "per_run": 0.2,
+     "lower95": 0.0683,
+     "upper95": 0.4577
+    },
+    "unit": "arrangement: the odd control runs of the same blocks (screening: runs of one block are not independent)"
+   },
+   "baseline_false_rate": {
+    "runs_over": {
+     "count": 2,
+     "runs": 20,
+     "per_run": 0.1,
+     "lower95": 0.0178,
+     "upper95": 0.3148
+    },
+    "verdict": "insufficient",
+    "target": 0.1,
+    "runs_needed_to_show": 30,
+    "calibration_runs": 20,
+    "calibration_over": 2,
+    "false_candidates": {
+     "count": 2,
+     "runs": 20,
+     "per_run": 0.1,
+     "lower95": 0.0178,
+     "upper95": 0.3148
+    }
+   },
+   "gate": {
+    "rule": "stop_failed",
+    "passes": true,
+    "project": null
+   },
+   "true_arrangement_over": 2,
+   "copied_control_runs": {
+    "detector": 0,
+    "baseline": 0
+   },
+   "cost": {
+    "block_seconds": [
+     724.0,
+     711.2,
+     495.0,
+     660.3,
+     339.1,
+     357.4,
+     349.7,
+     367.3,
+     428.5,
+     406.8
+    ],
+    "baseline_reused": 10
+   },
+   "tried": {
+    "kind": 37,
+    "class": {
+     "clean": 37,
+     "crowded": 23
+    }
+   }
+  },
+  "crowded": {
+   "blocks": [
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-003",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-012",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-022",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-023",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-030",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-041",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-044",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-053",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-054",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-060"
+   ],
+   "threshold": 2.795930862426758,
+   "threshold_given": false,
+   "baseline_cut": 10.0,
+   "by_strength": {
+    "0.3": {
+     "baseline": 0.0,
+     "detector": 0.0,
+     "items": 80
+    },
+    "1.2": {
+     "baseline": 0.0,
+     "detector": 0.0,
+     "items": 80
+    },
+    "4.8": {
+     "baseline": 0.0,
+     "detector": 0.0,
+     "items": 80
+    },
+    "19.0": {
+     "baseline": 0.0,
+     "detector": 0.6625,
+     "items": 80
+    },
+    "75.0": {
+     "baseline": 0.0,
+     "detector": 0.65,
+     "items": 80
+    },
+    "300.0": {
+     "baseline": 0.0,
+     "detector": 0.7125,
+     "items": 80
+    }
+   },
+   "gap": [
+    19.0,
+    75.0,
+    300.0
+   ],
+   "false_rate": {
+    "runs_over": {
+     "count": 3,
+     "runs": 20,
+     "per_run": 0.15,
+     "lower95": 0.0409,
+     "upper95": 0.3877
+    },
+    "verdict": "insufficient",
+    "target": 0.1,
+    "runs_needed_to_show": 30,
+    "calibration_runs": 20,
+    "calibration_over": 2,
+    "false_candidates": {
+     "count": 4,
+     "runs": 20,
+     "per_run": 0.2,
+     "lower95": 0.0683,
+     "upper95": 0.4577
+    },
+    "unit": "arrangement: the odd control runs of the same blocks (screening: runs of one block are not independent)"
+   },
+   "baseline_false_rate": {
+    "runs_over": {
+     "count": 0,
+     "runs": 20,
+     "per_run": 0.0,
+     "lower95": 0.0,
+     "upper95": 0.1498
+    },
+    "verdict": "insufficient",
+    "target": 0.1,
+    "runs_needed_to_show": 30,
+    "calibration_runs": 20,
+    "calibration_over": 0,
+    "false_candidates": {
+     "count": 0,
+     "runs": 20,
+     "per_run": 0.0,
+     "lower95": 0.0,
+     "upper95": 0.1498
+    }
+   },
+   "gate": {
+    "rule": "stop_failed",
+    "passes": true,
+    "project": null
+   },
+   "true_arrangement_over": 2,
+   "copied_control_runs": {
+    "detector": 0,
+    "baseline": 2
+   },
+   "cost": {
+    "block_seconds": [
+     447.8,
+     465.3,
+     996.4,
+     1076.8,
+     540.1,
+     1428.1,
+     480.9,
+     1925.0,
+     2060.6,
+     9612.6
+    ],
+    "baseline_reused": 10
+   },
+   "tried": {
+    "kind": 37,
+    "class": {
+     "clean": 37,
+     "crowded": 23
+    }
+   }
+  },
+  "independent_clean": {
+   "blocks": [
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-017",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-032",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-039",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-054",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-068",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-072",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-108",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-113",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-119",
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-121"
+   ],
+   "threshold": 1.5658468008041382,
+   "threshold_given": true,
+   "baseline_cut": null,
+   "by_strength": {
+    "0.3": {
+     "baseline": 0.0,
+     "detector": 0.0,
+     "items": 80
+    },
+    "1.2": {
+     "baseline": 0.0,
+     "detector": 0.0,
+     "items": 80
+    },
+    "4.8": {
+     "baseline": 0.0,
+     "detector": 0.0,
+     "items": 80
+    },
+    "19.0": {
+     "baseline": 0.075,
+     "detector": 0.975,
+     "items": 80
+    },
+    "75.0": {
+     "baseline": 0.4125,
+     "detector": 0.95,
+     "items": 80
+    },
+    "300.0": {
+     "baseline": 0.275,
+     "detector": 0.9375,
+     "items": 80
+    }
+   },
+   "gap": [
+    19.0
+   ],
+   "false_rate": {
+    "runs_over": {
+     "count": 4,
+     "runs": 20,
+     "per_run": 0.2,
+     "lower95": 0.0683,
+     "upper95": 0.4577
+    },
+    "verdict": "insufficient",
+    "target": 0.1,
+    "runs_needed_to_show": 30,
+    "calibration_runs": 20,
+    "calibration_over": 2,
+    "false_candidates": {
+     "count": 4,
+     "runs": 20,
+     "per_run": 0.2,
+     "lower95": 0.0683,
+     "upper95": 0.4577
+    },
+    "unit": "arrangement: the odd control runs of the same blocks (screening: runs of one block are not independent)"
+   },
+   "baseline_false_rate": {
+    "runs_over": {
+     "count": 2,
+     "runs": 20,
+     "per_run": 0.1,
+     "lower95": 0.0178,
+     "upper95": 0.3148
+    },
+    "verdict": "insufficient",
+    "target": 0.1,
+    "runs_needed_to_show": 30,
+    "calibration_runs": 20,
+    "calibration_over": 2,
+    "false_candidates": {
+     "count": 2,
+     "runs": 20,
+     "per_run": 0.1,
+     "lower95": 0.0178,
+     "upper95": 0.3148
+    }
+   },
+   "gate": {
+    "rule": "stop_failed",
+    "passes": true
+   },
+   "true_arrangement_over": 2,
+   "copied_control_runs": {
+    "detector": 0,
+    "baseline": 0
+   },
+   "cost": {
+    "block_seconds": [
+     702.4,
+     703.1,
+     972.5,
+     1427.2,
+     860.5,
+     732.9,
+     564.8,
+     500.5,
+     516.3,
+     457.0
+    ],
+    "baseline_reused": 10
+   },
+   "counted_gap": [
+    19.0
+   ],
+   "signal_sha": "938d113b3b971698"
+  },
+  "independent": {
+   "counted_gap": {
+    "clean": [
+     19.0
+    ]
+   }
+  },
+  "search": {
+   "blocks": 90,
+   "thresholds": {
+    "clean": 1.5658468008041382,
+    "crowded": 2.795930862426758
+   },
+   "not_searched": {},
+   "n_leads": 20,
+   "by_block": {
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-030": {
+     "class": "crowded",
+     "count": 1,
+     "best": {
+      "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-030",
+      "class": "crowded",
+      "replicated": false,
+      "exploratory": true,
+      "frequency_mhz": 1112.8877676632053,
+      "score": 8.491915702819824
+     }
+    },
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-203": {
+     "class": "crowded",
+     "count": 1,
+     "best": {
+      "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-203",
+      "class": "crowded",
+      "replicated": false,
+      "exploratory": true,
+      "frequency_mhz": 1626.4251112583488,
+      "score": 7.999237060546875
+     }
+    },
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-022": {
+     "class": "crowded",
+     "count": 1,
+     "best": {
+      "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-022",
+      "class": "crowded",
+      "replicated": false,
+      "exploratory": true,
+      "frequency_mhz": 1090.028816219364,
+      "score": 6.95695686340332
+     }
+    },
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-141": {
+     "class": "crowded",
+     "count": 1,
+     "best": {
+      "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-141",
+      "class": "crowded",
+      "replicated": false,
+      "exploratory": true,
+      "frequency_mhz": 1442.625241898687,
+      "score": 3.533538341522217
+     }
+    },
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-119": {
+     "class": "crowded",
+     "count": 1,
+     "best": {
+      "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-119",
+      "class": "crowded",
+      "replicated": false,
+      "exploratory": true,
+      "frequency_mhz": 1376.9865711805721,
+      "score": 3.38364315032959
+     }
+    },
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-243": {
+     "class": "clean",
+     "count": 1,
+     "best": {
+      "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-243",
+      "class": "clean",
+      "replicated": true,
+      "exploratory": true,
+      "frequency_mhz": 1745.9827896624774,
+      "score": 3.018235921859741
+     }
+    },
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-268": {
+     "class": "clean",
+     "count": 1,
+     "best": {
+      "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-268",
+      "class": "clean",
+      "replicated": true,
+      "exploratory": true,
+      "frequency_mhz": 2606.165467854589,
+      "score": 2.272056818008423
+     }
+    },
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-157": {
+     "class": "clean",
+     "count": 1,
+     "best": {
+      "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-157",
+      "class": "clean",
+      "replicated": true,
+      "exploratory": true,
+      "frequency_mhz": 1492.1602163135237,
+      "score": 2.238318920135498
+     }
+    },
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-255": {
+     "class": "clean",
+     "count": 1,
+     "best": {
+      "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-255",
+      "class": "clean",
+      "replicated": true,
+      "exploratory": true,
+      "frequency_mhz": 1783.2686766406116,
+      "score": 2.1225340366363525
+     }
+    },
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-245": {
+     "class": "clean",
+     "count": 1,
+     "best": {
+      "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-245",
+      "class": "clean",
+      "replicated": true,
+      "exploratory": true,
+      "frequency_mhz": 1752.042585605436,
+      "score": 2.065852403640747
+     }
+    },
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-290": {
+     "class": "clean",
+     "count": 2,
+     "best": {
+      "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-290",
+      "class": "clean",
+      "replicated": true,
+      "exploratory": true,
+      "frequency_mhz": 1886.2225194161665,
+      "score": 1.8062824010849
+     }
+    },
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-082": {
+     "class": "clean",
+     "count": 1,
+     "best": {
+      "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-082",
+      "class": "clean",
+      "replicated": true,
+      "exploratory": true,
+      "frequency_mhz": 1269.1443913991907,
+      "score": 1.7897074222564697
+     }
+    },
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-212": {
+     "class": "clean",
+     "count": 1,
+     "best": {
+      "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-212",
+      "class": "clean",
+      "replicated": true,
+      "exploratory": true,
+      "frequency_mhz": 1653.8012190781924,
+      "score": 1.77311372756958
+     }
+    },
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-225": {
+     "class": "clean",
+     "count": 1,
+     "best": {
+      "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-225",
+      "class": "clean",
+      "replicated": true,
+      "exploratory": true,
+      "frequency_mhz": 2478.7167423404753,
+      "score": 1.7705447673797607
+     }
+    },
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-068": {
+     "class": "clean",
+     "count": 1,
+     "best": {
+      "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-068",
+      "class": "clean",
+      "replicated": true,
+      "exploratory": true,
+      "frequency_mhz": 2018.3714023791254,
+      "score": 1.703092336654663
+     }
+    },
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-206": {
+     "class": "clean",
+     "count": 1,
+     "best": {
+      "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-206",
+      "class": "clean",
+      "replicated": true,
+      "exploratory": true,
+      "frequency_mhz": 1635.0617474914188,
+      "score": 1.6877740621566772
+     }
+    },
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-135": {
+     "class": "clean",
+     "count": 1,
+     "best": {
+      "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-135",
+      "class": "clean",
+      "replicated": true,
+      "exploratory": true,
+      "frequency_mhz": 2215.0229402817786,
+      "score": 1.6860902309417725
+     }
+    },
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-088": {
+     "class": "clean",
+     "count": 1,
+     "best": {
+      "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-088",
+      "class": "clean",
+      "replicated": true,
+      "exploratory": true,
+      "frequency_mhz": 1286.8834822572494,
+      "score": 1.6070618629455566
+     }
+    },
+    "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-072": {
+     "class": "clean",
+     "count": 1,
+     "best": {
+      "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-072",
+      "class": "clean",
+      "replicated": true,
+      "exploratory": true,
+      "frequency_mhz": 2031.413025315851,
+      "score": 1.5856271982192993
+     }
+    }
+   },
+   "replicated_in": [
+    "clean"
+   ],
+   "unreplicated_searched": [
+    "crowded"
+   ],
+   "leads": [
+    {
+     "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-030",
+     "class": "crowded",
+     "replicated": false,
+     "exploratory": true,
+     "frequency_mhz": 1112.8877676632053,
+     "score": 8.491915702819824
+    },
+    {
+     "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-203",
+     "class": "crowded",
+     "replicated": false,
+     "exploratory": true,
+     "frequency_mhz": 1626.4251112583488,
+     "score": 7.999237060546875
+    },
+    {
+     "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-022",
+     "class": "crowded",
+     "replicated": false,
+     "exploratory": true,
+     "frequency_mhz": 1090.028816219364,
+     "score": 6.95695686340332
+    },
+    {
+     "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-141",
+     "class": "crowded",
+     "replicated": false,
+     "exploratory": true,
+     "frequency_mhz": 1442.625241898687,
+     "score": 3.533538341522217
+    },
+    {
+     "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-119",
+     "class": "crowded",
+     "replicated": false,
+     "exploratory": true,
+     "frequency_mhz": 1376.9865711805721,
+     "score": 3.38364315032959
+    },
+    {
+     "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-243",
+     "class": "clean",
+     "replicated": true,
+     "exploratory": true,
+     "frequency_mhz": 1745.9827896624774,
+     "score": 3.018235921859741
+    },
+    {
+     "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-268",
+     "class": "clean",
+     "replicated": true,
+     "exploratory": true,
+     "frequency_mhz": 2606.165467854589,
+     "score": 2.272056818008423
+    },
+    {
+     "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-157",
+     "class": "clean",
+     "replicated": true,
+     "exploratory": true,
+     "frequency_mhz": 1492.1602163135237,
+     "score": 2.238318920135498
+    },
+    {
+     "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-255",
+     "class": "clean",
+     "replicated": true,
+     "exploratory": true,
+     "frequency_mhz": 1783.2686766406116,
+     "score": 2.1225340366363525
+    },
+    {
+     "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-245",
+     "class": "clean",
+     "replicated": true,
+     "exploratory": true,
+     "frequency_mhz": 1752.042585605436,
+     "score": 2.065852403640747
+    },
+    {
+     "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-290",
+     "class": "clean",
+     "replicated": true,
+     "exploratory": true,
+     "frequency_mhz": 1886.2225194161665,
+     "score": 1.8062824010849
+    },
+    {
+     "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-082",
+     "class": "clean",
+     "replicated": true,
+     "exploratory": true,
+     "frequency_mhz": 1269.1443913991907,
+     "score": 1.7897074222564697
+    },
+    {
+     "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-212",
+     "class": "clean",
+     "replicated": true,
+     "exploratory": true,
+     "frequency_mhz": 1653.8012190781924,
+     "score": 1.77311372756958
+    },
+    {
+     "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-225",
+     "class": "clean",
+     "replicated": true,
+     "exploratory": true,
+     "frequency_mhz": 2478.7167423404753,
+     "score": 1.7705447673797607
+    },
+    {
+     "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-068",
+     "class": "clean",
+     "replicated": true,
+     "exploratory": true,
+     "frequency_mhz": 2018.3714023791254,
+     "score": 1.703092336654663
+    },
+    {
+     "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-206",
+     "class": "clean",
+     "replicated": true,
+     "exploratory": true,
+     "frequency_mhz": 1635.0617474914188,
+     "score": 1.6877740621566772
+    },
+    {
+     "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-135",
+     "class": "clean",
+     "replicated": true,
+     "exploratory": true,
+     "frequency_mhz": 2215.0229402817786,
+     "score": 1.6860902309417725
+    },
+    {
+     "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-290",
+     "class": "clean",
+     "replicated": true,
+     "exploratory": true,
+     "frequency_mhz": 1886.3311381004494,
+     "score": 1.6410794258117676
+    },
+    {
+     "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/HIP17147-088",
+     "class": "clean",
+     "replicated": true,
+     "exploratory": true,
+     "frequency_mhz": 1286.8834822572494,
+     "score": 1.6070618629455566
+    },
+    {
+     "block": "/mnt/c/Projects/SignalSearchYoke/data/discovery/blocks/KIC8462852-072",
+     "class": "clean",
+     "replicated": true,
+     "exploratory": true,
+     "frequency_mhz": 2031.413025315851,
+     "score": 1.5856271982192993
+    }
+   ],
+   "exploratory": true
+  }
+ },
+ "gap_against": "this project's pipeline (searching.search on every changed look and the onoff.judge cadence test on the six)",
+ "required": [
+  "clean"
+ ],
+ "replicate": [
+  "clean"
+ ],
+ "false_rate_gate": "stop_failed",
+ "format": 3,
+ "analysed": {
+  "utc": "2026-12-19T22:05:36Z",
+  "common": "454d1e3",
+  "code": {
+   "adapter": "ef7a086256b5ffb3",
+   "worker": "59e8c17438091f83",
+   "domain": "8437964623c496ff",
+   "depends": "8d3db0b9cda4128b"
+  }
+ },
+ "shas": {
+  "signal": "27dee529da7768a3",
+  "detector": "eb9d048be59fda8d"
+ },
+ "cross": {
+  "x0037_new": {
+   "0.3": {
+    "baseline": 0.0,
+    "detector": 0.0
+   },
+   "1.2": {
+    "baseline": 0.0,
+    "detector": 0.0
+   },
+   "4.8": {
+    "baseline": 0.0,
+    "detector": 0.0
+   },
+   "19.0": {
+    "baseline": 0.0,
+    "detector": 0.0
+   },
+   "75.0": {
+    "baseline": 0.0,
+    "detector": 0.0333
+   },
+   "300.0": {
+    "baseline": 0.0,
+    "detector": 0.1667
+   }
+  },
+  "x0038_new": {
+   "0.3": {
+    "baseline": 0.0,
+    "detector": 0.0
+   },
+   "1.2": {
+    "baseline": 0.0,
+    "detector": 0.0
+   },
+   "4.8": {
+    "baseline": 0.0,
+    "detector": 0.0
+   },
+   "19.0": {
+    "baseline": 0.0,
+    "detector": 0.0
+   },
+   "75.0": {
+    "baseline": 1.0,
+    "detector": 0.0417
+   },
+   "300.0": {
+    "baseline": 0.7083,
+    "detector": 0.75
+   }
+  },
+  "x0039_new": {
+   "0.3": {
+    "baseline": 0.0,
+    "detector": 0.0
+   },
+   "1.2": {
+    "baseline": 0.0,
+    "detector": 0.0
+   },
+   "4.8": {
+    "baseline": 0.0,
+    "detector": 0.0
+   },
+   "19.0": {
+    "baseline": 0.0,
+    "detector": 0.0
+   },
+   "75.0": {
+    "baseline": 0.0,
+    "detector": 0.8125
+   },
+   "300.0": {
+    "baseline": 0.2292,
+    "detector": 0.8125
+   }
+  }
+ },
+ "outcome": "gap, leads (exploratory)",
+ "measures": {
+  "gap": [
+   19.0
+  ],
+  "crowded_gap": [
+   19.0,
+   75.0,
+   300.0
+  ],
+  "false_rate": {
+   "clean": "insufficient",
+   "crowded": "insufficient"
+  },
+  "independent_gap": {
+   "clean": [
+    19.0
+   ]
+  }
+ },
+ "seconds": 9882
+}
