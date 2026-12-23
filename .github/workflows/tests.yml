@@ -7,7 +7,7 @@ on:
 jobs:
   tests:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -24,7 +24,7 @@ jobs:
       - name: Install
         run: python -m pip install -r requirements.txt
       - name: Engine
-        run: cd research && python -m pytest -rfs
+        run: cd research && python -m pytest -rfs -v -o faulthandler_timeout=300 --durations=15
       - name: The example's seeds
         run: |
           cd research
