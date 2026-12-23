@@ -9,7 +9,6 @@ when one ends, stalls or needs a person, it raises an event that wakes the agent
 | `jobs.py` | everything: the supervisor, the state files, the commands, and the `jobs.job()` API for a project's own scripts |
 | `cj` | the command (a shell wrapper around `jobs.py`) |
 | `SPEC.md` | the original specification (November 2026), kept as the design record |
-| `tests/` | its tests: `python -m pytest jobs/tests` |
 
 The guide, which describes the code as it is now (every command, the file formats, the hooks, recovery and
 limits), is [docs/cj.md](../docs/cj.md); the hooks are in [docs/hooks.md](../docs/hooks.md).
