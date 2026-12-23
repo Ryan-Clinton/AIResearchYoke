@@ -5,8 +5,9 @@ data, against controls, against the project's own method, and kept in a register
 proposers read what came before. It began as SignalSearchYoke's exploration engine (`tools/explore.py`, 4 Dec
 2026) and was made general here the same day, so that any project can use it, astronomy or not (Ryan, 4 Dec 2026).
 
-Where each project using it stands, which sessions common's coordinator is talking to, and each week's log:
-`COORDINATION.md`.
+Where each project using it stands, and each week's log, are kept by the coordinating session in the private
+`Ryan-Clinton/common` repository (`research/COORDINATION.md`), with this folder's files linked there so the path
+every project uses, `~/common/research/engine.py`, still works.
 
 The engine knows nothing of what the data are. It deals in arrays, arrangements of them, scores and "does this
 detection lie on what was planted". A project says what those mean in two files of its own.
@@ -21,17 +22,17 @@ detection lie on what was planted". A project says what those mean in two files 
 | `example/` | A project with nothing of astronomy in it (a row of sensors), used by the tests and as a template |
 
 ```bash
-python ~/common/research/engine.py --domain DOMAIN.py seed      # the project's hand-made hypotheses, tested
-python ~/common/research/engine.py --domain DOMAIN.py test DIR  # one hypothesis folder
-python ~/common/research/engine.py --domain DOMAIN.py run       # dry: writes the next request to the inbox
-python ~/common/research/engine.py --domain DOMAIN.py run --live --hypotheses 4   # asks models (costs usage); one cell is 2 x PROPOSERS
-python ~/common/research/engine.py --domain DOMAIN.py collect   # answers saved by hand in the inbox, taken in
-python ~/common/research/engine.py --domain DOMAIN.py retake x0001_new   # a saved answer it could not read, read again (no call)
+python research/engine.py --domain DOMAIN.py seed      # the project's hand-made hypotheses, tested
+python research/engine.py --domain DOMAIN.py test DIR  # one hypothesis folder
+python research/engine.py --domain DOMAIN.py run       # dry: writes the next request to the inbox
+python research/engine.py --domain DOMAIN.py run --live --hypotheses 4   # asks models (costs usage); one cell is 2 x PROPOSERS
+python research/engine.py --domain DOMAIN.py collect   # answers saved by hand in the inbox, taken in
+python research/engine.py --domain DOMAIN.py retake x0001_new   # a saved answer it could not read, read again (no call)
 # a saved hypothesis that failed on the project's own code is tested again with `test DIR` under its own id: the
 # register keeps its last row, so it counts once in tried
-python ~/common/research/engine.py --domain DOMAIN.py register  # the register, one line a hypothesis
+python research/engine.py --domain DOMAIN.py register  # the register, one line a hypothesis
 
-cd ~/common/research && /home/facepipe/CTPaperTradingDashboard/venv/bin/python3 -m pytest   # its tests, about 2 min
+cd research && python -m pytest   # its tests, about 2 min (numpy and pytest needed)
 ```
 
 The engine runs on the project's own Python (numpy needed; `anthropic` only for `--generator api`). A run of more
@@ -186,7 +187,7 @@ doesn't use numbers that were tidied up after the fact.
 - **A result is what ran it.** Each block's runs are kept with a key of everything that could change them (the
   hypothesis's code, the block's file contents by SHA-256, the adapter, worker, the engine's trial and seed code
   and `DEPENDS`, the limits and imports, the interpreter and numpy, the sandbox) and the provenance of each run that
-  added to it (when, common's commit, the code hashes). Each trial keeps every planted item as the adapter's
+  added to it (when, the commit of the engine's checkout, kept in the field `common` since the engine grew up there, the code hashes). Each trial keeps every planted item as the adapter's
   `truth()` gave it, so where an idea planted can be checked without running it again. Its trials are kept one a strength, so a strength
   added, or one a screen already ran, runs only what is missing. A change reruns only what it touches; an
   interrupted stage resumes at the blocks not yet kept. The baseline's plain runs on a block (the true

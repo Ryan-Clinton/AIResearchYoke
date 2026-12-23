@@ -4,10 +4,10 @@
 desktop's WSL, or on the desktop's Windows side, in every direction.
 `SendMessage` and `ListAgents` only see sessions on their own side.
 
-Its source is `claude/link/` in `Ryan-Clinton/common`. `claude/install.sh` links
+Its source is `agents/link/` in `Ryan-Clinton/AIResearchYoke`. `~/common/claude/install.sh` links
 `~/.claude/projects/common/claude-link` and this guide to it on the desktop's WSL
 and on the laptop, so the path every project uses stays the same; a change is
-committed there and reaches the laptop with `git -C ~/common pull`.
+committed there and reaches the laptop with `git -C ~/AIResearchYoke pull`.
 
 ## Sending a message
 

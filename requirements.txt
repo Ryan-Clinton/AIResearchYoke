@@ -1,0 +1,6 @@
+# The engine, the example and the tests. Python 3.12 or later; Linux (or WSL) for the sandbox.
+numpy>=1.26
+pytest>=7.4
+# Optional: live runs through the Anthropic API (--generator api). Live runs through `claude -p` need the
+# Claude Code CLI on the PATH instead. Neither is needed for the tests or the example.
+# anthropic>=0.40

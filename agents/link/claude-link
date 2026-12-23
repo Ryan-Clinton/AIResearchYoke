@@ -8,7 +8,7 @@ WHERE is `wsl` or `windows` (the desktop's two sides) or an ssh alias (`laptop`
 from the desktop, `desktop` from the laptop). SESSION is a place in `list` (2 is
 the second newest), a session's name or the start of one, or its PID. TEXT can
 be given, piped in, or read from a file. The guide is claude-link.md beside this
-script; the source is Ryan-Clinton/common claude/link/.
+script; the source is Ryan-Clinton/AIResearchYoke agents/link/.
 
 `send` writes the message into the target session's inbox socket, as Claude
 Code documents for scripts (code.claude.com/docs/en/cross-session-messaging,

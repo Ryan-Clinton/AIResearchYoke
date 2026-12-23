@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "If you use AIResearchYoke, please cite it as below."
+title: "AIResearchYoke: a research engine for language-model hypotheses under controls the models cannot reach"
+authors:
+  - family-names: Clinton
+    given-names: Ryan
+repository-code: "https://github.com/Ryan-Clinton/AIResearchYoke"
+date-released: 2026-12-23
+keywords:
+  - autonomous research
+  - AI scientist
+  - hypothesis testing
+  - false discovery control
+  - agent orchestration

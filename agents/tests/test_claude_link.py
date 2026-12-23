@@ -1,0 +1,50 @@
+"""claude-link's addressing: a reply reaches the very session that wrote (its PID, since names are not unique),
+a --from name must reach exactly one session, and a session can be found by its project folder."""
+import importlib.machinery
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[1] / 'link' / 'claude-link'
+_loader = importlib.machinery.SourceFileLoader('claude_link', str(SCRIPT))
+link = importlib.util.module_from_spec(importlib.util.spec_from_loader('claude_link', _loader))
+_loader.exec_module(link)
+
+FOUND = [
+    {'pid': 2189673, 'name': 'telescopeyoke-1e', 'cwd': '/home/facepipe/telescopeyoke'},
+    {'pid': 1968137, 'name': 'telescopeyoke-f1', 'cwd': '/home/facepipe/telescopeyoke'},
+    {'pid': 2144332, 'name': 'Tradingbots research sessions', 'cwd': '/home/facepipe/common'},
+    {'pid': 44284, 'name': 'signalsearchyoke-31', 'cwd': 'C:\\Projects\\SignalSearchYoke'},
+]
+
+
+def test_a_name_its_start_a_pid_or_a_place():
+    assert link.choose(FOUND, 'telescopeyoke-f1')['pid'] == 1968137
+    assert link.choose(FOUND, 'signal')['pid'] == 44284
+    assert link.choose(FOUND, '2189673')['name'] == 'telescopeyoke-1e'
+    assert link.choose(FOUND, '3')['pid'] == 2144332
+
+
+def test_a_project_folder_reaches_a_session_whatever_its_name():
+    assert link.choose(FOUND, 'common')['pid'] == 2144332             # 11 Dec 2026: "common" reached none
+    assert link.choose(FOUND, 'SignalSearchYoke')['pid'] == 44284     # a Windows folder
+
+
+def test_an_ambiguous_name_is_refused_with_the_pids():
+    with pytest.raises(SystemExit, match='2189673.*1968137'):
+        link.choose(FOUND, 'telescopeyoke')
+
+
+def test_the_reply_line_gives_the_pid(monkeypatch):
+    line = link.headed('hello', ('laptop', 'telescopeyoke-1e', 2189673)).splitlines()[0]
+    assert '(pid 2189673)' in line and line.endswith('send laptop 2189673 "..."')
+
+
+def test_a_from_name_must_reach_exactly_one_session(monkeypatch):
+    monkeypatch.setattr(link, 'sessions', lambda where: FOUND)
+    assert link.sender('laptop:telescopeyoke-1e') == ('laptop', 'telescopeyoke-1e', 2189673)
+    assert link.sender('windows:44284') == ('windows', 'signalsearchyoke-31', 44284)
+    for bad in ('laptop:telescopeyoke', 'laptop:nobody'):
+        with pytest.raises(SystemExit, match='exactly one'):
+            link.sender(bad)

@@ -1,0 +1,74 @@
+# For AI agents reading this repository
+
+You have probably been asked whether this could help someone's research, and to try it. This page gets
+you there in the right order.
+
+## What it is, in three lines
+
+A research engine where language models propose hypotheses and write the code to test them, and code the
+models cannot reach decides what counts as evidence (controls, held-out false rates, independent
+re-implementation, a fixed-budget final test on sealed data). Around it, the tools that let long-running
+agent sessions work as a team: `cj` (persistent jobs) and `claude-link` (messages between sessions).
+
+## Read in this order
+
+1. [README.md](README.md): what is built, what has been shown.
+2. [docs/failure-modes.md](docs/failure-modes.md): the problems it answers, mapped to Trehan and Chopra
+   (2026), each with the code that answers it.
+3. [docs/tutorial.md](docs/tutorial.md): run the example, read its output, write a domain of your own.
+4. [docs/results.md](docs/results.md): what three real projects got from it, failures included.
+5. [docs/architecture.md](docs/architecture.md), then [research/README.md](research/README.md) (the full
+   reference: every setting, every design decision, what is tested and what is not).
+6. [agents/README.md](agents/README.md): how the agent sessions are organised, and which safeguards are
+   code and which are rules.
+
+## Run something (about five minutes, no credentials, no model calls)
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cd research
+../.venv/bin/python -m pytest                                        # about two minutes
+../.venv/bin/python engine.py --domain example/domain.py seed        # three hand-written hypotheses, tested
+../.venv/bin/python engine.py --domain example/domain.py register    # one line each
+```
+
+Linux (or WSL) is needed: model code runs in a user-namespace sandbox (`unshare`). If your environment
+forbids user namespaces (some containers do), the tests say so; `RESEARCH_EXAMPLE_SANDBOX=none` with
+`RESEARCH_UNSANDBOXED=1` runs the example's trusted, hand-written code without it. Never run a model's
+code that way.
+
+What you should see: `drift` finds a gap (it finds faint moving things the example's own method misses)
+confirmed by its independent version; `single` and `nothing` find no gap. [docs/tutorial.md](docs/tutorial.md)
+explains each number.
+
+## Where to verify claims
+
+| Claim | Where to check |
+|---|---|
+| Thresholds are never tested on the runs that set them | `stats.py`; `tests/test_engine.py`: `test_threshold_allows_the_rate_and_no_more`, `test_false_rate_verdicts`, `test_controls_from_separate_blocks`, `test_crossed_split_holds_out_every_block_and_every_arrangement` |
+| Model code cannot see the truth, the plain data or whether it is a control | `worker.py` (the judge process); `test_sandbox_detector_cannot_see_the_truth`, `test_sandbox_detector_has_only_its_view` |
+| The sandbox holds against code written to escape, past the guard | `test_sandbox_hides_files`, `test_sandbox_mounts_cannot_be_undone`, `test_sandbox_writes_forks_and_network_fail`, `test_sandbox_cannot_read_other_processes`, `test_sandbox_child_cannot_forge_an_answer`, `test_sandbox_starts_clean` |
+| Every hypothesis tried is counted, and the project sees the count | `Engine.tried` in `engine.py`; `test_the_project_is_told_how_many_were_tried` |
+| Held-out blocks cannot be reached | `test_held_out_blocks_are_refused`, `test_a_project_kind_cannot_reach_a_held_out_block` |
+| The final test is one shot under a fixed budget | `final.py`; `tests/test_final.py`: `test_a_family_is_tested_once_and_its_candidate_cannot_change`, `test_the_budget_is_declared_once_and_freezing_spends_it`, `test_begin_spends_the_test_before_any_data_are_read` |
+| Memory is measured, not assumed | cells in `engine.py`; `test_requests_are_balanced`, `test_a_cell_is_fixed_when_it_starts`, `test_parents_are_not_counted_as_no_memory` |
+| A model's claims are checked against the measurements | `test_lessons_are_shown_as_interpretation`, `test_lessons_ask_for_a_gap_only_where_one_is_measured` |
+| A planting that lies is caught | `test_a_planting_that_lies_is_refused` |
+| A detector that finds nothing anywhere is flagged | `test_a_detector_that_reports_nothing_anywhere_is_called_silent` |
+
+## What you may do, and what needs a person
+
+- Reading, running the tests and the example, and writing a domain for your own data: go ahead.
+- `run --live` asks models and spends money or subscription usage. Do it only on your operator's say-so.
+- Do not loosen a threshold, control or gate to make a result pass. Those are the point. If one looks
+  wrong, measure it from stored scores and propose the change, as the projects here have done
+  (docs/results.md shows three such changes).
+- `cj` and `claude-link` act on the machine and on other sessions. Use them on your own setup; they are
+  documented in [jobs/README.md](jobs/README.md) and [agents/link/claude-link.md](agents/link/claude-link.md).
+
+## What is not here
+
+The three production projects' domains, adapters and registers live in their own private repositories.
+The numbers in docs/results.md are counted from those registers. The working rules in
+`agents/working-rules.md` are one person's, written for his sessions; [agents/README.md](agents/README.md)
+separates the reusable pattern from them.

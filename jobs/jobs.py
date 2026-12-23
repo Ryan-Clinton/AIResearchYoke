@@ -21,7 +21,7 @@ printed it). The reader decides from those whether it is queued, running,
 waiting, done, failed, stalled or vanished. Each job records the Claude Code
 session that started it, so a session's report is its own work.
 
-In Python: `import jobs` (common/jobs on sys.path), then
+In Python: `import jobs` (this jobs/ folder on sys.path), then
 `with jobs.job("name", steps=[...]) as job:` and job.step(), job.expect(),
 job.milestone(), job.waiting(), job.reading(), job.result(); or
 `jobs.run_as("name", work)`. Any other language: run through `cj run`.
@@ -198,7 +198,12 @@ def project():
 
 SCRIPT_SUFFIXES = (".py", ".sh", ".bash", ".js", ".mjs", ".ts", ".rb", ".pl", ".ps1")
 SHELLS = ("bash", "sh", "zsh", "dash")
-COMMON = Path(__file__).resolve().parents[1]      # common's checkout: its scripts are kept code too
+TOOLKIT = Path(__file__).resolve().parents[1]     # this checkout (AIResearchYoke): its code is kept code too
+# Other checkouts of shared tools whose scripts count as kept code: CJ_KEPT_ROOTS (separated by os.pathsep),
+# else ~/common where it exists, since projects run its scripts by path.
+KEPT_ROOTS = (TOOLKIT, *(Path(r).expanduser().resolve() for r in
+                         os.environ.get("CJ_KEPT_ROOTS", str(Path.home() / "common")).split(os.pathsep)
+                         if r and Path(r).expanduser().is_dir()))
 
 
 def python_given_text(args):
@@ -228,7 +233,7 @@ def python_given_text(args):
 
 def scratch_code(command, cwd=None):
     """What in a job's command is code the project does not keep, else None: a script outside its checkout (or
-    common's) or
+    KEPT_ROOTS) or
     git-ignored inside it (.cache/ and the like), or Python handed in as text (python -c, python - <<EOF).
     A shell's -c string is looked into. Kept code reports its progress through jobs.job and can be read again
     later; a scratch script does neither (telescopeyoke, 18 Nov to 2 Dec 2026: four times after being told)."""
@@ -256,7 +261,7 @@ def scratch_code(command, cwd=None):
             path = path if path.is_absolute() else here / path
             if not path.is_file():
                 continue
-            home = next((r for r in (root, COMMON) if path.resolve().is_relative_to(r)), None)
+            home = next((r for r in (root, *KEPT_ROOTS) if path.resolve().is_relative_to(r)), None)
             if home is None:
                 return f"{word} (outside {root})"
             try:

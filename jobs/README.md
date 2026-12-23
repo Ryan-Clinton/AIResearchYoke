@@ -3,7 +3,7 @@
 One way for any project's long jobs to report, so the agent can say at any moment
 what each job is doing, is woken when one finishes, fails, stalls or waits for
 someone, and starts what follows without being asked again. `cj` is its command
-(`~/.local/bin/cj`, linked by `claude/install.sh`).
+(`~/.local/bin/cj`, linked by `~/common/claude/install.sh`; the source is `jobs/` in AIResearchYoke).
 
 ```bash
 cj run NAME -- COMMAND ...                    # start a job; its output written as it comes
@@ -37,7 +37,7 @@ cj resumed ; cj release gpu ; cj result "200 frames stacked" ; cj heartbeat
 
 `SPEC.md` is the authoritative description, with the state of each part.
 
-In Python, with `~/common/jobs` on `sys.path`:
+In Python, with this `jobs/` folder on `sys.path` (`~/common/jobs` still reaches it):
 
 ```python
 import jobs
