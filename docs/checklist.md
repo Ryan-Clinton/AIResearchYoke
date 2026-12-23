@@ -60,7 +60,7 @@ Status: done, open (with what it needs), or not applicable.
 |---|---|---|---|
 | 5.1 | No secrets in files or history | done | history scanned for key, token and password patterns: none |
 | 5.2 | Personal infrastructure details reviewed | open | names and home paths removed from every tracked file except the author line (`CITATION.cff`) and clone URLs; `claude-link`'s places are settings (`~/.config/claude-link.json`), with the original installation's as defaults; the history is to be reviewed before any public release |
-| 5.3 | Licence | open | the author's choice (recommendation: Apache-2.0, for its patent grant) |
+| 5.3 | Licence | done | [LICENSE](../LICENSE): Apache-2.0, for its patent grant |
 | 5.4 | Citation file | done | [CITATION.cff](../CITATION.cff) |
 | 5.5 | Contribution guidance | done | [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | 5.6 | Repository visibility | open | private; the author's decision, after 5.2 and 5.3 |

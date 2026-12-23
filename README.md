@@ -169,3 +169,7 @@ In daily use since December 2026. The engine's core files are part of every stor
 change rarely and one change at a time ([CONTRIBUTING.md](CONTRIBUTING.md)). Readiness for outside use is
 tracked item by item in [docs/checklist.md](docs/checklist.md), and what it does not do is in
 [docs/limitations.md](docs/limitations.md). To cite it: [CITATION.cff](CITATION.cff).
+
+## Licence
+
+Apache-2.0: see [LICENSE](LICENSE).
