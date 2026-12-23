@@ -1,12 +1,66 @@
 # AIResearchYoke
 
-A research engine in which language models propose hypotheses about your data and write the code to
-test them, while code the models cannot reach decides what counts as evidence. Around it, the tools that
-let long-running agent sessions work as a team: persistent jobs that outlive a session and wake it
-(`cj`), direct messages between sessions (`claude-link`), and a set of working rules for agents.
+**An AI research team that cannot fool itself.**
 
-The engine knows nothing about any subject. A project describes its data in two small files, and the same
-engine has run on coronagraph images, radio spectra and market prices.
+Language models propose hypotheses about real data and write the code to test them. Code they cannot see
+or change decides what counts as evidence: thresholds set on controls, false rates measured on data held
+back, an independent rewrite that must reproduce the result, and the project's own reference signal as
+the last word. A team of Claude Code sessions runs it, one per project and a hub coordinating them, for
+weeks at a time.
+
+It has run on three real problems since 4 December 2026: faint comets in coronagraph images, radio
+technosignatures in Breakthrough Listen data, and trading strategies on disguised market data. **139
+entries tested (116 of them hypotheses the models wrote), every one kept, none claimed as a discovery,** because none has yet survived every gate.
+That is the point: the system's value is measured by what it refuses to believe.
+
+![The hub's report: entries tested over time and what stopped each, across three projects](docs/img/hub-report.png)
+
+*The hub's own report on 23 December 2026, drawn from the three projects' registers.*
+
+## Why it exists
+
+Trehan and Chopra, [Why LLMs Aren't Scientists Yet](https://arxiv.org/abs/2601.03315) (Lossfunk, 2026),
+ran four autonomous research attempts and named six failure modes: bias toward training-data defaults,
+implementation drift, memory and context degradation, overexcitement, insufficient domain intelligence,
+and weak scientific taste. Every one of them appeared here too, in daily use. The answer each time was
+the same: take the judgement away from the model and put it in code.
+[docs/failure-modes.md](docs/failure-modes.md) sets each failure mode against the mechanism that answers
+it and the incident that made it necessary.
+
+## What three weeks of it caught
+
+| Deployment | Data | Looking for | Model hypotheses |
+|---|---|---|---|
+| Sungrazing comets | Coronagraph images (GOES-19 CCOR-1, SOHO LASCO) | faint comets the existing pipeline misses | 63 |
+| Radio technosignatures | Breakthrough Listen open spectra | narrowband signals a standard search misses | 40 |
+| Market strategies | Crypto candles, coin names and times disguised | an edge over random entry | 13 |
+
+- **25 radio "leads" beat the standard search, and every one checked was traced to human interference**
+  (satellite navigation, air-route radar, Iridium, Globalstar) or to gain drift. A gap over a baseline is
+  easy to get; the gates after it are what matter.
+- **9 comet detectors won on comets they planted themselves and lost on the project's real reference
+  comets.** That gate was added on 18 December, after four such "wins" that would not have found one
+  more comet.
+- **Three changes to the engine's own controls came from results that looked too good**, each found by
+  checking a result rather than celebrating it, and every affected hypothesis was tested again.
+- **The best comet idea so far** (x0061) showed a gap in both seasons on its own plantings and in autumn
+  on the reference, and was stopped by the winter reference.
+
+[docs/results.md](docs/results.md) has the counts and case studies.
+
+## In its own words
+
+Redrawn from the saved sessions, word for word.
+
+![The hub asked whether anything promising is coming out: no breakthrough claimed, its own earlier statement corrected](docs/img/conversations/too-early-to-say.png)
+
+*12 December. Both comet hypotheses it named later failed their winter test; the radio leads it discounted
+were traced to interference.*
+
+![The hub tells a project that one of its assumptions is steering models to ideas that cannot pay; the project checks the arithmetic and changes it](docs/img/conversations/hub-steers-a-project.png)
+
+*21 December. The hub, reading the comet project's results, stops it wasting proposals on an assumption
+that could not pay. Pictures made with [tools/pictures](tools/pictures/).*
 
 ## What it does
 
@@ -60,31 +114,6 @@ call, so a paused project's next call is refused whatever its session does. The 
 [`claude-link`](docs/claude-link.md), run their cells as [`cj`](docs/cj.md) jobs that outlive any session,
 and follow one set of [working rules](agents/working-rules.md). The setup, with a workspace template to copy,
 is in [Running several projects from one hub](docs/guides/hub.md).
-
-## Why
-
-Trehan and Chopra, [Why LLMs Aren't Scientists Yet](https://arxiv.org/abs/2601.03315) (Lossfunk, 2026),
-ran four autonomous research attempts and named six failure modes: bias toward training-data defaults,
-implementation drift, memory and context degradation, overexcitement, insufficient domain intelligence,
-and weak scientific taste. This engine grew out of meeting the same failures in daily use, and answering
-each by moving the judgement out of the model and into code. [docs/failure-modes.md](docs/failure-modes.md)
-sets each failure mode against the mechanism that answers it and the incident that made it necessary.
-
-## What it has done
-
-Three production deployments, each with its own data, method and session:
-
-| Deployment | Data | Looking for | Model hypotheses tested |
-|---|---|---|---|
-| Sungrazing comets | Coronagraph images (GOES-19 CCOR-1, SOHO LASCO) | faint comets the existing pipeline misses | 63 |
-| Radio technosignatures | Breakthrough Listen open spectra | narrowband signals a standard search misses | 40 |
-| Market strategies | Crypto market candles, coin names and times disguised | an edge over random entry | 13 |
-
-With hand-written seeds and re-tests, 136 entries in all. Nothing has been claimed as a discovery. The
-records show gaps that failed their false rate, gaps that failed the reference signal, leads that turned
-out to be known radio interference, and three changes to the engine's own controls that came from
-checking results that looked too good. [docs/results.md](docs/results.md) has the counts and case
-studies.
 
 ## Try it
 

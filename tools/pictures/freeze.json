@@ -1,0 +1,27 @@
+{
+ "window": false,
+ "background": "#300a24",
+ "margin": [
+  0,
+  0,
+  0,
+  0
+ ],
+ "padding": [
+  24,
+  36,
+  24,
+  36
+ ],
+ "border": {
+  "radius": 10,
+  "width": 1,
+  "color": "#5e4157"
+ },
+ "font": {
+  "family": "JetBrains Mono",
+  "size": 15,
+  "ligatures": false
+ },
+ "line_height": 1.3
+}
