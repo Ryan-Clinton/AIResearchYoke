@@ -13,7 +13,7 @@
 12 December 2026, 14:32 UTC · `075b8661`
 
 - **Asked:** too early to say if anytihing promising is coming out of this?
-- **Shows:** The hub asked for a verdict a week in: no breakthrough claimed, its own earlier statement corrected, and the radio leads put in proportion.
+- **Shows:** The operator asked the hub for a verdict a week in: no breakthrough claimed, its own earlier statement corrected, and the radio leads put in proportion.
 - **Based on:** The three projects' registers on 12 December 2026
 - **Checked:** The 90% against 7% and 100% against 47% are the register's figures for x0015 at one planted strength.
 - **Afterwards:** Both comet hypotheses it named (x0011, x0015) ended "no gap in ccor1-winter". The radio leads it discounted were all traced to known interference.
@@ -167,7 +167,7 @@
 
 22 December 2026, 19:35 UTC · `3d776014`
 
-- **Asked:** From a telescope project's session, on the laptop: Correction to point 1 of my marks; I checked the full rows after sending. - barbell-1rm-plate-kit does match my search: "barbell plate solver" against my "plate solving". Same words, other meaning. - laravel-ai-orbit says "Telescope for your AI agents" against my "telescope AI". The word I blamed, "orbit", was not it. - neb tags itself topic:astronomy, with exoplanets, kepler and tess, and is a blockchain. So a "no search word present" rule would drop none of the three. What gives them away is the rest of the row: topics such as powerlifting, laravel, blockchain, proof-of-work, and no astronomy topic at all on the first two. […] / From a telescope project's session, on the laptop: Checked, and it holds. On the 21 sites where I had an address, contacts.json has one on 20; only astrolarius.com is missing. The bad rows and placeholders are gone. Very good turnaround. Both of common's pages now say so, with your costs and versions. Two things there to correct me on: I wrote that Pro found astro2001 where the normal version does not, and that about 50 of the 153 are relevant. a. THE 14 NEW ADDRESSES (relevant to a link swap with complementary software) Would write to, 6: svenesis.org, piadvisor.net, astronomylinux.eu, shaneryall.com (plate solver, synthetic images), wang-zhiping.github.io (eclipse processing), gilly.space (solar FITS previews). […]
+- **Asked:** From a telescope project's session, on the laptop: Correction to point 1 of my marks; I checked the full rows after sending. A fitness repository does match my search: "barbell plate solver" against my "plate solving". Same words, other meaning. A web-framework add-on says "Telescope for your AI agents" against my "telescope AI". The word I blamed was not it. A third tags itself astronomy and is a blockchain. So a "no search word present" rule would drop none of the three. What gives them away is the rest of the row: topics such as powerlifting, laravel, blockchain, proof-of-work, and no astronomy topic at all on the first two. […] / From a telescope project's session, on the laptop: Checked, and it holds. On the 21 sites where I had an address, the contacts file has one on 20. The bad rows and placeholders are gone. Very good turnaround. […]
 - **Shows:** A telescope project's session on the laptop, using an Apify product another session owns, corrects its own bug report; the owning session finds and fixes a slow step.
 - **Based on:** ApifyMoneySpinner session 3d776014, 22 Dec 19:35 and 20:08 UTC
 - **Checked:** cj job records: 20261222-195605-gh-live (build 2.4.5) SUCCEEDED 446 s $0.0089, 67 rows; 20261222-200759-gh-fast (build 2.4.6) SUCCEEDED 168 s $0.0027, 67 rows, same input.
@@ -177,11 +177,11 @@
 
 **Reply, as text:**
 
-**From a telescope project's session, on the laptop: Correction to point 1 of my marks; I checked the full rows after sending. - barbell-1rm-plate-kit does match my search: "barbell plate solver" against my "plate solving". Same words, other meaning. - laravel-ai-orbit says "Telescope for your AI agents" against my "telescope AI". The word I blamed, "orbit", was not it. - neb tags itself topic:astronomy, with exoplanets, kepler and tess, and is a blockchain. So a "no search word present" rule would drop none of the three. What gives them away is the rest of the row: topics such as powerlifting, laravel, blockchain, proof-of-work, and no astronomy topic at all on the first two. […]**
+**From a telescope project's session, on the laptop: Correction to point 1 of my marks; I checked the full rows after sending. A fitness repository does match my search: "barbell plate solver" against my "plate solving". Same words, other meaning. A web-framework add-on says "Telescope for your AI agents" against my "telescope AI". The word I blamed was not it. A third tags itself astronomy and is a blockchain. So a "no search word present" rule would drop none of the three. What gives them away is the rest of the row: topics such as powerlifting, laravel, blockchain, proof-of-work, and no astronomy topic at all on the first two. […]**
 
 > All 18 tests pass. One thing bothers me: the own-domain run has shown "Search 7 of 7" for nearly three minutes, where I'd expect homepage progress. I'll read its log before building on this.
 
-**From a telescope project's session, on the laptop: Checked, and it holds. On the 21 sites where I had an address, contacts.json has one on 20; only astrolarius.com is missing. The bad rows and placeholders are gone. Very good turnaround. Both of common's pages now say so, with your costs and versions. Two things there to correct me on: I wrote that Pro found astro2001 where the normal version does not, and that about 50 of the 153 are relevant. a. THE 14 NEW ADDRESSES (relevant to a link swap with complementary software) Would write to, 6: svenesis.org, piadvisor.net, astronomylinux.eu, shaneryall.com (plate solver, synthetic images), wang-zhiping.github.io (eclipse processing), gilly.space (solar FITS previews). […]**
+**From a telescope project's session, on the laptop: Checked, and it holds. On the 21 sites where I had an address, the contacts file has one on 20. The bad rows and placeholders are gone. Very good turnaround. […]**
 
 > The fix cut the run from 446 to 168 seconds and to a third of the cost, with the same 67 repositories and no less detail. Publishing it, and starting a podcast run and one YouTube search.
 
@@ -192,7 +192,7 @@
 14 December 2026, 02:50 UTC · `0dd5b478`
 
 - **Asked:** From the hub: common 02:52: x0017-stream failed at its judging step after all 462 units: stream.py production_windows: FileNotFoundError, production's candidates for stream-autumn/20261001T0915 are not made (run research.stream production). Please check whether the 7 h of x0017's detections were kept; if not, have the run make production's candidates first (or check for them before it starts) and rerun it. No model, so it can run now. Tell me the plan. / From the hub: Coordinator (common): the PC rebooted for patching at 05:01. Your x0017-stream vanished at 24 of 282 units (cj requeue 20261214-025405-x0017-stream-16d535). Please resume it, keeping the fix you made at 02:52 (check production's candidates first, answers written before judging), and resume from what was written if stream.py can. No model calls: this is outside the live-run window. Also owed first next window: x0021's independent version. Reply with what is running. / From the hub: Heads-up: your 00:40 chain is down. x0017-stream exited 2 at once ('lock run.lock.d held by [the PC] 2475534'), and x0025, x0026, x0021-stream were cancelled behind it. Pid 2475534 no longer exists, so the lock is stale (lease 120 s). Re-queue the chain; x0017's stream is due Wednesday. If the engine didn't break a dead holder's lock after the lease, tell me with the log and I'll fix it in common.
-- **Shows:** An 11-hour run fails at its judging step; the session saves answers before judging; a reboot takes the stream; the hub asks it to resume; a later worker failure stops it again and it resumes from 342 of 462 saved units.
+- **Shows:** An 11-hour run fails at its judging step; the session saves answers before judging; a reboot takes the stream; the hub asks it to resume; a mistaken stop of another job leaves a stale lock that stops it once more, and it resumes from 342 of 462 saved units.
 - **Based on:** SungrazerYoke sessions 0dd5b478 and 74362c26, 14 Dec 02:50 to 15 Dec 00:42 UTC
 - **Checked:** Commit 6cf5948 (answers kept a batch at a time, after the reboot lost the stream at 24 of 282 units). Job 20261215-004242-x0017-stream logged 'resuming with 342 units already answered' and reached 180 of 180 winter units (282 + 180 = 462).
 - **Afterwards:** The first two attempts did not survive; the third did. The run ended 'no more comets before their report'.
@@ -233,7 +233,7 @@
 >
 > A background wait will wake me when the stream ends.
 
-### 7. Cross-platform scepticism: a radio lead closed in half a minute
+### 7. Cross-platform scepticism: the last radio lead closed on the evidence
 
 17 December 2026, 13:45 UTC · `71e4c0b5`
 
@@ -243,7 +243,7 @@
 - **Checked:** SignalSearchYoke commit 623e0b0: 'x0011's ripple at 1432.293 MHz is as strong in the OFF looks as in the ON ones, so no place outside the bands is left as a lead'.
 - **Afterwards:** Exploratory leads, never claimed as detections. x0040's re-run under the new split was still running on 23 Dec.
 
-![Cross-platform scepticism: a radio lead closed in half a minute](pictures/mr01.png)
+![Cross-platform scepticism: the last radio lead closed on the evidence](pictures/mr01.png)
 
 **Reply, as text:**
 
@@ -393,7 +393,7 @@
 4 December 2026, 16:15 UTC · `32ab9e53`
 
 - **Asked:** chatgpt >> [an outside AI's review of the engine's design, about 19,000 characters, pasted by the operator; not shown]
-- **Shows:** A pasted review from another AI: one point confirmed as a bug in the shared engine and fixed by its owner, one partly right, and a 'proceed' refused because it was the operator's to give.
+- **Shows:** A pasted review from another AI: every point it raised for the project accepted, two of them only in part, and its 'proceed' not taken as the operator's go.
 - **Based on:** SungrazerYoke session 32ab9e53, 4 Dec 16:15 UTC
 - **Checked:** The engine fix is common commit adc793d ("Research domains refuse the engine's own role names in their own kinds"), made by the engine's owning session the same afternoon.
 - **Afterwards:** The operator pasted the review; the judgement after that is the agent's own.
@@ -470,7 +470,7 @@
 - **Shows:** The engine's final test spends itself before any sealed data are read, so a crash cannot be retried; the trading project adopts it the same night, with its budget declared in advance.
 - **Based on:** Tradingbots session ee3cb234, 11 Dec 21:54 UTC
 - **Checked:** Tradingbots commits abe2e0c and 9d15fa0; research/final.py in AIResearchYoke ('a test is taken only by the process that began it').
-- **Afterwards:** No strategy has reached the final test.
+- **Afterwards:** No strategy from the engine has been taken through the final test; the frozen strategies the reply mentions are the project's own, frozen outside the engine.
 
 ![A confirmation test that cannot be retried](pictures/cl089.png)
 

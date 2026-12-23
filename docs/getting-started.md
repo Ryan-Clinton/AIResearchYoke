@@ -10,7 +10,7 @@ python engine.py --domain example/domain.py seed
 python engine.py --domain example/domain.py register
 ```
 
-About 45 seconds on an ordinary desktop computer, with every hypothesis's code in the sandbox. Nothing is asked of a model:
+About 10 to 45 seconds on an ordinary desktop computer (10 s on a fresh clone on 23 Dec 2026), with every hypothesis's code in the sandbox. Nothing is asked of a model:
 `seed` tests the hypotheses a project wrote by hand (`example/seeds/`), the same way a model's would be
 tested. Everything is written to `.cache/research-example/` in the repository.
 

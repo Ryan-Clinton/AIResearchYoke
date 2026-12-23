@@ -67,7 +67,7 @@ a request and go on.
 *Held by*: the job system and its Stop hook. Long work runs under `cj`, which records how each job ends
 and raises an event; `cj wait-event` running in the background wakes the session. When the operator has
 asked for work to continue (`cj busy-until`), the Stop hook sends an agent that tries to stop with work
-undone and nothing running back to work, at most three times in fifteen minutes.
+undone and nothing running back to work, at most three times in a row, each within fifteen minutes of the one before.
 
 ### 3. Who decides
 
@@ -158,7 +158,7 @@ rule 1 practical.
 | The budget is paced through the week | Instruction to the hub, supported by `hub spend` |
 | One process works on a project's research at a time | Code: lease locks |
 | Long work outlives the session and wakes it | Code: `cj`, its events and hooks |
-| An agent asked to keep working does not simply stop | Code, bounded: the Stop hook, three times in fifteen minutes |
+| An agent asked to keep working does not simply stop | Code, bounded: the Stop hook, three times in a row, each within fifteen minutes |
 | Long commands run under `cj` | Code where a project turns the guard on, otherwise instruction |
 | Messages name their sender and reply route | Code: `claude-link` writes the header |
 | Check the real state before claiming anything | Instruction, supported by `cj status` and the hooks |
@@ -196,4 +196,4 @@ Terminal-style reconstructions of real exchanges, redrawn word for word from the
 
 <img src="img/conversations/a-review-judged.png" alt="An outside AI's review judged, not obeyed" width="640">
 
-**An outside AI's review judged, not obeyed.** A pasted review from another AI: one point confirmed as a bug in the shared engine and fixed by its owner, one partly right, and a 'proceed' refused because it was the operator's to give. **Outcome:** one engine bug confirmed and fixed the same afternoon; one point partly right; one 'proceed' refused. **Verified by:** The engine fix is common commit adc793d ("Research domains refuse the engine's own role names in their own kinds"), made by the engine's owning session the same afternoon. **Limits:** The operator pasted the review; the judgement after that is the agent's own. [As text](../tools/pictures/pictures.md#12-an-outside-ais-review-judged-not-obeyed) · [in the showcase](showcase.md#an-outside-ais-review-judged-not-obeyed)
+**An outside AI's review judged, not obeyed.** A pasted review from another AI: every point it raised for the project accepted, two of them only in part, and its 'proceed' not taken as the operator's go. **Outcome:** every point accepted, two in part; the design updated and pushed (4bd104a); the 'proceed' left to the operator. **Verified by:** The engine fix is common commit adc793d ("Research domains refuse the engine's own role names in their own kinds"), made by the engine's owning session the same afternoon. **Limits:** The operator pasted the review; the judgement after that is the agent's own. [As text](../tools/pictures/pictures.md#12-an-outside-ais-review-judged-not-obeyed) · [in the showcase](showcase.md#an-outside-ais-review-judged-not-obeyed)

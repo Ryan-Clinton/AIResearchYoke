@@ -69,7 +69,7 @@ directly with code that imports `os` and `ctypes`.
 
 The engine starts the worker as
 
-    setpriv --pdeathsig KILL  unshare --user --map-root-user --net --mount --pid --fork --kill-child=KILL --mount-proc  PYTHON -I worker.py
+    setpriv --pdeathsig KILL  unshare --user --map-root-user --net --ipc --mount --pid --fork --kill-child=KILL --mount-proc  PYTHON -I worker.py
 
 with:
 
@@ -99,7 +99,7 @@ with:
 | Mount (`--mount`) | Its mounts (the hiding) are its own and do not affect the host |
 | Process (`--pid --fork --mount-proc`) | The worker is process 1 of a new process namespace, with its own `/proc` showing only its own processes |
 
-Not separated: the UTS namespace (host name), the cgroup namespace and the time namespace.
+Not separated: the UTS namespace (host name), the cgroup namespace (the host's cgroup tree is hidden by a tmpfs instead) and the time namespace.
 
 ## Layer 4: the worker's start-up order (`worker.main`)
 
@@ -223,6 +223,7 @@ namespaces are not allowed.
 | See other files (home folders, drives) or the environment | 3, 4 (hide) | `test_sandbox_hides_files` (sandboxed): reads a marker beside the test's data and the engine's own source, wherever the checkout is, lists every hidden folder, counts environment variables |
 | Undo the hiding with libc | 4 (lock) | `test_sandbox_mounts_cannot_be_undone` (sandboxed): `umount2("/home")` through ctypes |
 | Write files, fork, reach the network | 3, 7 | `test_sandbox_writes_forks_and_network_fail` (sandboxed): writes to `/var/tmp`, `/dev/shm`, `/tmp`, `/`, `/etc`, `/usr`; `os.fork()`; a TCP connect through libc |
+| Reach the host's shared memory, semaphores or message queues | 3 | `test_sandbox_has_its_own_ipc_namespace` (sandboxed): the worker's IPC namespace is not the host's |
 | Find the planted truth in memory | 6 | `test_sandbox_detector_cannot_see_the_truth` (sandboxed): walks `gc.get_objects()` during a trial looking for the truth's items |
 | Find the plain data or whether it is a control | 6 | `test_sandbox_detector_has_only_its_view` (sandboxed): searches memory for other arrays of the view's shape and for dicts saying `control` or `changed`, on the true arrangement and a control |
 | Forge an answer | 7 | `test_sandbox_child_cannot_forge_an_answer` (sandboxed): prints a fake reply with a score of 1e9 |
@@ -285,7 +286,7 @@ The sandbox is a set of tested walls, not a proof. Known gaps:
 
 ## Running the escape tests
 
-From `research/`, with numpy and pytest installed (17 tests; about 30 seconds on a lightly loaded machine):
+From `research/`, with numpy and pytest installed (18 tests; about 30 seconds on a lightly loaded machine):
 
 ```bash
 cd research
@@ -296,7 +297,7 @@ python -m pytest tests/test_engine.py -rs -k "sandbox or thread_before or dies_w
 allowed here", check first that this works:
 
 ```bash
-unshare --user --map-root-user --net --mount --pid --fork --mount-proc true && echo ok
+unshare --user --map-root-user --net --ipc --mount --pid --fork --mount-proc true && echo ok
 ```
 
 To probe something the tests do not cover, start a worker directly with code that bypasses the guard, as

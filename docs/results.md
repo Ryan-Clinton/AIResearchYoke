@@ -1,6 +1,6 @@
 # What has been run, and what stopped each hypothesis
 
-Counted from each project's register on 23 December 2026: the last row of each entry. An entry is a
+Counted from each project's register on the morning of 23 December 2026: the last row of each entry. An entry is a
 model's hypothesis, a project's hand-written seed, or a re-test of either under changed settings. Nothing has
 passed a final test on sealed data. The value so far is in what the engine has refused to call a result,
 and in what the projects learned about their own data along the way.
@@ -60,7 +60,7 @@ times and price levels hidden.
 
 What it taught: most proposals trade too rarely to be judged at all, which is why the project now
 refuses those before any data are touched (`feasible`). Before freezing a candidate for its sealed final
-test, the project worked out the test's power by hand for three candidates (15%, 18% and 24 to 34%): a
+test, the project worked out the test's power by hand for three candidates on 15 December (15%, 18% and 24 to 34%; an earlier estimate, after the first campaign on 12 December, is a separate event): a
 test spent at that power answers a question known in advance. That became `final.power` and
 `final.units_needed`.
 
@@ -103,17 +103,17 @@ followed a neighbouring band's level: the receiver's gain drifting. Closed, with
 
 **SungrazerYoke x0063: silent everywhere.** No detections on real data or any control. The engine now
 calls that "silent" rather than "weak", since a detector that never fires has most likely not run as
-intended. Its code had six silent exits; the project ran a traced copy to find which fired, because a
+intended. Its code had five silent exits; the project ran a traced copy to find which fired, because a
 failing coordinate step would silence other ideas the same way.
 
 **Tradingbots: power before spending a sealed test.** Three candidates were close to being frozen for
-the final test. Worked out by hand, their chances of passing if their effect were real were 15%, 18%
+the final test. Worked out by hand on 15 December 2026, their chances of passing if their effect were real were 15%, 18%
 and 24 to 34%. Spending a one-shot test at that power wastes it, so the engine gained `final.power` and
 `final.units_needed`, and the ledger shows the power beside each frozen family.
 
 ## Across all three
 
-- 136 entries, 116 of them hypotheses written by Opus and Sonnet, every one kept with its measurements,
+- 136 entries, 116 of them hypotheses written by Claude models (Opus, Sonnet and Fable), every one kept with its measurements,
   code and request.
 - Outcomes are written by the engine. A re-test is a new entry, and the old one is marked superseded,
   never edited. No result is called a discovery.

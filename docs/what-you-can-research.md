@@ -13,7 +13,7 @@ is how we score X against what we already have", the engine can run it.
 
 ### Built-in experiments
 
-Two kinds come ready-made, with the most machinery behind them:
+Three kinds come ready-made; the first two carry the most machinery:
 
 - **Recovery** (plant and detect): does a model's detector find known examples, planted into real data at a
   range of strengths, that the project's existing method misses? Thresholds are set on **controls** (the data
@@ -22,6 +22,8 @@ Two kinds come ready-made, with the most machinery behind them:
   adapter also supplies the controls, a planting check and the existing method (the **baseline**).
 - **Observation**: does one measured property of the real data differ from the same property on controls?
   Nothing is planted.
+- **Reasoning**: an argued idea with no code. A critic can mark it argued or argued against, never supported:
+  agreement is not evidence.
 
 The three deployments so far use these, and one kind of their own.
 

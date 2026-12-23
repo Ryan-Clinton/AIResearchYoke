@@ -15,7 +15,7 @@ Status: done, open (with what it needs), or not applicable.
 | 1.2 | Stored results stay valid: the files in a result's key unchanged by the move | done | `engine.py`, `worker.py`, `stats.py` and `guard.py` are byte-identical to common's before the move (`cmp`); `models.py` (the hub's pause, a timeout handled as a failed call) and `final.py` (a begun test taken only by its own process) have changed since, and are in no key |
 | 1.3 | Live research not interrupted | done | engine files replaced by atomic rename on 23 Dec 2026 while SungrazerYoke's x0064 ran; its workers started afterwards run through the linked path, and its queued jobs call the same paths |
 | 1.4 | History kept | done | `git log` back to 24 Nov 2026; private coordination records filtered out |
-| 1.5 | Every test passes from a clean checkout | open | 105 pass and 2 skip (scipy optional) from a clean clone on Python 3.14 and in the 3.12 venv; one engine test failed once in four clean runs on a heavily loaded machine, and is being identified |
+| 1.5 | Every test passes from a clean checkout | done | 23 Dec 2026, release candidate 1533af4: a fresh clone from GitHub on Python 3.14 passed the engine (109, 2 skipped: scipy optional), agents (7), hub (9) and `cj` (40) suites and the example (`tools/check_first_use.sh`); in the 3.12 venv with scipy, the engine's 111 passed. The earlier one-off failure under heavy load has not recurred |
 | 1.6 | `cj`, the hooks and the imported rules work from the new checkout on WSL, Windows and the laptop | done | `install.sh --check` clean on WSL (with Windows) and the laptop; a job hook run on WSL and on Windows; a fresh `claude -p` on WSL and on Windows quoted an imported rule word for word |
 
 ## 2. First use by someone new

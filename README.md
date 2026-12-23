@@ -11,9 +11,10 @@ Researchers define the problem, the data and how a result is judged. The engine 
 workflow: proposing, executing, evaluating, recording, coordinating and confirming. Nothing in its code is about
 any subject, so a new field needs a domain and an adapter of its own, not a change to the engine.
 
-It has been exercised on three unrelated problems since 4 December 2026: faint comets in coronagraph
+It was built on 4 December 2026 and has run on three unrelated problems since 5 December: faint comets in coronagraph
 images, radio technosignatures in telescope spectra, and trading strategies in disguised market data. **136
-entries tested, 116 of them written by models, every one kept, none claimed as a discovery**: none has passed
+entries tested by the morning of 23 December 2026, 116 of them written by models, every one kept, none claimed
+as a discovery** (the register keeps growing: the report below, drawn at 12:18 UTC that day, shows 139): none has passed
 every check, and the record shows exactly what stopped each.
 
 ![The hub's report: entries tested over time and what stopped each, across three projects](docs/img/hub-report.png)
@@ -30,7 +31,7 @@ Each capability below links to where it can be seen working, how it works, and t
 | Capability | See it | How it works | Verify it |
 |---|---|---|---|
 | **1. A trusted evaluation boundary.** Models write hypotheses and candidate code; loading the data, controls, thresholds, scoring, gates and the outcome's wording belong to trusted code the models cannot see or change | [a promising detector stopped](docs/evidence/comets-x0053/), [debugging inside the sandbox](docs/showcase.md#debugging-generated-code-without-leaving-the-sandbox) | [architecture](docs/architecture.md#the-platform), [sandbox](docs/reference/sandbox.md) | [`test_sandbox_*`](research/tests/test_engine.py), [AGENTS.md](AGENTS.md#where-to-verify-claims) |
-| **2. Any kind of computational experiment.** Recovery and observation are built in; a project can define its own kind: the code roles a model writes and the function that scores them | [market strategies, a project-defined kind](docs/evidence/markets-x0013/) | [what you can research](docs/what-you-can-research.md), [`EXPERIMENTS`](docs/reference/domain.md#experiments) | `test_a_project_kind_cannot_reach_a_held_out_block` |
+| **2. Any kind of computational experiment.** Recovery, observation and reasoning (an argued idea with no code) are built in; a project can define its own kind: the code roles a model writes and the function that scores them | [market strategies, a project-defined kind](docs/evidence/markets-x0013/) | [what you can research](docs/what-you-can-research.md), [`EXPERIMENTS`](docs/reference/domain.md#experiments) | `test_a_project_kind_cannot_reach_a_held_out_block` |
 | **3. Research on research.** In the default mode each batch asks every model the same task with and without the register of past results, so whether memory helps can be measured (a project can switch this off, and one of the three has) | [the design and where it stands](docs/research-on-research.md), [a negative result and its power](docs/showcase.md#a-negative-result-with-what-the-test-could-and-could-not-detect) | [cells](docs/guides/live-runs.md#requests-cells-and-memory) | `test_requests_are_balanced`, `test_a_cell_is_fixed_when_it_starts` |
 | **4. Work that outlives the session.** `cj` runs jobs under their own supervisor; a job can wait for another's end or for a milestone part way through it, reserve cores and memory shared by every project, and raise events the agent must acknowledge; hooks bring the agent back to unfinished work | [a long run recovering after a reboot](docs/showcase.md#recovery-for-real-a-long-experiment-lost-a-reboot-and-a-resume-that-worked), [a real run across two sessions](docs/adopting.md#cj-alone) | [cj](docs/cj.md), [hooks](docs/hooks.md) | [`jobs/tests`](jobs/tests/test_jobs.py): `test_after_a_milestone_starts_before_the_job_that_named_it_has_ended`, `test_a_job_whose_supervisor_dies_is_vanished_and_requeue_runs_it_again` |
 | **5. Agents that talk directly.** `claude-link` puts a message into another running Claude Code session's inbox, across projects, WSL and Windows and other machines, with a reply line and no model in between; a peer's message is never the operator's approval | [one agent as another's customer, across machines](docs/showcase.md#beyond-research-one-agent-as-another-agents-customer-across-machines), [a fault fixed across platforms](docs/showcase.md#a-fault-reported-by-one-agent-fixed-by-another-on-another-platform) | [claude-link](docs/claude-link.md), [governance](docs/governance.md#messages-between-sessions) | [`agents/tests`](agents/tests/test_claude_link.py): `test_an_ambiguous_name_is_refused_with_the_pids` |
@@ -167,7 +168,7 @@ runs only hand-written code.
 git clone https://github.com/Ryan-Clinton/AIResearchYoke && cd AIResearchYoke
 python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
 cd research
-python engine.py --domain example/domain.py seed       # about 45 s, sandboxed
+python engine.py --domain example/domain.py seed       # about 10 to 45 s, sandboxed
 python engine.py --domain example/domain.py register
 ```
 
@@ -175,9 +176,9 @@ The example is a row of 512 sensors with noise and interference, and three hand-
 proposes faint things moving along the row, which the example's own method cannot see in any single reading:
 
 ```
-seed_drift: gap, leads (exploratory) (gap at [5.0]), 29 s
-seed_nothing: no gap, 6 s
-seed_single: no gap, 6 s
+seed_drift: gap, leads (exploratory) (gap at [5.0]), 7 s
+seed_nothing: no gap, 1 s
+seed_single: no gap, 1 s
 ```
 
 At strength 5.0 the drift detector finds 90% of the planted things against the method's 3%, each thresholded
