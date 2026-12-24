@@ -819,6 +819,23 @@ class Engine:
         with self.busy():
             return self._test(Path(folder), n_blocks, workers or self.d.WORKERS, search, tested_by)
 
+    def observation_outcome(self, stages):
+        """An observation's outcome from its stages: it differs from controls only when every required class does,
+        as a recovery needs a gap in every required class (SungrazerYoke x0075, 24 Dec 2026: a difference in autumn
+        alone, not replicated, read "real differs from controls" when the outcome came from the first class)."""
+        missing = [c for c in self.d.required if c not in stages]
+        if missing:
+            raise Failed(f"no {missing[0]} blocks")
+        # A measure giving one value in every arrangement on most blocks has nothing to compare: not a tested
+        # null (SignalSearchYoke x0013 and x0014, 13 Dec 2026: 0 throughout on 9 of 10 clean blocks)
+        measured = [c for c in self.d.required if not stages[c]["nothing_to_measure"]]
+        if not measured:
+            return "nothing to measure"
+        differ = [c for c in measured if stages[c]["differs"]]
+        if len(differ) == len(self.d.required):
+            return "real differs from controls"
+        return f"differs in {', '.join(differ)} only" if differ else "no difference from controls"
+
     def _test(self, folder, n_blocks, workers, search, tested_by=None):
         n_blocks = n_blocks or self.d.TEST_BLOCKS
         idea = json.loads((folder / "idea.json").read_text(encoding="utf-8"))
@@ -850,13 +867,7 @@ class Engine:
                     stage = c
                     if blocks:
                         row["stages"][c] = self.observation_stage(c, folder, hid, sources, blocks, workers)
-                main = row["stages"].get(self.d.CLASSES[0])
-                if main is None:
-                    raise Failed(f"no {self.d.CLASSES[0]} blocks")
-                # A measure giving one value in every arrangement on most blocks has nothing to compare: not a tested
-                # null (SignalSearchYoke x0013 and x0014, 13 Dec 2026: 0 throughout on 9 of 10 clean blocks)
-                row["outcome"] = ("nothing to measure" if main["nothing_to_measure"] else
-                                  "real differs from controls" if main["differs"] else "no difference from controls")
+                row["outcome"] = self.observation_outcome(row["stages"])
             elif record in self.d.EXPERIMENTS:
                 stage = record
                 tried = row["tried"] = self.tried(record, hid)

@@ -1384,6 +1384,24 @@ def test_an_observation_with_one_value_throughout_has_nothing_to_measure(tmp_pat
     assert not e.observation_stage("clean", tmp_path, "h", {}, [], 1)["nothing_to_measure"]
 
 
+def test_an_observation_differs_only_when_every_required_class_does(tmp_path):
+    """A difference in one of two required classes is "differs in X only", never "real differs from controls"."""
+    def st(differs, flat=False):
+        return {"differs": differs, "nothing_to_measure": flat}
+    both = _engine(tmp_path, REQUIRED=("quiet", "noisy")).observation_outcome
+    assert both({"quiet": st(True), "noisy": st(False)}) == "differs in quiet only"
+    assert both({"quiet": st(False), "noisy": st(True)}) == "differs in noisy only"
+    assert both({"quiet": st(True), "noisy": st(True)}) == "real differs from controls"
+    assert both({"quiet": st(False), "noisy": st(False)}) == "no difference from controls"
+    assert both({"quiet": st(False, True), "noisy": st(False, True)}) == "nothing to measure"
+    assert both({"quiet": st(False, True), "noisy": st(True)}) == "differs in noisy only"
+    with pytest.raises(engine.Failed, match="no noisy blocks"):
+        both({"quiet": st(True)})
+    one = _engine(tmp_path, REQUIRED=("quiet",)).observation_outcome      # a class not required doesn't count
+    assert one({"quiet": st(True), "noisy": st(False)}) == "real differs from controls"
+    assert one({"quiet": st(False), "noisy": st(True)}) == "no difference from controls"
+
+
 def test_a_search_counts_every_block_beyond_the_leads_it_keeps(tmp_path, monkeypatch):
     """Past MAX_LEADS the search still gives each block's count and its best lead."""
     e = _engine(tmp_path)

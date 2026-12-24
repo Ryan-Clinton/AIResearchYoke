@@ -229,7 +229,7 @@ A recovery's class stage (`recovery_stage`), real and trimmed:
 | "gap not confirmed by the independent version in C" | The independent version showed no gap at the same strengths in C. |
 | "gap, leads (exploratory)", "gap, nothing over the threshold" | Through every stage; the search found places over the threshold, or none. With `REPLICATE` empty, "gap, unreplicated, ..." |
 | "gap, not searched" | Through every stage, tested with `--no-search`. |
-| "real differs from controls", "no difference from controls", "nothing to measure" | An observation. |
+| "real differs from controls", "differs in X only", "no difference from controls", "nothing to measure" | An observation. |
 | "unjudged", "argued", "argued against" | A reasoning record, before and after its critic. |
 | anything else | A project kind's own outcome. |
 

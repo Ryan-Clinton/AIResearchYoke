@@ -437,9 +437,10 @@ A stage with `"silent": true` reported nothing on any run, planted or control: t
 
 | Outcome | Meaning |
 |---|---|
-| `real differs from controls` | the bootstrap 95% interval of (true value less the controls' mean), over the main class's blocks, excludes 0 |
-| `no difference from controls` | it includes 0 |
-| `nothing to measure` | on more than half the blocks, every control gave the same value as the true arrangement: the measure does not see the arrangement at all |
+| `real differs from controls` | in every required class, the bootstrap 95% interval of (true value less the controls' mean), over that class's blocks, excludes 0 |
+| `differs in X only` | it excludes 0 in the required classes named, not in the others |
+| `no difference from controls` | it includes 0 in every required class that has something to measure |
+| `nothing to measure` | in every required class, on more than half the blocks every control gave the same value as the true arrangement: the measure does not see the arrangement at all |
 
 An observation fails with `no CLASS blocks` when the main class has none.
 

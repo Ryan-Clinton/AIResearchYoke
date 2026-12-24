@@ -468,8 +468,10 @@ its own.
 An observation record's `measure(view)` returns one number. For each block, the engine takes the true
 arrangement's value minus the mean over its control arrangements; across blocks it reports the mean and a
 bootstrap 95% interval (2000 resamples of the blocks, seed 0, the 2.5th and 97.5th percentiles of the resampled
-means). The outcome is "real differs from controls" when the interval excludes 0, and "nothing to measure" when
-more than half the blocks give the same value in every arrangement. For example, differences 0.2, 0.5, -0.1,
+means). In each class the measure differs when the interval excludes 0, and has nothing to measure when more
+than half the blocks give the same value in every arrangement. The outcome is "real differs from controls" when
+it differs in every required class, "differs in X only" when it differs in some, "nothing to measure" when no
+required class has anything to measure, and otherwise "no difference from controls". For example, differences 0.2, 0.5, -0.1,
 0.4, 0.3, 0.6, 0.1, 0.2 give a mean of 0.275 and an interval of [0.1375, 0.4125]. A percentile bootstrap over
 ten blocks is rough; this is screening too.
 

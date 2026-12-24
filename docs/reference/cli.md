@@ -95,7 +95,7 @@ Step by step (`Engine.test`, `Engine._test`):
 4. Lists the blocks of each class (`blocks_of`, first N), refusing a block the domain marks `held_out`.
 5. By kind:
    - **reasoning**: outcome "unjudged" (a critic later makes it "argued" or "argued against");
-   - **observation**: the measure on every block of each class, true arrangement and every control (`observation_stage`); outcome "real differs from controls", "no difference from controls" or "nothing to measure";
+   - **observation**: the measure on every block of each class, true arrangement and every control (`observation_stage`); outcome "real differs from controls" (in every required class), "differs in X only" (in some), "no difference from controls" or "nothing to measure" (`observation_outcome`);
    - **a project's own kind** (`EXPERIMENTS`): the domain's `evaluate(engine, context)`, its stages and outcome recorded, a ledger row with the stage named after the kind;
    - **recovery**: the screen if the domain sets `SCREEN`, each class (stopping at the first required class with no gap or a gate that refuses), the reference stage if the domain sets `REFERENCE`, the independent stage in each `REPLICATE` class, the cross-tests against up to three earlier recoveries, and the search (`_recovery`).
 6. Records the row in `register.jsonl` (even when it failed: then with `failed_stage` and `error`), writes it to `FOLDER/result.json`, and publishes it to `findings.jsonl` if the domain sets `PUBLISH` and the outcome is not "failed".
