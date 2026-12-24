@@ -27,7 +27,7 @@ Two more are read by programs the engine starts, not by the engine:
 - **`ANTHROPIC_API_KEY`** (and the `anthropic` package's other settings): read by `anthropic.Anthropic()` in `models.call_api`, for `--generator api`. The engine itself never reads or records it, and the worker never receives it.
 - **`claude -p`** (for `--generator claude`) inherits the engine's whole environment and uses whatever sign-in the `claude` command line has. It runs in the state folder's `blank/` with `--safe-mode`, so no project's instructions, plugins, hooks or output style reach it. If the environment carries an API key that `claude` would use instead of a subscription sign-in, the calls may be billed to that key and carry no weekly reading; check before a first live run that a call's row in `calls.jsonl` has a `seven_day` reading.
 
-The test suite's `research/tests/conftest.py` sets `RESEARCH_STATE` to `.cache/pytest-research-state` in the checkout and `RESEARCH_UNSANDBOXED=1`, before anything is imported, so tests never touch the real call log or stop.
+The test suite's `research/tests/conftest.py` gives each run its own folder, `.cache/pytest-research/run-PID` in the checkout (pytest's temporary files in `tmp`, `RESEARCH_STATE` in `state`; folders of ended runs are removed), and sets and `RESEARCH_UNSANDBOXED=1`, before anything is imported, so tests never touch the real call log or stop.
 
 ## The shared state folder
 

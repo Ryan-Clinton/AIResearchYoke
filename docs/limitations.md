@@ -87,6 +87,6 @@ What the engine and its tools do not do, or do not yet show. Each item says what
   them. The worker imports what its own code loads lazily first (on Python 3.14, `ctypes._layout` and
   `array`: their absence made GitHub's 3.14 runner seem to stall until v0.1.1), and a hypothesis's imports
   are loaded before the hiding (`IMPORTS`); a module loaded lazily by a library deeper down could still be
-  missing there. Run two engine suites one after the other, not at once: they share one temporary folder.
+  missing there.
 - Some defaults reflect that history: the shared state folder is placed in the Windows user's folder when
   WSL can reach one, so that WSL and Windows share it; elsewhere it falls back to `~/.local/state`.
