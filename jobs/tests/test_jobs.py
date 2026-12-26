@@ -183,6 +183,49 @@ def test_a_sessions_report_shows_its_own_jobs_and_only_counts_another_sessions(c
     assert {j["id"] for j in everyone["jobs"]} == {mine, theirs}
 
 
+def test_close_lists_what_the_session_still_holds_and_is_empty_once_it_is_dealt_with(cj):
+    job = cj.run("keeper", "sleep", "30", session="session-a")
+    cj.wait_for(job, "running")
+    held = cj("close", session="session-a", check=False)
+    assert held.returncode == 1 and "keeper" in held.stdout and "not tidy" in held.stdout
+    cj("stop", job, session="session-a")
+    cj.wait_for(job, ("failed", "done"))
+    owed = cj("close", session="session-a", check=False)
+    assert owed.returncode == 1 and f"{job}:end" in owed.stdout
+    cj("ack", f"{job}:end", "stopped it myself", session="session-a")
+    done = cj("close", session="session-a", check=False)
+    assert done.returncode == 0 and "Nothing left" in done.stdout
+
+
+def test_close_lists_the_projects_uncommitted_files(cj):
+    script(cj, "notes.md", "draft", track=False)
+    got = cj("close", session="session-a", check=False)
+    assert got.returncode == 1 and "notes.md" in got.stdout
+
+
+def test_handover_gives_a_running_job_to_the_session_that_adopts_it(cj):
+    job = cj.run("mount", "sleep", "30", session="session-a")
+    cj.wait_for(job, "running")
+    refused = cj("adopt", job, session="session-b", claudecode=True, check=False)
+    assert refused.returncode != 0 and "still running" in refused.stderr
+    cj("handover", "all", session="session-a", claudecode=True)
+    assert "mount" not in cj("close", session="session-a", check=False).stdout.split("Handed over")[0]
+    assert "mount" in cj("adopt", "all", session="session-b", claudecode=True).stdout
+    assert [j["id"] for j in cj.status(session="session-b")["jobs"]] == [job]
+    assert cj.phase(job) == "running"                 # nothing was stopped by the handover
+    assert "told to stop" in cj("stop", job, session="session-b", claudecode=True).stdout
+
+
+def test_another_sessions_ended_job_with_an_unanswered_event_is_listed_and_can_be_adopted(cj):
+    job = cj.run("capture", "sh", "-c", "exit 3", session="session-a")
+    cj.wait_for(job, "failed")
+    left = cj("close", session="session-b", check=False)
+    assert left.returncode == 1 and "capture" in left.stdout and "nobody answered" in left.stdout
+    assert "capture" in cj("adopt", "all", session="session-b", claudecode=True).stdout
+    cj("ack", f"{job}:end", "looked: a test capture, nothing owed", session="session-b")
+    assert cj("close", session="session-b", check=False).returncode == 0
+
+
 def test_busy_until_records_the_ask_and_off_clears_it(cj):
     before = time.time()
     assert "busy until" in cj("busy-until", "2", "finish the batch", session="session-a").stdout

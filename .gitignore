@@ -1,5 +1,6 @@
 __pycache__/
 .cache/*
+research/.cache/
 !.cache/.keep
 .venv/
 .pytest_cache/

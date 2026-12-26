@@ -1899,6 +1899,10 @@ def look(job_id, now=None):
          "last_output": max(filter(None, (logged, g.get("last_output"))), default=None),
          "last_progress": max(filter(None, (g.get("last_progress"), g.get("operation_since"))), default=None),
          "stall": None, "log": str(log_path), "quiet_s": (_read(d / "quiet.json", {}) or {}).get("seconds")}
+    handed = _read(d / "owner.json")
+    if handed:
+        # Released or adopted: owner.json, not process.json, whose one writer is the launcher.
+        j["session"], j["handed"] = handed.get("session"), bool(handed.get("handed"))
     phase = p.get("phase")
     other_alive, other = _launcher_alive(p, d, now)
     alive = other_alive if other else running(p.get("pid"), p.get("pid_start"), p.get("boot"))
@@ -2140,6 +2144,133 @@ def requeue(word, force=False):
     return launch(p.get("name") or word, argv, p.get("after") or [], p.get("needs") or [], p.get("kind", "finite"),
                   p.get("why"), cwd=p.get("cwd"), log=p.get("log") if p.get("log", "").endswith("patrol.log") else None,
                   replaces=job_id, quiet_s=(_read(folder(job_id) / "quiet.json", {}) or {}).get("seconds"))
+
+
+LIVE = ("running", "waiting", "stalled", "queued")
+ENDED = ("done", "failed", "vanished", "blocked", "cancelled")
+
+
+def _hand(job_id, sid, handed, by):
+    records.write(folder(job_id) / "owner.json", {"session": sid, "handed": handed, "by": by,
+                                                   "at": time.time()}, indent=None)
+
+
+def _uncommitted():
+    """The project's files git has not got: changed, staged or untracked."""
+    try:
+        out = subprocess.run(["git", "-C", str(project()), "status", "--porcelain"], capture_output=True,
+                             text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return [ln for ln in out.stdout.splitlines() if ln.strip()] if out.returncode == 0 else None
+
+
+def leftovers(sid=None, now=None):
+    """What a session still holds or has left behind, for `cj close`: its jobs
+    still going, its open events, its own commitment, jobs released for anyone
+    to take, other sessions' ended jobs whose events nobody answered, and the
+    project's uncommitted files. A tidy-up is done when this is empty or each
+    item has a named owner (26 Dec 2026: a session handed the telescope over
+    and reported itself tidy while the mount's services were still its own)."""
+    now = now or time.time()
+    listing = look_all(now)
+    acked = _acked()
+    own = [j for j in listing if mine(j, sid, strict=True)] if sid else []
+    released = [j for j in listing if j.get("handed") and j.get("session") is None
+                and (j["phase"] in LIVE or any(e["id"] not in acked for e in wake_events(j, now)))]
+    stranded = [j for j in listing if sid and j.get("session") not in (None, sid) and j["phase"] in ENDED
+                and any(e["id"] not in acked for e in wake_events(j, now))]
+    b = _read(busy_file(sid)) if sid else None
+    return {"session": sid,
+            "running": [{"id": j["id"], "name": j["name"], "phase": j["phase"]} for j in own if j["phase"] in LIVE],
+            "open_events": [{"id": e["id"], "name": e["name"], "words": e["words"]}
+                            for e in open_events(listing, now, sid, strict=True)
+                            if e["kind"] != "idle"] if sid else [],
+            "commitment": b.get("why") if b and committed(b, now) else None,
+            "handed_over": [{"id": j["id"], "name": j["name"], "phase": j["phase"]} for j in released],
+            "stranded": [{"id": j["id"], "name": j["name"], "phase": j["phase"],
+                          "session": str(j.get("session"))[:8]} for j in stranded],
+            "uncommitted": _uncommitted()}
+
+
+def close_text(r):
+    parts = []
+    if r["session"] is None:
+        parts.append("No session is known for this command, so only the project's own leftovers are listed.")
+    sections = [("Still this session's, going (stop it, or cj handover it to the session taking over)",
+                 [f"{j['name']} ({j['id']}) {j['phase']}" for j in r["running"]]),
+                ("Open events of this session's (act on each, then cj ack)",
+                 [f"{e['id']}  {e['words']}" for e in r["open_events"]]),
+                ("Handed over, for another session to take (cj adopt)",
+                 [f"{j['name']} ({j['id']}) {j['phase']}" for j in r["handed_over"]]),
+                ("Other sessions' ended jobs with events nobody answered (cj adopt, then act and ack)",
+                 [f"{j['name']} ({j['id']}) {j['phase']}, session {j['session']}" for j in r["stranded"]]),
+                ("Uncommitted in the project (commit it, or find whose it is and get it closed)",
+                 r["uncommitted"] or [])]
+    if r["commitment"]:
+        sections.append(("This session's commitment (cj busy-until off WORDS once it is met or handed on)",
+                         [r["commitment"]]))
+    count = 0
+    for title, rows in sections:
+        if rows:
+            count += len(rows)
+            parts.append(f"{title}:\n" + "\n".join(f"  {row}" for row in rows))
+    if r["uncommitted"] is None:
+        parts.append("Uncommitted files: git could not be asked, so this is not known.")
+    parts.append(f"{count} left: not tidy until each is done or has a named owner." if count
+                 else "Nothing left: nothing running, owed or uncommitted.")
+    return "\n\n".join(parts), count
+
+
+def handover(word, sid):
+    """Give this session's jobs up for the session taking over (cj adopt):
+    nothing is stopped, only who answers for them changes."""
+    listing = look_all()
+    acked = _acked()
+    if word == "all":
+        targets = [j for j in listing if mine(j, sid, strict=True)
+                   and (j["phase"] in LIVE or any(e["id"] not in acked for e in wake_events(j)))]
+    else:
+        job_id = find(word)
+        if not job_id:
+            raise SystemExit(f"no job {word}")
+        j = look(job_id)
+        owned(j)
+        targets = [j]
+    for j in targets:
+        _hand(j["id"], None, True, sid)
+    return [j["name"] for j in targets]
+
+
+def adopt(word, sid, force=False):
+    """Take jobs over: ones handed over (cj handover), another session's ended
+    jobs (nothing runs, only events wait), or with --force (the person's say)
+    another session's jobs still going."""
+    if not sid:
+        raise SystemExit("cj adopt needs the session taking over (CLAUDE_CODE_SESSION_ID)")
+    listing = look_all()
+    acked = _acked()
+
+    def free(j):
+        return j.get("handed") and j.get("session") is None or j["phase"] in ENDED
+
+    if word == "all":
+        targets = [j for j in listing if j.get("session") != sid
+                   and (j.get("handed") and j.get("session") is None
+                        or j.get("session") is not None and j["phase"] in ENDED
+                        and any(e["id"] not in acked for e in wake_events(j)))]
+    else:
+        job_id = find(word)
+        if not job_id:
+            raise SystemExit(f"no job {word}")
+        j = look(job_id)
+        if j.get("session") not in (None, sid) and not free(j) and not force:
+            raise SystemExit(f"{j['name']} is another session's job and still {j['phase']}: its session hands "
+                             "it over (cj handover), or --force if the person says so")
+        targets = [j]
+    for j in targets:
+        _hand(j["id"], sid, False, sid)
+    return [j["name"] for j in targets]
 
 
 def replacement(job_id):
@@ -2596,7 +2727,8 @@ def progress_word(argv):
 
 WORDS = {"status": [], "watch": ["--watch"], "ack": ["--ack"], "busy-until": ["--busy-until"],
          "stop": ["--stop"], "requeue": ["--requeue"], "state": ["--state"], "host": ["--host"],
-         "wait": ["--wait"], "wait-event": ["--wait-event"]}
+         "wait": ["--wait"], "wait-event": ["--wait-event"], "close": ["--close"], "adopt": ["--adopt"],
+         "handover": ["--handover"]}
 
 
 def main():
@@ -2669,6 +2801,12 @@ def main():
     ap.add_argument("--stop", metavar="JOB")
     ap.add_argument("--state", metavar="JOB", help="one job's phase and last line, as JSON")
     ap.add_argument("--requeue", metavar="JOB", help="queue a job lost with a restart again, as it was asked")
+    ap.add_argument("--close", action="store_true",
+                    help="what this session still holds or left behind: jobs going, open events, its commitment, "
+                         "released and stranded jobs, uncommitted files; exit 1 while anything is left")
+    ap.add_argument("--handover", metavar="JOB", help="JOB or all: give this session's jobs up for another to adopt")
+    ap.add_argument("--adopt", metavar="JOB", help="JOB or all: take over handed-over jobs and other sessions' ended "
+                                                   "ones (still-going ones of another session need --force)")
     ap.add_argument("--all", action="store_true", help="every session's jobs and events in this project")
     ap.add_argument("--host", action="store_true", help="every project's jobs on this computer, counted, and what is reserved")
     ap.add_argument("--force", action="store_true", help="with --stop or --requeue: another session's job, on the person's say")
@@ -2726,6 +2864,22 @@ def main():
         home().mkdir(parents=True, exist_ok=True)
         records.write(busy_file(sid), {"until": until, "why": args.busy_until[1], "set": time.time(), "session": sid})
         print(f"busy until {_clock(until)}: an idle event whenever no work is getting done before then")
+        return
+    if args.close:
+        r = leftovers(session())
+        if args.json:
+            print(json.dumps({"ok": True, "command": "jobs.close", "data": r}, indent=1, default=str))
+        words, count = close_text(r)
+        if not args.json:
+            print(words)
+        return 1 if count else 0
+    if args.handover:
+        names = handover(args.handover, session())
+        print(f"handed over, for another session to adopt: {', '.join(names) or 'nothing'}")
+        return
+    if args.adopt:
+        names = adopt(args.adopt, session(), args.force)
+        print(f"now this session's: {', '.join(names) or 'nothing'}")
         return
     if args.stop:
         print(stop(args.stop, args.force))

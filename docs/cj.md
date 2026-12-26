@@ -173,7 +173,8 @@ Every job records the Claude Code session that started it (`session()`):
 A session's report, watch, acknowledgements, busy-until and Stop hook concern its own jobs and the
 house's. The Stop hook and idle events consider only its own (`mine(..., strict=True)`). Another
 session's jobs are counted in `cj status` ("Other sessions have N jobs going") and shown in full with
-`--all`. `cj stop` and `cj requeue` refuse another session's job without `--force`. An agent whose session
+`--all`. `cj stop` and `cj requeue` refuse another session's job without `--force`. Ownership moves with
+`cj handover` and `cj adopt` (below), recorded in the job's `owner.json`, since `process.json` has one writer. An agent whose session
 cannot be determined (it runs under Claude Code, so `CLAUDECODE` is set, but no session is known) gets no
 more than any other session, and `cj run` warns that its job will be kept as the house's. A person at a
 terminal (no session, `CLAUDECODE` unset) may stop or requeue anything.
@@ -456,6 +457,9 @@ sides, or each gets its own register and they no longer share the cores.
 | `cj busy-until TIME WORDS [--standing]` | the operator asked for work until TIME (`HH:MM` UTC, hours, `done` or `off`) |
 | `cj stop JOB [--force]` | stop a job, or take it off the queue |
 | `cj requeue JOB [--force]` | queue a job again with its original command, conditions and needs |
+| `cj close [--json]` | what this session still holds or has left behind; exit 1 while anything is left |
+| `cj handover JOB\|all` | give this session's jobs up for the session taking over; nothing is stopped |
+| `cj adopt JOB\|all [--force]` | take over handed-over jobs and other sessions' ended ones |
 | `cj state JOB` | one job's state and last line, as JSON |
 | `cj host [--json]` | every project's jobs on this computer, and what is reserved |
 | `cj --version` | the core revision and record schema |
@@ -571,6 +575,28 @@ one follow the new one. It works on any job whose command was kept, not only van
 done automatically: a command that drives hardware keeps its own protections, and starting it again is a
 decision.
 
+### cj close, cj handover, cj adopt
+
+```bash
+cj close                # before calling a session tidy, or handing it over
+cj handover all         # the session giving the work up
+cj adopt all            # the session taking it on
+```
+
+`cj close` lists, for this session: its jobs still going or queued; its open events; its own busy-until
+commitment; jobs handed over and not yet adopted; other sessions' ended jobs whose events nobody answered
+(blocked ones of any age included, which `cj status` stops showing after a day); and the project's
+uncommitted files (`git status --porcelain`). It exits 0 only when the list is empty. A tidy-up or a
+handover is finished when each item is done or has a named owner. It exists because tidy-ups were built
+from the conversation and the docs rather than from what was still there: on 26 December 2026 a session
+handed a telescope over and reported itself tidy while the mount's services were still its own, so when
+a driver hung the taker could not restart it.
+
+`cj handover` writes `owner.json` with no session and `handed: true`: the job keeps running and its
+events become anyone's until adopted. It covers only what the session holds at that moment. `cj adopt`
+takes a handed-over job, or another session's ended job (nothing runs, only its events wait), without
+`--force`; another session's job still going needs `--force`, the operator's say, as `cj stop` does.
+
 ### cj host
 
 ```bash
@@ -661,6 +687,7 @@ scripts.
 | File | Written by | Contents |
 |---|---|---|
 | `process.json` | the supervisor only (or an own Python job) | `id`, `name`, `kind`, `own`, `command` (redacted), `host`, `system` (`linux` or `windows`), `boot`, `supervisor`, `supervisor_start`, `parent`, `after`, `needs`, `why`, `pid`, `pid_start`, `queued`, `started`, `phase` (`queued`, `running`, `exited`, `blocked`, `cancelled`), `exit_code`, `ended`, `blocked` (the reason), `log`, `session`, `cwd`, `replaces`, `schema`, `core`, `project` |
+| `owner.json` | `cj handover` or `cj adopt` | `session` (null when handed over), `handed`, `by`, `at`: overrides `process.json`'s `session` |
 | `progress.json` | the job | `name`, `kind`, `steps`, `step`, `of`, `text`, `operation`, `deadline_s`, `operation_since`, `waiting` (`why`, `ask`, `since`, `most_s`), `holds`, `released`, `reading`, `result`, `last_progress`, `last_output`, `started`, `expect_end` |
 | `heartbeat` | the job | empty; its modification time is the heartbeat |
 | `events.jsonl` | the job | one JSON object a line: `id`, `job`, `kind` (`milestone`, `waiting`, `resumed`, `released`), `words`, `wake`, `at`, and `name`, `ask`, `holds` or `released` as they apply |
