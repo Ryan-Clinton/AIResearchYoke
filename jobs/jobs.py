@@ -2225,6 +2225,9 @@ def close_text(r):
 def handover(word, sid):
     """Give this session's jobs up for the session taking over (cj adopt):
     nothing is stopped, only who answers for them changes."""
+    if word == "all" and not sid:
+        # With no session every job counts as this one's (mine()), so "all" would hand over every session's.
+        raise SystemExit("cj handover all needs the session handing over (CLAUDE_CODE_SESSION_ID); name each job")
     listing = look_all()
     acked = _acked()
     if word == "all":
@@ -2238,6 +2241,7 @@ def handover(word, sid):
         owned(j)
         targets = [j]
     for j in targets:
+        owned(j)
         _hand(j["id"], None, True, sid)
     return [j["name"] for j in targets]
 

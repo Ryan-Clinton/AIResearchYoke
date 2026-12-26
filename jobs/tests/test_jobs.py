@@ -216,6 +216,15 @@ def test_handover_gives_a_running_job_to_the_session_that_adopts_it(cj):
     assert "told to stop" in cj("stop", job, session="session-b", claudecode=True).stdout
 
 
+def test_handover_all_is_refused_without_a_known_session_and_another_sessions_job_without_force(cj):
+    job = cj.run("theirs", "sleep", "30", session="session-a")
+    cj.wait_for(job, "running")
+    assert cj("handover", "all", claudecode=True, check=False).returncode != 0
+    refused = cj("handover", job, session="session-b", claudecode=True, check=False)
+    assert refused.returncode != 0 and "another session's job" in refused.stderr
+    assert cj("close", session="session-a", check=False).stdout.count("theirs") == 1   # still session-a's
+
+
 def test_another_sessions_ended_job_with_an_unanswered_event_is_listed_and_can_be_adopted(cj):
     job = cj.run("capture", "sh", "-c", "exit 3", session="session-a")
     cj.wait_for(job, "failed")
