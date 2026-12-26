@@ -222,7 +222,8 @@ def test_handover_all_is_refused_without_a_known_session_and_another_sessions_jo
     assert cj("handover", "all", claudecode=True, check=False).returncode != 0
     refused = cj("handover", job, session="session-b", claudecode=True, check=False)
     assert refused.returncode != 0 and "another session's job" in refused.stderr
-    assert cj("close", session="session-a", check=False).stdout.count("theirs") == 1   # still session-a's
+    still = cj("close", session="session-a", check=False).stdout
+    assert still.startswith("Still this session's") and "Handed over" not in still
 
 
 def test_another_sessions_ended_job_with_an_unanswered_event_is_listed_and_can_be_adopted(cj):
