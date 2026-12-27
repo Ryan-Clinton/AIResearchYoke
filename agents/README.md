@@ -8,6 +8,7 @@ What connects agent sessions to the engine and to each other.
 | [link/claude-link](link/claude-link) | Direct messages between Claude Code sessions, locally and across machines | [docs/claude-link.md](../docs/claude-link.md) |
 | [hooks/](hooks/) | Claude Code hooks for `cj`: each session sees its own jobs and events; the Stop hook sends an agent back to undone work; an optional guard keeps long commands under `cj` | [docs/hooks.md](../docs/hooks.md) |
 | [skills/handover/](skills/handover/SKILL.md) | A Claude Code skill: a long session writes a checked handover file, is cleared, and the cleared session resumes from it; the hub runs it across several sessions | The skill itself |
+| [tmux/claude-tmux](tmux/claude-tmux) | Claude Code sessions inside tmux (Windows' too), each in its own Windows Terminal tab, so the hub can type into one (`/clear` for a handover) and read its screen | Its own header |
 | [tests/](tests/) | `claude-link`'s addressing tests | `python -m pytest agents/tests` from the repository root |
 
 To adopt the rules, import `working-rules.md` into your agents' instructions and say there who the

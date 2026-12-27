@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Claude Code sessions inside tmux, so the hub can type into them (tmux send-keys), as the operator does.
+#
+#   claude-tmux start NAME DIR [PROMPT]        a WSL or Linux session in DIR, in its own Windows Terminal tab
+#   claude-tmux start-windows NAME WINDIR [PROMPT]   Windows' Claude Code (PowerShell) in WINDIR, still in WSL's tmux
+#   claude-tmux type NAME TEXT                 type TEXT and Enter into NAME's session (e.g. "/clear")
+#   claude-tmux show NAME [LINES]              the last lines of NAME's screen
+#   claude-tmux open NAME                      open a Windows Terminal tab on NAME (after its tab was closed)
+#   claude-tmux list
+#
+# A tab that is closed leaves the session running: "open" brings it back. The settings Claude Code needs
+# (mouse, extended keys, the tab named after the session) are in ~/.tmux.conf; "start" writes it when missing.
+# Ryan, 27 Dec 2026: "ok i like that that , lets do it like that from now on".
+set -euo pipefail
+distro="${WSL_DISTRO_NAME:-Ubuntu}"
+
+conf() {
+    [[ -f "$HOME/.tmux.conf" ]] && return
+    cat > "$HOME/.tmux.conf" <<'EOF'
+# For Claude Code sessions that the hub can type into (tmux send-keys).
+set -g mouse on                      # the scroll wheel scrolls; hold Shift to select text normally
+set -g history-limit 100000
+set -g extended-keys on              # Shift+Enter and similar reach Claude Code
+set -as terminal-features 'xterm*:extkeys'
+set -g default-terminal "tmux-256color"
+set -g escape-time 10
+set -g status-left "[#S] "
+set -g status-left-length 40
+set -g status-right ""
+set -g set-titles on
+set -g set-titles-string "#S"        # the tab is named after the session
+EOF
+}
+
+tab() {   # a Windows Terminal tab attached to session $1, when there is a Windows Terminal
+    if command -v wt.exe >/dev/null; then
+        wt.exe -w 0 new-tab --title "$1" wsl.exe -d "$distro" -e tmux attach -t "$1"
+    else
+        echo "no Windows Terminal here: attach with  tmux attach -t $1"
+    fi
+}
+
+quote() { printf "%s" "$1" | sed "s/'/''/g"; }   # for a PowerShell single-quoted string
+
+cmd="${1:-}"; shift || true
+case "$cmd" in
+    start)
+        name="$1"; dir="$2"; prompt="${3:-}"; conf
+        tmux has-session -t "$name" 2>/dev/null && { echo "$name is already running: claude-tmux open $name"; exit 1; }
+        if [[ -n "$prompt" ]]; then
+            tmux new-session -d -s "$name" -x 200 -y 50 -c "$dir" claude "$prompt"
+        else
+            tmux new-session -d -s "$name" -x 200 -y 50 -c "$dir" claude
+        fi
+        tab "$name"; echo "$name started in $dir" ;;
+    start-windows)
+        name="$1"; windir="$2"; prompt="${3:-}"; conf
+        tmux has-session -t "$name" 2>/dev/null && { echo "$name is already running: claude-tmux open $name"; exit 1; }
+        run="Set-Location '$(quote "$windir")'; claude"
+        [[ -n "$prompt" ]] && run="$run '$(quote "$prompt")'"
+        tmux new-session -d -s "$name" -x 200 -y 50 -c "$(wslpath -u "$windir")" powershell.exe -NoLogo -NoExit -Command "$run"
+        tab "$name"; echo "$name started in $windir (Windows)" ;;
+    type)
+        name="$1"; shift
+        tmux send-keys -t "$name" -l "$*"; sleep 0.3; tmux send-keys -t "$name" Enter
+        echo "typed into $name: $*" ;;
+    show)
+        tmux capture-pane -p -t "$1" | grep -v '^[[:space:]]*$' | tail -n "${2:-15}" ;;
+    open)
+        tab "$1" ;;
+    list)
+        tmux ls 2>/dev/null || echo "no tmux sessions" ;;
+    *)
+        sed -n '2,12p' "$0"; exit 2 ;;
+esac

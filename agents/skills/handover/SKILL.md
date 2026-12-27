@@ -97,17 +97,24 @@ grown long:
 1. **Ask each session to prepare**, by claude-link to its PID: "prepare a handover
    (the handover skill)", quoting the operator's words. Record the request in
    the coordination record.
-2. **As each replies "ready to clear":**
-   - Check that its handover commit is pushed and its `cj close` is clean or
-     covered.
-   - Tell the operator which window is ready. Only the operator types `/clear`:
-     a session cannot clear another.
-3. **When the operator says a window is cleared,** send it: "Hub: read
-   handover/SESSION.md and continue (the handover skill, Resume)". Then wait
-   for its "resumed" reply and check the jobs it adopted.
-4. **One window at a time is not required,** but never ask a session to resume
-   before the operator has said it was cleared. A message sent before `/clear`
-   is wiped with the rest.
+2. **As each replies "ready to clear":** check that its handover commit is
+   pushed and that its `cj close` is clean or covered.
+3. **Clear it.**
+   - **In tmux** (sessions are started with `agents/tmux/claude-tmux`): the hub
+     types it itself, with `claude-tmux type NAME "/clear"`, then checks the
+     screen with `claude-tmux show NAME`, then sends the resume message below.
+   - **Not in tmux:** the hub stops the old session, once the operator has
+     agreed that it may. It starts the new one with `claude-tmux start NAME DIR
+     "PROMPT"`, or `start-windows` for Windows' Claude Code, with the resume
+     instruction as PROMPT. Jobs started with `cj` are not children of the
+     session, so they carry on.
+   - **Otherwise** only the operator can type `/clear`. Tell them which window
+     is ready.
+4. **Resume.** Send the cleared session "Hub: read handover/SESSION.md and
+   continue (the handover skill, Resume)". A new session gets it as its
+   PROMPT instead. Wait for its "resumed" reply, which comes from its PID (a
+   new session has a new one), and check the jobs it adopted. Never send the
+   resume message before the clear: it would be wiped with the rest.
 5. **The hub's own handover is last,** once every other session has resumed.
    - The hub prepares its own `handover/SESSION.md` in its workspace, the same
      way, including where each session stands.
