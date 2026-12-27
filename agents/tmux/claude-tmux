@@ -41,32 +41,36 @@ tab() {   # a Windows Terminal tab attached to session $1, when there is a Windo
 }
 
 b64() { printf "%s" "$1" | base64 -w0; }   # text into PowerShell only as base64, never as source
+noflag() { [[ "${1:-}" != -* ]] || { echo "a prompt may not start with '-' (it would be read as an option)"; exit 2; }; }
+mark() { tmux set-option -t "$1" @claude 1; }   # "type" types only into sessions marked as Claude's
 
 cmd="${1:-}"; shift || true
 case "$cmd" in
     start)
-        name="$1"; dir="$2"; prompt="${3:-}"; conf
+        name="$1"; dir="$2"; prompt="${3:-}"; conf; noflag "$prompt"
         tmux has-session -t "$name" 2>/dev/null && { echo "$name is already running: claude-tmux open $name"; exit 1; }
         if [[ -n "$prompt" ]]; then
             tmux new-session -d -s "$name" -x 200 -y 50 -c "$dir" claude "$prompt"
         else
             tmux new-session -d -s "$name" -x 200 -y 50 -c "$dir" claude
         fi
-        tab "$name"; echo "$name started in $dir" ;;
+        mark "$name"; tab "$name"; echo "$name started in $dir" ;;
     start-windows)
-        name="$1"; windir="$2"; prompt="${3:-}"; conf
+        name="$1"; windir="$2"; prompt="${3:-}"; conf; noflag "$prompt"
         tmux has-session -t "$name" 2>/dev/null && { echo "$name is already running: claude-tmux open $name"; exit 1; }
         # The directory and prompt reach PowerShell as base64 and are decoded into variables, so no quote in
         # them can end a string. No -NoExit: the session ends with Claude, so "type" never lands in a bare shell.
         script="\$u=[Text.Encoding]::UTF8; \$d=\$u.GetString([Convert]::FromBase64String('$(b64 "$windir")'));"
         script="$script \$p=\$u.GetString([Convert]::FromBase64String('$(b64 "$prompt")')); Set-Location -LiteralPath \$d;"
-        script="$script if (\$p) { claude (\$p -replace '\"','\\\"') } else { claude }"
+        # Windows argument quoting: backslashes before a quote or the end are doubled, then quotes escaped.
+        script="$script if (\$p) { claude ((\$p -replace '(\\\\*)\"','\$1\$1\\\"') -replace '(\\\\+)\$','\$1\$1') } else { claude }"
         enc="$(printf "%s" "$script" | iconv -f UTF-8 -t UTF-16LE | base64 -w0)"
         tmux new-session -d -s "$name" -x 200 -y 50 -c "$(wslpath -u "$windir")" powershell.exe -NoLogo -EncodedCommand "$enc"
-        tab "$name"; echo "$name started in $windir (Windows)" ;;
+        mark "$name"; tab "$name"; echo "$name started in $windir (Windows)" ;;
     type)
         name="$1"; shift
-        # Only into Claude Code: a session whose Claude has ended has nothing else to type into.
+        # Only into Claude Code: a session this script started (marked @claude) whose Claude is in front.
+        [[ "$(tmux show-options -v -t "$name" @claude 2>/dev/null)" == 1 ]] || { echo "$name was not started by claude-tmux: nothing typed"; exit 1; }
         fg="$(tmux display-message -p -t "$name" '#{pane_current_command}')"
         case "$fg" in claude|claude.exe|powershell.exe|node) ;; *) echo "$name is running $fg, not Claude Code: nothing typed"; exit 1 ;; esac
         tmux send-keys -t "$name" -l "$*"; sleep 0.3; tmux send-keys -t "$name" Enter
