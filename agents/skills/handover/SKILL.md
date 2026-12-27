@@ -33,7 +33,9 @@ Asked to prepare a handover, stop starting new work. Let running jobs run. Then:
    Use the sections below, in this order, and keep it to what the next session
    needs to act. History it can find in git or the docs gets a pointer, not a
    copy.
-   - **Who I am**: the session's role, its name and PID, the machine, the project.
+   - **Who I am**: the session's role, its name and PID, the machine, the project,
+     and its session id (`$CLAUDE_CODE_SESSION_ID`). The next session adopts
+     by that id.
    - **Standing asks**: the operator's own words, quoted, with the date. That
      includes every `cj busy-until ... --standing` this session holds. Never
      paraphrase: the new session acts within those words only.
@@ -53,7 +55,9 @@ Asked to prepare a handover, stop starting new work. Let running jobs run. Then:
    - **First steps**: the first three to five things the next session does, as
      commands where possible.
 3. **Hand over what is running:** `cj handover all`. Your jobs then show as
-   handed over until the next session adopts them.
+   handed over until the next session adopts them. The command prints the
+   `cj adopt all --from SESSION` line the next session needs: put it in "First
+   steps".
 4. **Commit and push** the handover file, adding it by name. Check `cj close`
    again: what it lists must be empty, or named in the handover's "Running now",
    "Waiting on" or "Owed by me".
@@ -75,7 +79,10 @@ freshly cleared session:
 
    Anything that has changed since it was written: the live state wins, and say so.
 3. **Take the work back:**
-   - `cj adopt all`, for the handed-over jobs.
+   - `cj adopt all --from SESSION`, with the old session id from "Who I am".
+     It takes only what that session handed over. Plain `cj adopt all` also
+     takes every other session's handed-over and ended jobs. Two sessions of
+     one project resuming together then take each other's (27 December 2026).
    - `cj busy-until ... --standing` again, for each standing ask quoted. Use the
      operator's words exactly as the handover gives them.
    - Re-arm what must wake you: `cj wait-event` in the background, or the

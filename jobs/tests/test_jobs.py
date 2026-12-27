@@ -216,6 +216,22 @@ def test_handover_gives_a_running_job_to_the_session_that_adopts_it(cj):
     assert "told to stop" in cj("stop", job, session="session-b", claudecode=True).stdout
 
 
+def test_adopt_all_from_a_session_takes_only_what_that_session_handed_over(cj):
+    """27 Dec 2026: two sessions of one project resumed at once, and each adopt all took the other's jobs."""
+    mine = cj.run("mine", "sleep", "30", session="session-a")
+    theirs = cj.run("theirs", "sleep", "30", session="session-c")
+    cj.wait_for(mine, "running")
+    cj.wait_for(theirs, "running")
+    said = cj("handover", "all", session="session-a", claudecode=True).stdout
+    assert "cj adopt all --from session-a" in said
+    cj("handover", "all", session="session-c", claudecode=True)
+    took = cj("adopt", "all", "--from", "session-a", session="session-b", claudecode=True).stdout
+    assert "mine" in took and "theirs" not in took
+    held = cj("close", session="session-b", check=False).stdout.split("Handed over")
+    assert "mine" in held[0] and "theirs" not in held[0] and "theirs" in held[1]   # still handed over, nobody's
+    assert "theirs" in cj("adopt", "all", "--from", "session-c", session="session-d", claudecode=True).stdout
+
+
 def test_handover_all_is_refused_without_a_known_session_and_another_sessions_job_without_force(cj):
     job = cj.run("theirs", "sleep", "30", session="session-a")
     cj.wait_for(job, "running")

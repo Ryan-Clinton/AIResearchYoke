@@ -40,7 +40,7 @@ tab() {   # a Windows Terminal tab attached to session $1, when there is a Windo
     fi
 }
 
-quote() { printf "%s" "$1" | sed "s/'/''/g"; }   # for a PowerShell single-quoted string
+b64() { printf "%s" "$1" | base64 -w0; }   # text into PowerShell only as base64, never as source
 
 cmd="${1:-}"; shift || true
 case "$cmd" in
@@ -56,12 +56,19 @@ case "$cmd" in
     start-windows)
         name="$1"; windir="$2"; prompt="${3:-}"; conf
         tmux has-session -t "$name" 2>/dev/null && { echo "$name is already running: claude-tmux open $name"; exit 1; }
-        run="Set-Location '$(quote "$windir")'; claude"
-        [[ -n "$prompt" ]] && run="$run '$(quote "$prompt")'"
-        tmux new-session -d -s "$name" -x 200 -y 50 -c "$(wslpath -u "$windir")" powershell.exe -NoLogo -NoExit -Command "$run"
+        # The directory and prompt reach PowerShell as base64 and are decoded into variables, so no quote in
+        # them can end a string. No -NoExit: the session ends with Claude, so "type" never lands in a bare shell.
+        script="\$u=[Text.Encoding]::UTF8; \$d=\$u.GetString([Convert]::FromBase64String('$(b64 "$windir")'));"
+        script="$script \$p=\$u.GetString([Convert]::FromBase64String('$(b64 "$prompt")')); Set-Location -LiteralPath \$d;"
+        script="$script if (\$p) { claude (\$p -replace '\"','\\\"') } else { claude }"
+        enc="$(printf "%s" "$script" | iconv -f UTF-8 -t UTF-16LE | base64 -w0)"
+        tmux new-session -d -s "$name" -x 200 -y 50 -c "$(wslpath -u "$windir")" powershell.exe -NoLogo -EncodedCommand "$enc"
         tab "$name"; echo "$name started in $windir (Windows)" ;;
     type)
         name="$1"; shift
+        # Only into Claude Code: a session whose Claude has ended has nothing else to type into.
+        fg="$(tmux display-message -p -t "$name" '#{pane_current_command}')"
+        case "$fg" in claude|claude.exe|powershell.exe|node) ;; *) echo "$name is running $fg, not Claude Code: nothing typed"; exit 1 ;; esac
         tmux send-keys -t "$name" -l "$*"; sleep 0.3; tmux send-keys -t "$name" Enter
         echo "typed into $name: $*" ;;
     show)

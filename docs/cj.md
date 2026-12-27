@@ -459,7 +459,7 @@ sides, or each gets its own register and they no longer share the cores.
 | `cj requeue JOB [--force]` | queue a job again with its original command, conditions and needs |
 | `cj close [--json]` | what this session still holds or has left behind; exit 1 while anything is left |
 | `cj handover JOB\|all` | give this session's jobs up for the session taking over; nothing is stopped |
-| `cj adopt JOB\|all [--force]` | take over handed-over jobs and other sessions' ended ones |
+| `cj adopt JOB\|all [--from SESSION] [--force]` | take over handed-over jobs and other sessions' ended ones; `--from` only what SESSION handed over |
 | `cj state JOB` | one job's state and last line, as JSON |
 | `cj host [--json]` | every project's jobs on this computer, and what is reserved |
 | `cj --version` | the core revision and record schema |
@@ -580,7 +580,7 @@ decision.
 ```bash
 cj close                # before calling a session tidy, or handing it over
 cj handover all         # the session giving the work up
-cj adopt all            # the session taking it on
+cj adopt all --from SESSION   # the session taking it on: only what SESSION handed over
 ```
 
 `cj close` lists, for this session: its jobs still going or queued; its open events; its own busy-until
@@ -596,6 +596,10 @@ a driver hung the taker could not restart it.
 events become anyone's until adopted. It covers only what the session holds at that moment. `cj adopt`
 takes a handed-over job, or another session's ended job (nothing runs, only its events wait), without
 `--force`; another session's job still going needs `--force`, the operator's say, as `cj stop` does.
+`cj handover all` prints the `cj adopt all --from SESSION` line for the session taking over. With `--from`,
+`adopt all` takes only the jobs that session handed over. Without it, `adopt all` also takes every other
+session's handed-over and ended jobs. On 27 December 2026 two sessions of one project resumed at once,
+and each took the other's.
 
 ### cj host
 

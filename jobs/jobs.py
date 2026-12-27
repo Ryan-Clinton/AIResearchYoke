@@ -1903,6 +1903,7 @@ def look(job_id, now=None):
     if handed:
         # Released or adopted: owner.json, not process.json, whose one writer is the launcher.
         j["session"], j["handed"] = handed.get("session"), bool(handed.get("handed"))
+        j["handed_by"] = handed.get("by")
     phase = p.get("phase")
     other_alive, other = _launcher_alive(p, d, now)
     alive = other_alive if other else running(p.get("pid"), p.get("pid_start"), p.get("boot"))
@@ -2246,10 +2247,12 @@ def handover(word, sid):
     return [j["name"] for j in targets]
 
 
-def adopt(word, sid, force=False):
+def adopt(word, sid, force=False, source=None):
     """Take jobs over: ones handed over (cj handover), another session's ended
     jobs (nothing runs, only events wait), or with --force (the person's say)
-    another session's jobs still going."""
+    another session's jobs still going. With `source` (a session id or its
+    start), "all" takes only what that session handed over: two sessions of one
+    project resuming at once otherwise take each other's (27 December 2026)."""
     if not sid:
         raise SystemExit("cj adopt needs the session taking over (CLAUDE_CODE_SESSION_ID)")
     listing = look_all()
@@ -2258,7 +2261,10 @@ def adopt(word, sid, force=False):
     def free(j):
         return j.get("handed") and j.get("session") is None or j["phase"] in ENDED
 
-    if word == "all":
+    if word == "all" and source:
+        targets = [j for j in listing if j.get("handed") and j.get("session") is None
+                   and str(j.get("handed_by") or "").startswith(source)]
+    elif word == "all":
         targets = [j for j in listing if j.get("session") != sid
                    and (j.get("handed") and j.get("session") is None
                         or j.get("session") is not None and j["phase"] in ENDED
@@ -2811,6 +2817,8 @@ def main():
     ap.add_argument("--handover", metavar="JOB", help="JOB or all: give this session's jobs up for another to adopt")
     ap.add_argument("--adopt", metavar="JOB", help="JOB or all: take over handed-over jobs and other sessions' ended "
                                                    "ones (still-going ones of another session need --force)")
+    ap.add_argument("--from", dest="source", metavar="SESSION",
+                    help="with --adopt all: only the jobs that SESSION (its id, or the start of it) handed over")
     ap.add_argument("--all", action="store_true", help="every session's jobs and events in this project")
     ap.add_argument("--host", action="store_true", help="every project's jobs on this computer, counted, and what is reserved")
     ap.add_argument("--force", action="store_true", help="with --stop or --requeue: another session's job, on the person's say")
@@ -2878,11 +2886,14 @@ def main():
             print(words)
         return 1 if count else 0
     if args.handover:
-        names = handover(args.handover, session())
+        sid = session()
+        names = handover(args.handover, sid)
         print(f"handed over, for another session to adopt: {', '.join(names) or 'nothing'}")
+        if names and sid:
+            print(f"the session taking over: cj adopt all --from {sid}")
         return
     if args.adopt:
-        names = adopt(args.adopt, session(), args.force)
+        names = adopt(args.adopt, session(), args.force, args.source)
         print(f"now this session's: {', '.join(names) or 'nothing'}")
         return
     if args.stop:
