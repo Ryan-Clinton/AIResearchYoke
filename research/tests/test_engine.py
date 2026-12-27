@@ -1627,6 +1627,26 @@ def test_a_raised_weekly_stop_lasts_until_the_week_resets(tmp_path, monkeypatch)
     assert models.weekly_stop(now=reset + 1) == 0.75              # the week has reset
 
 
+def test_a_call_refused_before_any_work_does_not_stop_every_later_call(tmp_path, monkeypatch):
+    """A claude call that failed with no reading and no cost (a sign-in that had expired, 27 Dec 2026) is skipped by
+    the weekly check, old rows without the "failed" field included; a call that cost something and brought no reading
+    still refuses, since then the stop cannot be kept."""
+    monkeypatch.setattr(models, "STATE", tmp_path)
+    monkeypatch.setattr(models, "STOP_FILE", tmp_path / "weekly-stop.json")
+    monkeypatch.setattr(models, "CALLS", tmp_path / "calls.jsonl")
+    reading = {"generator": "claude", "cost_usd": 0.05, "seven_day": {"utilization": 0.4, "resetsAt": time.time() + 3600}}
+    old_failed = {"generator": "claude", "cost_usd": 0, "chars_out": 202, "seven_day": None, "windows": {}}
+    new_failed = {"generator": "claude", "cost_usd": None, "seven_day": None, "windows": {}, "failed": True}
+    unread = {"generator": "claude", "cost_usd": 0.3, "seven_day": None, "windows": {}, "failed": False}
+    def log(*rows):
+        (tmp_path / "calls.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    log(reading, old_failed, new_failed)
+    models.weekly_ok()
+    log(reading, unread, old_failed)
+    with pytest.raises(models.Refused, match="cannot be kept"):
+        models.weekly_ok()
+
+
 def test_a_paused_project_makes_no_model_call_until_the_pause_is_lifted(tmp_path, monkeypatch):
     """The hub's pause stops a project's research calls, `claude -p` and API alike, before anything is sent; "*"
     pauses every project; names compare without case; lifting it lets calls go again."""

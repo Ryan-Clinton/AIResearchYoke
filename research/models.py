@@ -203,13 +203,22 @@ def raise_stop(stop):
     return last[1]
 
 
+def _brought_nothing(c):
+    """A claude call that failed with no usage reading and no cost: refused before any work. Rows from before the
+    "failed" field count as failed when they carry no windows at all."""
+    failed = c["failed"] if "failed" in c else not c.get("windows")
+    return failed and not c.get("seven_day") and not c.get("cost_usd")
+
+
 def weekly_ok(stop=None):
     """Refused when the newest reading is at or over `stop` (the one in force by default), or the newest claude
     call brought none (then the stop cannot be kept). The first call of all may go: it brings the first reading."""
     stop = weekly_stop() if stop is None else stop
     with locked():
         rows = _rows()
-    last_call = next((c for c in reversed(rows) if c.get("generator") == "claude"), None)
+    # A call refused before any work (a failed sign-in, 27 Dec 2026) brought nothing back and spent nothing, so it
+    # says nothing about the week: skipped, or one such row would refuse every later call of every project.
+    last_call = next((c for c in reversed(rows) if c.get("generator") == "claude" and not _brought_nothing(c)), None)
     if last_call is not None and not last_call.get("seven_day"):
         raise Refused(f"the last claude call brought no weekly usage reading: the stop at {stop:.0%} cannot be kept")
     last = weekly_reading(rows)
@@ -327,7 +336,7 @@ def _claude_once(text, project, model, tools, budget_usd):
           "seven_day": windows.get("seven_day"), "five_hour": windows.get("five_hour"),
           # every window the account reports, not only the two the stop reads: a per-model allowance (Fable's,
           # say) shows here, so a planned use of it can be followed
-          "windows": windows})
+          "windows": windows, "failed": bool(got.returncode or not reply or reply.get("is_error"))})
     if got.returncode or not reply or reply.get("is_error"):
         raise RuntimeError(f"claude -p failed: {(reply.get('result') or got.stderr)[-1000:]}")
     return reply.get("result", "")
