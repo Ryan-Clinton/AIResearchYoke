@@ -26,7 +26,8 @@ A recovery goes through stages, each recorded, a failure with its stage:
    threshold and the baseline's cut, the score over which at most RATE of those runs go; the odd ones test it:
    cheap, for screening, since runs of one block are not independent) or by block (the even blocks set it, one
    run of each odd block tests it), or crossed (each half of the blocks sets a threshold the other tests, one run
-   of every block, the arrangement turning). The runs that test it measure the false rate: runs with anything over, false
+   of every block, the arrangement turning). Under block and crossed the threshold in use is the stricter of the
+   two halves', so every block enters it; the held-out runs are still judged at the other half's. The runs that test it measure the false rate: runs with anything over, false
    candidates in all, each with its 95% bounds, and a verdict on the runs (shown, insufficient, failed). At each strength the thing is planted; an item either already had on the plain
    data is not counted for it. A gap: a strength at which the detector finds at least GAP_DETECTOR and the
    baseline at most GAP_BASELINE, both at the false rate set the same way. A REQUIRED class passes when it shows
@@ -585,6 +586,15 @@ class Engine:
         held = [(_rot(r, j), t if j % 2 else other) for j, r in enumerate(runs) if r]
         return [x for x, _ in held], [th for _, th in held]
 
+    def stricter_half(self, done, key, t, cal_rate):
+        """The threshold in use under the block and crossed splits: the stricter of the even blocks' (t) and the odd
+        blocks'. With the blocks in a fixed order, the even half alone left the same blocks out of every hypothesis's
+        threshold (SungrazerYoke, 28 Dec 2026: three autumn blocks, always odd, held the controls' excursions; the
+        odd half was the harder in 28 of 29 autumn stages). The false rates are still judged at each half's own."""
+        if self.d.CONTROL_SPLIT not in ("block", "crossed"):
+            return t
+        return max(t, stats.threshold([x for b in done[1::2] for x in b[key]], cal_rate))
+
     def split_unit(self):
         if self.d.CONTROL_SPLIT == "crossed":
             return "crossed: one control run of each block, judged at the threshold the other half of the blocks set"
@@ -737,21 +747,25 @@ class Engine:
         bcal, bheld = self.split(done, "baseline_controls")
         given = thr is not None
         cal_rate = self.d.CAL_RATE or self.d.RATE    # stricter than RATE, so a held-out rate can be shown under it
-        t = thr if given else stats.threshold(cal, cal_rate)
-        c = cut if cut is not None else stats.threshold(bcal, cal_rate)
-        counts = [stats.over(r, t) for r in self.split(done, "control_scores")[1]]
-        bcounts = [stats.over(r, c) for r in self.split(done, "baseline_control_scores")[1]]
+        # t_cal and c_cal, from the even blocks, judge the held-out runs; the threshold in use (t, c) is the stricter
+        # of the two halves' (stricter_half), so that every block enters it.
+        t_cal = thr if given else stats.threshold(cal, cal_rate)
+        c_cal = cut if cut is not None else stats.threshold(bcal, cal_rate)
+        t = t_cal if given else self.stricter_half(done, "controls", t_cal, cal_rate)
+        c = c_cal if cut is not None else self.stricter_half(done, "baseline_controls", c_cal, cal_rate)
+        counts = [stats.over(r, t_cal) for r in self.split(done, "control_scores")[1]]
+        bcounts = [stats.over(r, c_cal) for r in self.split(done, "baseline_control_scores")[1]]
         held_t = bheld_t = None
         if self.d.CONTROL_SPLIT == "crossed":
-            held, held_t = self.crossed(done, "controls", t, cal_rate, given)
-            bheld, bheld_t = self.crossed(done, "baseline_controls", c, cal_rate, cut is not None)
+            held, held_t = self.crossed(done, "controls", t_cal, cal_rate, given)
+            bheld, bheld_t = self.crossed(done, "baseline_controls", c_cal, cal_rate, cut is not None)
             per_run = [_rot(b["control_scores"], j) for j, b in enumerate(done) if b["control_scores"]]
             counts = [stats.over(r, th) for r, th in zip(per_run, held_t)]
             per_run = [_rot(b["baseline_control_scores"], j) for j, b in enumerate(done) if b["baseline_control_scores"]]
             bcounts = [stats.over(r, th) for r, th in zip(per_run, bheld_t)]
         sh = self.shares(done, t, c, idxs)
         g = self.gap(sh)
-        fr = dict(stats.false_rate(held, cal, t, self.d.RATE, counts, held_t), unit=self.split_unit(),
+        fr = dict(stats.false_rate(held, cal, t_cal, self.d.RATE, counts, held_t), unit=self.split_unit(),
                   calibrated_at=cal_rate)
         # Nothing reported on any run, planted or control: usually a detector that did not run as meant, not a weak idea
         silent = bool(done) and all(x is None for b in done for x in b["controls"]) \
@@ -759,8 +773,9 @@ class Engine:
             and all(d_ == 0 for _, d_, _ in sh.values())
         out = {"blocks": [b["block"] for b in done], "threshold": _finite(t), "threshold_given": given, "silent": silent,
                "baseline_cut": _finite(c),
+               "halves": {"threshold": [_finite(t_cal), _finite(t)], "baseline_cut": [_finite(c_cal), _finite(c)]},
                "by_strength": {str(s): {"baseline": b, "detector": d_, "items": n} for s, (b, d_, n) in sh.items()},
-               "gap": g, "false_rate": fr, "baseline_false_rate": stats.false_rate(bheld, bcal, c, self.d.RATE, bcounts, bheld_t),
+               "gap": g, "false_rate": fr, "baseline_false_rate": stats.false_rate(bheld, bcal, c_cal, self.d.RATE, bcounts, bheld_t),
                "gate": {"rule": self.d.FALSE_RATE_GATE, "passes": self.passes_gate(fr["verdict"])},
                "true_arrangement_over": sum(1 for b in done for x in b["plain"] if x["score"] > t),
                # Blocks whose control run of each arrangement is over the threshold: one arrangement unlike the real

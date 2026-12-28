@@ -1627,6 +1627,21 @@ def test_a_raised_weekly_stop_lasts_until_the_week_resets(tmp_path, monkeypatch)
     assert models.weekly_stop(now=reset + 1) == 0.75              # the week has reset
 
 
+def test_the_threshold_in_use_is_the_stricter_half_under_block_and_crossed_splits():
+    """With the blocks in a fixed order the even half alone set every hypothesis's threshold, leaving the same blocks
+    out (28 Dec 2026). Under block and crossed the stricter of the two halves' is used; the arrangement split, whose
+    halves both cover every block, keeps its own."""
+    done = [{"controls": [1.0, 1.2]}, {"controls": [5.0, 6.0]}, {"controls": [1.1, 0.9]}, {"controls": [4.0, 7.0]}]
+    t_even = stats.threshold([1.0, 1.2, 1.1, 0.9], 0.25)
+    for split, want in (("crossed", stats.threshold([5.0, 6.0, 4.0, 7.0], 0.25)),
+                        ("block", stats.threshold([5.0, 6.0, 4.0, 7.0], 0.25)), ("arrangement", t_even)):
+        dom = types.SimpleNamespace(d=types.SimpleNamespace(CONTROL_SPLIT=split))
+        assert engine.Engine.stricter_half(dom, done, "controls", t_even, 0.25) == want
+    dom = types.SimpleNamespace(d=types.SimpleNamespace(CONTROL_SPLIT="crossed"))
+    easy_odd = [{"controls": [5.0]}, {"controls": [1.0]}]
+    assert engine.Engine.stricter_half(dom, easy_odd, "controls", 5.0, 0.25) == 5.0
+
+
 def test_a_call_refused_before_any_work_does_not_stop_every_later_call(tmp_path, monkeypatch):
     """A claude call that failed with no reading and no cost (a sign-in that had expired, 27 Dec 2026) is skipped by
     the weekly check, old rows without the "failed" field included; a call that cost something and brought no reading
