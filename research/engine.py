@@ -773,7 +773,8 @@ class Engine:
             and all(d_ == 0 for _, d_, _ in sh.values())
         # A threshold on a value several control runs reach exactly, with nothing planted passing it: the score has a
         # ceiling that noise reaches, so nothing can pass (SungrazerYoke x0129, 29 Dec 2026: clipped at 4, every run
-        # 8.0; x0077 every run 11.18; x0141, 30 Dec: ceiling 10.0 with some runs below it)
+        # 8.0; x0077 every run 11.18). One run at a ceiling is not enough: x0141's single 10.0 set its threshold, but its
+        # plantings (5.45-7.68) passed none of the other runs either, so it failed on signal
         ctl = [x for b in done for x in b["controls"] if x is not None]
         top = max(ctl, default=None)
         saturated = not silent and top is not None and ctl.count(top) > 1 and t is not None and t >= top \

@@ -1173,7 +1173,7 @@ def test_a_detector_whose_score_noise_saturates_is_called_saturated(tmp_path):
     assert r["screen"]["saturated"] and not r["screen"]["silent"] and "detector saturated" in r["outcome"]
     weak = e.test(_hyp(tmp_path, "nothing"))
     assert not weak["screen"]["saturated"] and "found under" in weak["outcome"]
-    # A ceiling some control runs fall short of is still a ceiling (SungrazerYoke x0141, 30 Dec 2026)
+    # A ceiling some control runs fall short of is still a ceiling, when several runs reach it
     part = _hyp(tmp_path, "nothing", "part")
     (part / "detector.py").write_text(
         "import numpy as np\n\ndef detect(view):\n"
