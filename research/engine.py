@@ -771,10 +771,13 @@ class Engine:
         silent = bool(done) and all(x is None for b in done for x in b["controls"]) \
             and not any(x.get("score") is not None for b in done for x in b["plain"]) \
             and all(d_ == 0 for _, d_, _ in sh.values())
-        # Every control run scoring one same value: the score has a ceiling that noise reaches, so the threshold sits on
-        # it and nothing can pass (SungrazerYoke x0129, 29 Dec 2026: clipped at 4, every run 8.0; x0077 every run 11.18)
+        # A threshold on a value several control runs reach exactly, with nothing planted passing it: the score has a
+        # ceiling that noise reaches, so nothing can pass (SungrazerYoke x0129, 29 Dec 2026: clipped at 4, every run
+        # 8.0; x0077 every run 11.18; x0141, 30 Dec: ceiling 10.0 with some runs below it)
         ctl = [x for b in done for x in b["controls"] if x is not None]
-        saturated = not silent and len(ctl) > 1 and len(set(ctl)) == 1
+        top = max(ctl, default=None)
+        saturated = not silent and top is not None and ctl.count(top) > 1 and t is not None and t >= top \
+            and all(d_ == 0 for _, d_, _ in sh.values())
         out = {"blocks": [b["block"] for b in done], "threshold": _finite(t), "threshold_given": given, "silent": silent,
                "saturated": saturated,
                "baseline_cut": _finite(c),
@@ -933,9 +936,10 @@ class Engine:
         if self._screened_out(row, folder, hid, sources, by_class, workers):
             row["outcome"] = ("screened out (not fully tested): the detector reported nothing on any run, planted "
                               "or control; check that it ran as meant" if row["screen"].get("silent") else
-                              "screened out (not fully tested): detector saturated, every control run scored "
-                              f"{row['screen']['threshold']:g}, so the threshold sat on the score's ceiling and the "
-                              "screen measured that ceiling, not the idea" if row["screen"].get("saturated") else
+                              "screened out (not fully tested): detector saturated, control runs reached "
+                              f"{row['screen']['threshold']:g} exactly and nothing planted passed it, so the threshold "
+                              "sat on the score's ceiling and the screen measured that ceiling, not the idea"
+                              if row["screen"].get("saturated") else
                               f"screened out (not fully tested): the detector found under {d.GAP_DETECTOR:.0%} at "
                               f"every screen strength")
             return

@@ -1173,6 +1173,17 @@ def test_a_detector_whose_score_noise_saturates_is_called_saturated(tmp_path):
     assert r["screen"]["saturated"] and not r["screen"]["silent"] and "detector saturated" in r["outcome"]
     weak = e.test(_hyp(tmp_path, "nothing"))
     assert not weak["screen"]["saturated"] and "found under" in weak["outcome"]
+    # A ceiling some control runs fall short of is still a ceiling (SungrazerYoke x0141, 30 Dec 2026)
+    part = _hyp(tmp_path, "nothing", "part")
+    (part / "detector.py").write_text(
+        "import numpy as np\n\ndef detect(view):\n"
+        "    k = int(np.argmax(view['readings'])) % 3\n"
+        "    return [{'score': 7.0 if k == 0 else 8.0}]\n", encoding="utf-8")
+    r = e.test(part)
+    assert r["screen"]["saturated"] and "reached 8 exactly" in r["outcome"]
+    ran = [x for f in (Path(r["folder"]) / "stages").rglob("*.json")
+           for x in json.loads(f.read_text(encoding="utf-8"))["result"]["controls"]]
+    assert 7.0 in ran and 8.0 in ran                                    # some runs fell short of the ceiling
 
 
 def test_a_screen_can_be_audited_and_is_checked(tmp_path):
