@@ -1267,7 +1267,8 @@ too shows no gap.
 
 {d.BRIEF_CODE}
 
-Each call has {d.CALL_S} s of CPU and {d.MEM_GB} GB. Imports allowed: {imports}. No files, no network, no state
+Each call has {d.CALL_S} s of CPU and {d.MEM_GB} GB; leave room, since later stages plant other versions and a call
+over its time fails the whole hypothesis. Imports allowed: {imports}. No files, no network, no state
 kept between calls.
 
 ## What makes a good proposal
