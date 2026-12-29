@@ -1186,6 +1186,17 @@ def test_a_detector_whose_score_noise_saturates_is_called_saturated(tmp_path):
     assert 7.0 in ran and 8.0 in ran                                    # some runs fell short of the ceiling
 
 
+def test_a_screened_out_hypothesis_can_be_chosen_for_a_full_test(tmp_path):
+    """A full test chosen after seeing the screen (SungrazerYoke x0144, 30 Dec 2026) runs every stage and is recorded
+    as chosen, apart from the random audits."""
+    e = _engine(tmp_path, TEST_BLOCKS=2, SCREEN={"strengths": (16.0,), "blocks": 1})
+    r = e.test(_hyp(tmp_path, "nothing"), search=False, chosen="nearest screen miss")
+    assert r["screen"]["screened_out"] and not r["screen"]["audited"]
+    assert r["screen"]["chosen"] == "nearest screen miss" and r["outcome"] == "no gap"
+    plain = e.test(_hyp(tmp_path, "nothing", "again"), search=False)
+    assert "chosen" not in plain["screen"] and plain["outcome"].startswith("screened out")
+
+
 def test_a_screen_can_be_audited_and_is_checked(tmp_path):
     """One in audit_every of the screened-out is tested in full anyway, so the screen's misses can be counted;
     SCREEN's settings are checked when the domain loads."""

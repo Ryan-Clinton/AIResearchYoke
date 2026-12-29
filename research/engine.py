@@ -838,10 +838,16 @@ class Engine:
         return [f"{role}: {p}" for role, src in files.items()
                 for p in guard_mod.guard(src, roles.get(role, "plant"), set(self.d.IMPORTS))]
 
-    def test(self, folder, n_blocks=None, workers=None, search=True, tested_by=None):
-        """A hypothesis folder (idea.json and its code) through its stages; its row added to the register."""
-        with self.busy():
-            return self._test(Path(folder), n_blocks, workers or self.d.WORKERS, search, tested_by)
+    def test(self, folder, n_blocks=None, workers=None, search=True, tested_by=None, chosen=None):
+        """A hypothesis folder (idea.json and its code) through its stages; its row added to the register. `chosen`,
+        a reason, tests it in full even if the screen turns it away: recorded as chosen, apart from the random audits,
+        since picking it after seeing its screen is a choice the audit count must not include."""
+        self._chosen = chosen
+        try:
+            with self.busy():
+                return self._test(Path(folder), n_blocks, workers or self.d.WORKERS, search, tested_by)
+        finally:
+            self._chosen = None
 
     def observation_outcome(self, stages):
         """An observation's outcome from its stages: it differs from controls only when every required class does,
@@ -928,8 +934,9 @@ class Engine:
                                     idxs=sc["idxs"], screen=True)
         out = all(v["detector"] < self.d.GAP_DETECTOR for v in st["by_strength"].values())
         audited = bool(out and sc["audit_every"] and int(_sha(hid), 16) % sc["audit_every"] == 0)
-        row["screen"] = dict(st, screened_out=out, audited=audited)
-        return out and not audited
+        chosen = getattr(self, "_chosen", None) if out and not audited else None
+        row["screen"] = dict(st, screened_out=out, audited=audited, **({"chosen": chosen} if chosen else {}))
+        return out and not audited and not chosen
 
     def _recovery(self, row, folder, hid, sources, by_class, workers, search):
         d = self.d
@@ -2125,6 +2132,7 @@ def main(argv=None):
     t.add_argument("folder")
     t.add_argument("--blocks", type=int)
     t.add_argument("--no-search", action="store_true")
+    t.add_argument("--chosen", metavar="REASON", help="test in full even if the screen turns it away, recorded as chosen")
     r = sub.add_parser("run")
     r.add_argument("--hypotheses", type=int, default=1)
     r.add_argument("--live", action="store_true")
@@ -2141,7 +2149,7 @@ def main(argv=None):
         if a.cmd == "seed":
             e.seed(a.blocks, not a.no_search)
         elif a.cmd == "test":
-            e.test(a.folder, a.blocks, search=not a.no_search)
+            e.test(a.folder, a.blocks, search=not a.no_search, chosen=a.chosen)
         elif a.cmd == "run":
             e.run(a.hypotheses, a.live, a.generator, a.model, a.critic_model)
         elif a.cmd == "collect":
