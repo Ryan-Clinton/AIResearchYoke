@@ -1162,6 +1162,19 @@ def test_a_detector_that_reports_nothing_anywhere_is_called_silent(tmp_path):
     assert not weak["screen"]["silent"] and "found under" in weak["outcome"]
 
 
+def test_a_detector_whose_score_noise_saturates_is_called_saturated(tmp_path):
+    """Every control run scoring one same value means the score has a ceiling noise reaches: the threshold sits on
+    it and the screen measures the ceiling, not the idea (SungrazerYoke x0129, 29 Dec 2026). Said so, not called
+    weak; a weak detector whose scores vary is not called saturated."""
+    e = _engine(tmp_path, TEST_BLOCKS=3, SCREEN={"strengths": (8.0, 16.0), "blocks": 2})
+    capped = _hyp(tmp_path, "nothing", "capped")
+    (capped / "detector.py").write_text("def detect(view):\n    return [{\"score\": 8.0}]\n", encoding="utf-8")
+    r = e.test(capped)
+    assert r["screen"]["saturated"] and not r["screen"]["silent"] and "detector saturated" in r["outcome"]
+    weak = e.test(_hyp(tmp_path, "nothing"))
+    assert not weak["screen"]["saturated"] and "found under" in weak["outcome"]
+
+
 def test_a_screen_can_be_audited_and_is_checked(tmp_path):
     """One in audit_every of the screened-out is tested in full anyway, so the screen's misses can be counted;
     SCREEN's settings are checked when the domain loads."""

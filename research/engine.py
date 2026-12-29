@@ -771,7 +771,12 @@ class Engine:
         silent = bool(done) and all(x is None for b in done for x in b["controls"]) \
             and not any(x.get("score") is not None for b in done for x in b["plain"]) \
             and all(d_ == 0 for _, d_, _ in sh.values())
+        # Every control run scoring one same value: the score has a ceiling that noise reaches, so the threshold sits on
+        # it and nothing can pass (SungrazerYoke x0129, 29 Dec 2026: clipped at 4, every run 8.0; x0077 every run 11.18)
+        ctl = [x for b in done for x in b["controls"] if x is not None]
+        saturated = not silent and len(ctl) > 1 and len(set(ctl)) == 1
         out = {"blocks": [b["block"] for b in done], "threshold": _finite(t), "threshold_given": given, "silent": silent,
+               "saturated": saturated,
                "baseline_cut": _finite(c),
                "halves": {"threshold": [_finite(t_cal), _finite(t)], "baseline_cut": [_finite(c_cal), _finite(c)]},
                "by_strength": {str(s): {"baseline": b, "detector": d_, "items": n} for s, (b, d_, n) in sh.items()},
@@ -928,6 +933,9 @@ class Engine:
         if self._screened_out(row, folder, hid, sources, by_class, workers):
             row["outcome"] = ("screened out (not fully tested): the detector reported nothing on any run, planted "
                               "or control; check that it ran as meant" if row["screen"].get("silent") else
+                              "screened out (not fully tested): detector saturated, every control run scored "
+                              f"{row['screen']['threshold']:g}, so the threshold sat on the score's ceiling and the "
+                              "screen measured that ceiling, not the idea" if row["screen"].get("saturated") else
                               f"screened out (not fully tested): the detector found under {d.GAP_DETECTOR:.0%} at "
                               f"every screen strength")
             return
@@ -1239,7 +1247,9 @@ class Engine:
   must become a computation the engine runs.{own}
 
 All outcomes are kept, and later proposers read them. A detector that fires everywhere gets a high threshold and
-finds nothing; a signal the project's method finds too shows no gap.
+finds nothing; so does a score with a ceiling that noise reaches (clipped or saturating), since every control run
+then ties at the ceiling: a score must be able to exceed what noise reaches. A signal the project's method finds
+too shows no gap.
 
 ## The code
 
