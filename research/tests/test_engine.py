@@ -1195,6 +1195,10 @@ def test_a_screened_out_hypothesis_can_be_chosen_for_a_full_test(tmp_path):
     assert r["screen"]["chosen"] == "nearest screen miss" and r["outcome"] == "no gap"
     plain = e.test(_hyp(tmp_path, "nothing", "again"), search=False)
     assert "chosen" not in plain["screen"] and plain["outcome"].startswith("screened out")
+    # chosen is never also drawn as an audit, even where every screened-out one would be (x0144_new-chosen)
+    a = _engine(tmp_path / "all", TEST_BLOCKS=2, SCREEN={"strengths": (16.0,), "blocks": 1, "audit_every": 1})
+    r = a.test(_hyp(tmp_path, "nothing", "third"), search=False, chosen="by hand")
+    assert r["screen"]["chosen"] == "by hand" and not r["screen"]["audited"] and r["outcome"] == "no gap"
 
 
 def test_a_screen_can_be_audited_and_is_checked(tmp_path):

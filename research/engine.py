@@ -933,8 +933,10 @@ class Engine:
         st, _ = self.recovery_stage(c0, folder, hid, sources, by_class[c0][:sc["blocks"]], workers,
                                     idxs=sc["idxs"], screen=True)
         out = all(v["detector"] < self.d.GAP_DETECTOR for v in st["by_strength"].values())
-        audited = bool(out and sc["audit_every"] and int(_sha(hid), 16) % sc["audit_every"] == 0)
-        chosen = getattr(self, "_chosen", None) if out and not audited else None
+        # A hand-chosen full test is never also a random draw: a copy's id is arbitrary, and counting it as an
+        # audit would bias the audit count (x0144_new-chosen's id landed in the 1-in-5 slot, 30 Dec 2026).
+        chosen = getattr(self, "_chosen", None) if out else None
+        audited = bool(out and not chosen and sc["audit_every"] and int(_sha(hid), 16) % sc["audit_every"] == 0)
         row["screen"] = dict(st, screened_out=out, audited=audited, **({"chosen": chosen} if chosen else {}))
         return out and not audited and not chosen
 
