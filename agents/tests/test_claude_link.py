@@ -76,3 +76,43 @@ def test_with_no_settings_file_the_original_places_hold(tmp_path, monkeypatch):
     mod = _load_with(tmp_path / 'missing.json', monkeypatch)
     assert mod.SCRIPT == '~/.claude/projects/common/claude-link' and mod.DESKTOP == 'desktop'
     assert mod.HERE in ('wsl', 'laptop') and set(mod.PLACES) == {'wsl', 'windows', 'laptop'}
+
+
+def test_codex_answers_come_from_its_json_events():
+    """`codex exec --json` gives the thread at its start and the answer as the last agent message (31 Dec 2026)."""
+    lines = ['{"type":"thread.started","thread_id":"01a2"}', '{"type":"turn.started"}', 'not json',
+             '{"type":"item.completed","item":{"type":"reasoning","text":"thinking"}}',
+             '{"type":"item.completed","item":{"type":"agent_message","text":"first"}}',
+             '{"type":"item.completed","item":{"type":"agent_message","text":"ready"}}']
+    assert link.codex_parse(lines) == ("01a2", "ready", None)
+    assert link.codex_parse(['{"type":"turn.failed","error":{"message":"usage limit"}}'])[2] == "usage limit"
+
+
+def test_a_codex_conversation_is_read_only_unless_asked_and_resumed_by_its_thread():
+    new = link.codex_command("x", None, "/home/u/p", False)
+    assert new[new.index("-s") + 1] == "read-only" and new[new.index("-C") + 1] == "/home/u/p"
+    assert link.codex_command("x", None, "/home/u/p", True)[new.index("-s") + 1] == "workspace-write"
+    resumed = link.codex_command("x", {"thread": "01a2", "dir": "/home/u/p"}, "/elsewhere", True)
+    assert resumed[:3] == [link.CODEX, "exec", "resume"] and "01a2" in resumed and "-s" not in resumed
+    assert not any("danger" in a for a in new + resumed)
+
+
+def test_codex_can_send_and_its_messages_reply_to_its_conversation():
+    assert link.sender("codex:review-1") == ("codex", "review-1", None)
+    first = link.headed("hi", ("codex", "review-1", None)).splitlines()[0]
+    assert first.endswith('send codex review-1 "..."') and "pid" not in first
+    with pytest.raises(SystemExit):
+        link.sender("codex:bad name")
+
+
+def test_a_codex_answer_comes_back_to_the_sender(tmp_path, monkeypatch):
+    """The background half posts Codex's answer, cut to what a message carries, into the sending session."""
+    monkeypatch.setattr(link, "CODEX_STATE", tmp_path)
+    monkeypatch.setattr(link, "codex_turn", lambda name, text, d, w: "the answer " + text)
+    monkeypatch.setattr(link, "sessions", lambda where: [{"pid": 2114, "name": "hub", "socket": "s"}])
+    posted = []
+    monkeypatch.setattr(link, "post", lambda where, target, text: posted.append((where, target["pid"], text)))
+    (tmp_path / "in").write_text("q")
+    link.codex_run(type("A", (), {"outbox": str(tmp_path / "in"), "name": "t", "directory": "/d", "write": False,
+                                  "reply_to": "wsl:2114"})())
+    assert posted[0][:2] == ("wsl", 2114) and posted[0][2].endswith("the answer q") and not (tmp_path / "in").exists()

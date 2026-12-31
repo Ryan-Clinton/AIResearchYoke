@@ -131,6 +131,38 @@ Exactly one session must match. Otherwise `send` refuses, listing the matches wi
 sender can give a PID. Place numbers change as sessions start, so a PID is the safe address for a
 reply.
 
+## Codex conversations
+
+OpenAI's Codex CLI has no inbox, so `codex` is a place of its own (31 Dec 2026). A conversation is named by the
+sender, and claude-link keeps the name, its Codex thread id, folder and sandbox in
+`~/.local/state/claude-link/codex/threads.json`.
+
+```bash
+claude-link send codex review-1 --dir ~/project "the question"   # starts a conversation, read-only, in ~/project
+claude-link send codex review-1 "a follow-up"                     # resumes it: Codex keeps its memory
+claude-link send codex fixer --dir ~/project --write "..."        # Codex may write in ~/project (workspace-write)
+claude-link send codex review-1 --wait "..."                      # print the answer here instead
+claude-link list codex
+```
+
+- **Delivery.** `send` returns at once; a background process runs one Codex turn (`codex exec --json`, or
+  `codex exec resume THREAD` for a known name) and posts Codex's last message into the sender's inbox, headed
+  `[claude-link] From Codex conversation NAME ... Reply with: claude-link send codex NAME "..."`. The sender must be
+  a session claude-link can reach (or give `--from`), since that is where the answer goes. A turn takes as long as
+  Codex works, seconds to minutes.
+- **One turn at a time a conversation**: a second message waits for the first (a lock file per name).
+- **Sandbox.** Read-only unless `--write`, which uses Codex's workspace-write in `--dir`; `--dir` and `--write` only
+  start a conversation, and full access is never given through claude-link. `codex exec` refuses any approval
+  request at once, so a command needing more than the sandbox fails rather than waiting.
+- **Long answers** are cut at 4,500 characters (Windows takes about 5,000); the whole one is in `NAME.last.md`
+  beside `threads.json`, and every turn is in `NAME.log`.
+- **New conversations** get a short preface: who is writing and how the answer is delivered.
+- **Codex as sender.** `--from codex:NAME` heads a message so its reply line reaches that conversation, for a Codex
+  run that calls claude-link itself; whether Codex's sandbox lets it reach a session's socket is untested.
+- **Elsewhere.** Codex runs on the desktop's WSL; from the laptop, `send codex` hands the turn there over ssh and the
+  answer comes back over ssh.
+- **Usage.** Each turn is billed to Ryan's ChatGPT plan's Codex allowance, not to Claude.
+
 ## The header and replies
 
 An inbox carries no sender. So `send` puts one line in front of every message (`headed()`):
